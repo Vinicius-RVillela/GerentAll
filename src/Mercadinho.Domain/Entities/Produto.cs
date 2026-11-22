@@ -9,7 +9,8 @@ namespace Mercadinho.Domain.Entities;
 /// </summary>
 public class Produto
 {
-    public const int TamanhoMaximoNome = 120;
+      public const int TamanhoMaximoNome = 120;
+    public const int TamanhoMaximoDescricao = 500; 
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
     public string Nome { get; private set; } = null!;
@@ -58,8 +59,22 @@ public class Produto
         Nome = limpo;
     }
 
-    public void AlterarDescricao(string? descricao) =>
-        Descricao = string.IsNullOrWhiteSpace(descricao) ? null : descricao.Trim();
+        public void AlterarDescricao(string? descricao)
+    {
+        if (string.IsNullOrWhiteSpace(descricao))
+        {
+            Descricao = null;
+            return;
+        }
+
+        var limpa = descricao.Trim();
+
+        if (limpa.Length > TamanhoMaximoDescricao)
+            throw new ArgumentException(
+                $"A descrição pode ter no máximo {TamanhoMaximoDescricao} caracteres.", nameof(descricao));
+
+        Descricao = limpa;
+    }
 
     public void DefinirUnidade(Unidade unidade)
     {

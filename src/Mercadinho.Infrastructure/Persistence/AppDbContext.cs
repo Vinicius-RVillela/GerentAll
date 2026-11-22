@@ -1,3 +1,4 @@
+using Mercadinho.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mercadinho.Infrastructure.Persistence;
@@ -8,6 +9,8 @@ namespace Mercadinho.Infrastructure.Persistence;
 /// </summary>
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<Fornecedor> Fornecedores => Set<Fornecedor>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Aplica todas as classes IEntityTypeConfiguration<T> deste projeto.
