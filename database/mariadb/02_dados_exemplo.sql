@@ -48,7 +48,7 @@ INSERT INTO categoria (id, nome) VALUES
 
 SET @f_distribuidora = UUID();
 INSERT INTO fornecedor (id, cnpj, razao_social, nome_fantasia, telefone) VALUES
-    (@f_distribuidora, '99999999000199', 'Distribuidora Exemplo LTDA', 'Distribuidora Exemplo', '(31) 0000-0001');
+    (@f_distribuidora, '11222333000181', 'Distribuidora Exemplo LTDA', 'Distribuidora Exemplo', '(31) 0000-0001');
 
 SET @p_arroz = UUID(); SET @p_feijao = UUID(); SET @p_leite = UUID();
 SET @p_refri = UUID(); SET @p_queijo = UUID(); SET @p_cafe = UUID();
@@ -76,7 +76,7 @@ INSERT INTO lote (id, produto_id, codigo, validade) VALUES
 SET @n_nota = UUID();
 INSERT INTO nota_entrada (id, chave_acesso, fornecedor_id, numero, serie, data_emissao, valor_total,
                           status, importada_em, importada_por, recebida_em, recebida_por)
-VALUES (@n_nota, '35260899999999000199550010000012341000012345', @f_distribuidora, 1234, 1,
+VALUES (@n_nota, '35260811222333000181550010000012341000012348', @f_distribuidora, 1234, 1,
         @mes_3 - INTERVAL 6 DAY, 3422.40,
         'RECEBIDA', @mes_3 - INTERVAL 6 DAY, @u_gerente, @mes_3 - INTERVAL 5 DAY, @u_gerente);
 

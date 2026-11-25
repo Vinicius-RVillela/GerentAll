@@ -26,26 +26,21 @@ public class FornecedorConfiguration : IEntityTypeConfiguration<Fornecedor>
             .HasMaxLength(Fornecedor.TamanhoMaximoRazaoSocial)
             .IsRequired();
 
+        // Opcionais: são string? no domínio e aceitam NULL na tabela.
         builder.Property(f => f.NomeFantasia)
             .HasColumnName("nome_fantasia")
-            .HasMaxLength(Fornecedor.TamanhoMaximoNomeFantasia)
-            .IsRequired();
+            .HasMaxLength(Fornecedor.TamanhoMaximoNomeFantasia);
 
         builder.Property(f => f.Telefone)
             .HasColumnName("telefone")
-            .HasMaxLength(Fornecedor.TamanhoMaximoTelefone)
-            .IsRequired();
+            .HasMaxLength(Fornecedor.TamanhoMaximoTelefone);
 
         builder.Property(f => f.Email)
             .HasColumnName("email")
-            .HasMaxLength(Fornecedor.TamanhoMaximoEmail)
-            .IsRequired();
-        
+            .HasMaxLength(Fornecedor.TamanhoMaximoEmail);
+
         builder.Property(f => f.Ativo)
             .HasColumnName("ativo")
             .IsRequired();
-
-
-
     }
 }
