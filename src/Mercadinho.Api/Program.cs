@@ -1,3 +1,5 @@
+using Mercadinho.Api;
+using Mercadinho.Application.Fornecedores;
 using Mercadinho.Infrastructure;
 using Mercadinho.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -13,7 +15,10 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
         "(veja o README). No Docker, ela vem do docker-compose.yml.");
 
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddScoped<FornecedorService>();
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<TratadorDeErros>();
 builder.Services.AddOpenApi(opcoes => opcoes.AddDocumentTransformer((documento, _, _) =>
 {
     documento.Info.Title = "GerentAll API";
@@ -25,6 +30,8 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("banco", tags: ["ready"]);
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {

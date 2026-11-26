@@ -1,0 +1,10 @@
+namespace Mercadinho.Application.Comum;
+
+/// <summary>O registro pedido não existe (a API responde 404).</summary>
+public class RecursoNaoEncontradoException(string mensagem) : Exception(mensagem);
+
+/// <summary>
+/// O pedido é válido, mas bate com algo que já existe, como um CNPJ
+/// repetido (a API responde 409).
+/// </summary>
+public class ConflitoException(string mensagem) : Exception(mensagem);

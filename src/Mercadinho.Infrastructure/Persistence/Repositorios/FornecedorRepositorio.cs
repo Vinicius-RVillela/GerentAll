@@ -1,0 +1,43 @@
+using Mercadinho.Application.Fornecedores;
+using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+
+namespace Mercadinho.Infrastructure.Persistence.Repositorios;
+
+public class FornecedorRepositorio(AppDbContext db) : IFornecedorRepositorio
+{
+    public async Task<List<Fornecedor>> ListarAsync(
+        string? busca, bool incluirInativos, CancellationToken ct)
+    {
+        IQueryable<Fornecedor> consulta = db.Fornecedores;
+
+        if (!incluirInativos)
+            consulta = consulta.Where(f => f.Ativo);
+
+        if (!string.IsNullOrWhiteSpace(busca))
+        {
+            var termo = busca.Trim();
+            // Busca por CNPJ (com ou sem pontuação) ou por parte do nome.
+            if (Cnpj.TentarCriar(termo, out var cnpj))
+                consulta = consulta.Where(f => f.Cnpj == cnpj);
+            else
+                consulta = consulta.Where(f =>
+                    f.RazaoSocial.Contains(termo)
+                    || (f.NomeFantasia != null && f.NomeFantasia.Contains(termo)));
+        }
+
+        return await consulta.OrderBy(f => f.RazaoSocial).ToListAsync(ct);
+    }
+
+    public Task<Fornecedor?> BuscarAsync(Guid id, CancellationToken ct) =>
+        db.Fornecedores.FirstOrDefaultAsync(f => f.Id == id, ct);
+
+    public Task<bool> CnpjEmUsoAsync(Cnpj cnpj, Guid? ignorarId, CancellationToken ct) =>
+        db.Fornecedores.AnyAsync(
+            f => f.Cnpj == cnpj && (ignorarId == null || f.Id != ignorarId), ct);
+
+    public void Adicionar(Fornecedor fornecedor) => db.Fornecedores.Add(fornecedor);
+
+    public Task SalvarAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+}

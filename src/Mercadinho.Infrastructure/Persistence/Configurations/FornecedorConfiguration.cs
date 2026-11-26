@@ -16,7 +16,7 @@ public class FornecedorConfiguration : IEntityTypeConfiguration<Fornecedor>
         builder.Property(f => f.Cnpj)
             .HasConversion(
                 cnpj => cnpj.Valor,            // ida (gravar): pega o texto de dentro do Cnpj
-                texto => Cnpj.Criar(texto))    // volta (ler): cria um Cnpj a partir do texto
+                texto => LerDoBanco(texto))    // volta (ler): cria um Cnpj a partir do texto
             .HasColumnName("cnpj")
             .HasMaxLength(14)
             .IsRequired();
@@ -43,4 +43,13 @@ public class FornecedorConfiguration : IEntityTypeConfiguration<Fornecedor>
             .HasColumnName("ativo")
             .IsRequired();
     }
+
+    // CNPJ inválido gravado no banco é dado corrompido (erro do servidor),
+    // não erro de quem chamou a API: por isso InvalidOperationException
+    // (vira 500) em vez da ArgumentException de Cnpj.Criar (que vira 400).
+    private static Cnpj LerDoBanco(string texto) =>
+        Cnpj.TentarCriar(texto, out var cnpj)
+            ? cnpj
+            : throw new InvalidOperationException(
+                $"CNPJ inválido gravado na tabela fornecedor: '{texto}'.");
 }

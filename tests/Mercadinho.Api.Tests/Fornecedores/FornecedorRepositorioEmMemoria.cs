@@ -1,0 +1,37 @@
+using Mercadinho.Application.Fornecedores;
+using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.ValueObjects;
+
+namespace Mercadinho.Api.Tests.Fornecedores;
+
+/// <summary>
+/// Repositório falso, em memória: testa a API inteira (rotas, validação,
+/// códigos HTTP) sem precisar do MariaDB.
+/// </summary>
+public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
+{
+    private readonly List<Fornecedor> _dados = [];
+
+    public Task<List<Fornecedor>> ListarAsync(
+        string? busca, bool incluirInativos, CancellationToken ct)
+    {
+        var lista = _dados
+            .Where(f => incluirInativos || f.Ativo)
+            .Where(f => string.IsNullOrWhiteSpace(busca)
+                        || f.RazaoSocial.Contains(busca, StringComparison.OrdinalIgnoreCase)
+                        || f.Cnpj.Valor == busca)
+            .OrderBy(f => f.RazaoSocial)
+            .ToList();
+        return Task.FromResult(lista);
+    }
+
+    public Task<Fornecedor?> BuscarAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(_dados.FirstOrDefault(f => f.Id == id));
+
+    public Task<bool> CnpjEmUsoAsync(Cnpj cnpj, Guid? ignorarId, CancellationToken ct) =>
+        Task.FromResult(_dados.Any(f => f.Cnpj == cnpj && f.Id != ignorarId));
+
+    public void Adicionar(Fornecedor fornecedor) => _dados.Add(fornecedor);
+
+    public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
+}

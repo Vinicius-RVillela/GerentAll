@@ -1,4 +1,6 @@
+using Mercadinho.Application.Fornecedores;
 using Mercadinho.Infrastructure.Persistence;
+using Mercadinho.Infrastructure.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,6 +13,8 @@ public static class DependencyInjection
     {
         // MariaDB/MySQL pelo provedor oficial da Oracle (MySql.EntityFrameworkCore).
         services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
+
+        services.AddScoped<IFornecedorRepositorio, FornecedorRepositorio>();
         return services;
     }
 }
