@@ -4,7 +4,7 @@ Sistema de retaguarda para mercadinhos: cadastro de produtos, controle de
 estoque por lote e validade, importação de NF-e por XML e relatórios de venda
 com projeção. Roda em **Linux e Windows 10/11**.
 
-> 🚧 Em desenvolvimento — fase atual: **0 (fundação)**. Veja o
+> 🚧 Em desenvolvimento — fase atual: **1 (cadastros)**. Veja o
 > [plano completo](docs/PLANO_MVP.md).
 
 > **Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
