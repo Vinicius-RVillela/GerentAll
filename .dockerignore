@@ -5,5 +5,5 @@
 .env
 docs/
 tests/
-src/Mercadinho.Desktop/
+frontend/
 *.md

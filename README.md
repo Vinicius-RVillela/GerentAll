@@ -14,7 +14,7 @@ com projeção. Roda em **Linux e Windows 10/11**.
 ## Arquitetura
 
 ```
-Mercadinho.Desktop (Avalonia)  ──HTTP──▶  Mercadinho.Api (ASP.NET Core)
+App Flutter (frontend/)  ──HTTP──▶  Mercadinho.Api (ASP.NET Core)
                                                │
                                      Application (casos de uso)
                                                │
@@ -27,8 +27,8 @@ Mercadinho.Desktop (Avalonia)  ──HTTP──▶  Mercadinho.Api (ASP.NET Core
 |---|---|
 | API | ASP.NET Core (.NET 10), OpenAPI/Swagger |
 | Banco | MariaDB 11.4 LTS + Entity Framework Core (MySql.EntityFrameworkCore) |
-| Desktop | Avalonia UI 12 + MVVM (CommunityToolkit.Mvvm) |
-| Testes | xUnit, WebApplicationFactory |
+| Desktop | Flutter (Dart), Material 3, pacote `http` |
+| Testes | xUnit, WebApplicationFactory; `flutter test` no app |
 | Infra | Docker Compose, GitHub Actions |
 
 ## Como rodar
@@ -76,21 +76,35 @@ do .NET guarda fora da pasta do projeto. Use a mesma senha do passo 2
 dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost;Port=3306;Database=gerentall;Uid=gerentall_app;Pwd=SUA_SENHA" --project src/Mercadinho.Api
 ```
 
-Depois, rode a API e o desktop:
+Depois, rode a API:
 
 ```bash
 dotnet run --project src/Mercadinho.Api
-dotnet run --project src/Mercadinho.Desktop
 ```
+
+### App desktop (Flutter)
+
+Requer o Flutter SDK com o desktop Linux ou Windows habilitado. Com a API
+rodando, em outro terminal:
+
+```bash
+cd frontend/gerentall_app
+flutter run -d linux        # no Windows: -d windows
+```
+
+O app procura a API em `http://localhost:5272`. Para usar outro endereço,
+passe `--dart-define=API_URL=http://endereco:porta`.
 
 ### Testes
 
 ```bash
 dotnet test
+cd frontend/gerentall_app && flutter test
 ```
 
 Os testes não precisam de senha nem de banco: a API de teste usa uma conexão
-falsa (`tests/Mercadinho.Api.Tests/ApiFactory.cs`).
+falsa (`tests/Mercadinho.Api.Tests/ApiFactory.cs`), e os do app usam uma API
+falsa (`MockClient` do pacote `http`).
 
 ## Estrutura
 
@@ -100,10 +114,11 @@ src/
   Mercadinho.Application/     casos de uso
   Mercadinho.Infrastructure/  banco de dados (EF Core + MariaDB)
   Mercadinho.Api/             API REST
-  Mercadinho.Desktop/         aplicativo desktop (Avalonia)
 tests/
   Mercadinho.Domain.Tests/
   Mercadinho.Api.Tests/
+frontend/
+  gerentall_app/              aplicativo desktop (Flutter)
 database/
   mariadb/                    scripts SQL: estrutura e dados de exemplo
 docs/

@@ -1,4 +1,4 @@
-# Build da API (o app desktop Avalonia não roda em container)
+# Build da API (o app Flutter, em frontend/, não roda em container)
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 

@@ -13,7 +13,7 @@ Emissão fiscal (devolução, NFS-e) fica fora do MVP de propósito.
 | Back-end | ASP.NET Core Web API (.NET 10 LTS) | C#, padrão de mercado em vagas |
 | ORM | Entity Framework Core + migrations | Versiona o banco junto com o código |
 | Banco | MariaDB 11.4 LTS (compatível com MySQL) | Gratuito, roda em Docker, mesmo banco usado em outros projetos |
-| Front-end | Avalonia UI 12 + MVVM (CommunityToolkit.Mvvm) | Desktop nativo Linux + Windows em C# |
+| Front-end | Flutter (Dart) | Desktop Linux + Windows, visual bem customizável; já conheço Dart |
 | Autenticação | JWT + perfis (Admin, Gerente, Operador) | Controle de acesso por tela/ação |
 | Testes | xUnit + FluentAssertions + Testcontainers | Testes de regra e de integração com banco real |
 | Docs da API | Swagger / OpenAPI | Recrutador consegue "ver" a API |
@@ -28,10 +28,11 @@ src/
   Mercadinho.Application/     casos de uso (ex.: RegistrarAvaria, ImportarNFe)
   Mercadinho.Infrastructure/  EF Core, MariaDB, leitor de XML
   Mercadinho.Api/             controllers, auth, Swagger
-  Mercadinho.Desktop/         Avalonia (Views + ViewModels)
 tests/
   Mercadinho.Domain.Tests/
   Mercadinho.Api.Tests/       integração com Testcontainers
+frontend/
+  gerentall_app/              app Flutter (telas, cliente HTTP da API)
 docker-compose.yml
 ```
 
@@ -61,7 +62,7 @@ deixa rastro: quem, quando e por quê. Isso evita estoque "sumindo" e é um
 - README inicial com objetivo e como rodar.
 
 ### Fase 1 — Cadastros (2 semanas)
-- CRUD de produto, categoria e fornecedor (API + telas Avalonia).
+- CRUD de produto, categoria e fornecedor (API + telas Flutter).
 - Busca por nome e código de barras; validações (EAN válido, preço > 0).
 - Testes das regras de domínio.
 
