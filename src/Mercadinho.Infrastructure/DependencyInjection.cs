@@ -1,3 +1,4 @@
+using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Infrastructure.Persistence;
 using Mercadinho.Infrastructure.Persistence.Repositorios;
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
 
         services.AddScoped<IFornecedorRepositorio, FornecedorRepositorio>();
+        services.AddScoped<ICategoriaRepositorio, CategoriaRepositorio>();
         return services;
     }
 }

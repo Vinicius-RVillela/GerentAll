@@ -1,4 +1,5 @@
 using Mercadinho.Api;
+using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Infrastructure;
 using Mercadinho.Infrastructure.Persistence;
@@ -16,6 +17,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<FornecedorService>();
+builder.Services.AddScoped<CategoriaService>();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<TratadorDeErros>();
