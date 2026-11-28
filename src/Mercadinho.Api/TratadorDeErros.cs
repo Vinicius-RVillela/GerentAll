@@ -18,7 +18,8 @@ public class TratadorDeErros(IProblemDetailsService problemDetails) : IException
         {
             RecursoNaoEncontradoException => (StatusCodes.Status404NotFound, "Não encontrado"),
             ConflitoException => (StatusCodes.Status409Conflict, "Conflito"),
-            ArgumentException => (StatusCodes.Status400BadRequest, "Dados inválidos"),
+            ArgumentException when LancadaPeloNossoCodigo(excecao) =>
+                (StatusCodes.Status400BadRequest, "Dados inválidos"),
             _ => (0, ""),
         };
         if (status == 0)
@@ -40,6 +41,13 @@ public class TratadorDeErros(IProblemDetailsService problemDetails) : IException
             },
         });
     }
+
+    // Só as ArgumentException do Domain e da Application têm mensagem para o
+    // usuário. Uma vinda do .NET ou de um pacote pode trazer detalhe interno:
+    // essa vira 500, sem a mensagem.
+    private static bool LancadaPeloNossoCodigo(Exception e) =>
+        e.TargetSite?.DeclaringType?.Assembly.GetName().Name?
+            .StartsWith("Mercadinho.", StringComparison.Ordinal) == true;
 
     // ArgumentException acrescenta " (Parameter 'x')" na Message; tira isso.
     private static string MensagemSemParametro(ArgumentException e) =>

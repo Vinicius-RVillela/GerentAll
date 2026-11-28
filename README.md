@@ -46,7 +46,10 @@ na porta `127.0.0.1:3307` (a 3307 evita conflito com um MariaDB já instalado).
 
 - Saúde da API: http://localhost:8080/health/live
 - Conexão com o banco: http://localhost:8080/health/ready
-- Swagger: http://localhost:8080/swagger
+- Swagger: http://localhost:8080/swagger (só com `ASPNETCORE_ENVIRONMENT=Development` no `.env`)
+
+A API também só aceita conexões deste computador (`127.0.0.1:8080`): ela ainda
+não tem login (Fase 5). Não abra a porta para a rede antes disso.
 
 ### Sem Docker (desenvolvimento)
 

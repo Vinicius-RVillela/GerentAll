@@ -24,6 +24,13 @@ jobs:
       - name: Testar
         run: dotnet test Mercadinho.slnx --no-build -c Release --verbosity normal
 
+      - name: Pacotes com vulnerabilidade conhecida
+        env:
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          dotnet list Mercadinho.slnx package --vulnerable --include-transitive | tee vulneraveis.txt
+          ! grep -q "has the following vulnerable packages" vulneraveis.txt
+
   flutter:
     runs-on: ubuntu-latest
     defaults:

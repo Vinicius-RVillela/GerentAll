@@ -30,10 +30,12 @@ services:
       db:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      # Development (Swagger ligado) só pelo .env, para depurar.
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Default: Server=db;Port=3306;Database=gerentall;Uid=${MARIADB_USER:-gerentall_app};Pwd=${MARIADB_PASSWORD}
     ports:
-      - "8080:8080"
+      # Só localhost enquanto a API não tiver login (Fase 5).
+      - "127.0.0.1:8080:8080"
 
 volumes:
   dados_mariadb:
