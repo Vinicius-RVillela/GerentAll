@@ -1,0 +1,43 @@
+# Publica uma versão do GerentAll quando você cria uma tag v1.2.3:
+#   git tag v1.2.3 && git push origin v1.2.3
+# Gera os pacotes (API, programa e sistema), o manifesto assinado e uma
+# Release no GitHub. O botão "Procurar atualizações" do programa lê daqui.
+# Precisa do segredo CHAVE_ATUALIZACAO (a chave privada de
+# ~/.config/gerentall/chave-atualizacao.pem) em Settings > Secrets > Actions.
+name: Versão
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+      - name: Dependências do build Linux
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+      - name: Empacotar e assinar
+        env:
+          CHAVE: ${{ secrets.CHAVE_ATUALIZACAO }}
+        run: |
+          umask 077
+          printf '%s\n' "$CHAVE" > "$RUNNER_TEMP/chave.pem"
+          cd frontend/gerentall_app && flutter pub get && cd ../..
+          scripts/empacotar.sh --saida dist --chave "$RUNNER_TEMP/chave.pem" \
+            --notas "$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
+          rm -f "$RUNNER_TEMP/chave.pem"
+      - name: Criar a Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "GerentAll $GITHUB_REF_NAME" --notes-from-tag

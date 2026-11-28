@@ -14,3 +14,15 @@ public class NaoAutorizadoException(string mensagem) : Exception(mensagem);
 
 /// <summary>Um serviço de fora (como a consulta de CNPJ) não respondeu (503).</summary>
 public class ServicoIndisponivelException(string mensagem) : Exception(mensagem);
+
+/// <summary>
+/// O banco recusou por uma regra dele (trigger), como saldo negativo.
+/// A mensagem é para o usuário ler (a API responde 409).
+/// </summary>
+public class RegraDoBancoException(string mensagem) : Exception(mensagem);
+
+/// <summary>Quem está logado nesta requisição (null fora de uma requisição com login).</summary>
+public interface IUsuarioAtual
+{
+    Guid? Id { get; }
+}

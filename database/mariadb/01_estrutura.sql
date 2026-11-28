@@ -258,7 +258,7 @@ CREATE TABLE historico_produto (
 
 CREATE TABLE nota_entrada (
     id             UUID           NOT NULL DEFAULT UUID(),
-    chave_acesso   CHAR(44)       NOT NULL COMMENT 'Os 44 números da NF-e: impede importar duas vezes',
+    chave_acesso   CHAR(44)       NOT NULL COMMENT 'Os 44 caracteres da NF-e (o CNPJ pode ter letras): impede importar duas vezes',
     fornecedor_id  UUID           NOT NULL,
     numero         INT UNSIGNED   NOT NULL,
     serie          SMALLINT UNSIGNED NOT NULL,
@@ -275,7 +275,7 @@ CREATE TABLE nota_entrada (
     CONSTRAINT fk_nota_fornecedor  FOREIGN KEY (fornecedor_id) REFERENCES fornecedor (id),
     CONSTRAINT fk_nota_importou    FOREIGN KEY (importada_por) REFERENCES usuario (id),
     CONSTRAINT fk_nota_recebeu     FOREIGN KEY (recebida_por)  REFERENCES usuario (id),
-    CONSTRAINT ck_nota_chave       CHECK (chave_acesso REGEXP '^[0-9]{44}$'),
+    CONSTRAINT ck_nota_chave       CHECK (BINARY chave_acesso REGEXP '^[0-9]{6}[0-9A-Z]{14}[0-9]{24}$'),
     CONSTRAINT ck_nota_valor       CHECK (valor_total >= 0),
     -- RECEBIDA <=> tem quem e quando recebeu
     CONSTRAINT ck_nota_recebimento CHECK ((status = 'RECEBIDA') = (recebida_em IS NOT NULL AND recebida_por IS NOT NULL))
@@ -288,8 +288,11 @@ CREATE TABLE nota_entrada_item (
     codigo_fornecedor  VARCHAR(60)      NOT NULL COMMENT 'cProd do XML',
     descricao          VARCHAR(200)     NOT NULL COMMENT 'xProd do XML',
     gtin               VARCHAR(14)      NULL COMMENT 'cEAN do XML; NULL quando vem "SEM GTIN"',
+    unidade_comercial  VARCHAR(6)       NULL COMMENT 'uCom do XML (CX, UN, FD...)',
     quantidade         DECIMAL(12,3)    NOT NULL COMMENT 'qCom',
     valor_unitario     DECIMAL(14,4)    NOT NULL COMMENT 'vUnCom',
+    fator_conversao    DECIMAL(12,4)    NOT NULL DEFAULT 1 COMMENT 'Quantas unidades da loja vêm em 1 do fornecedor',
+    custo_unitario_loja DECIMAL(14,4)   NULL COMMENT 'Custo de 1 unidade da loja, com frete, IPI e ST, menos desconto',
     produto_id         UUID             NULL COMMENT 'Vínculo com o produto da loja (NULL = ainda não vinculado)',
     lote_codigo        VARCHAR(40)      NULL,
     validade           DATE             NULL,
@@ -299,7 +302,8 @@ CREATE TABLE nota_entrada_item (
     CONSTRAINT fk_nota_item_produto FOREIGN KEY (produto_id)      REFERENCES produto (id),
     CONSTRAINT ck_nota_item_qtd     CHECK (quantidade > 0),
     CONSTRAINT ck_nota_item_valor   CHECK (valor_unitario >= 0),
-    CONSTRAINT ck_nota_item_gtin    CHECK (gtin IS NULL OR gtin REGEXP '^[0-9]{8,14}$')
+    CONSTRAINT ck_nota_item_gtin    CHECK (gtin IS NULL OR gtin REGEXP '^[0-9]{8,14}$'),
+    CONSTRAINT ck_nota_item_fator   CHECK (fator_conversao > 0)
 ) ENGINE=InnoDB;
 
 -- =====================================================================

@@ -21,6 +21,7 @@ public class TratadorDeErros(IProblemDetailsService problemDetails) : IException
             ConflitoException => (StatusCodes.Status409Conflict, "Conflito"),
             NaoAutorizadoException => (StatusCodes.Status401Unauthorized, "Não autorizado"),
             ServicoIndisponivelException => (StatusCodes.Status503ServiceUnavailable, "Serviço indisponível"),
+            RegraDoBancoException => (StatusCodes.Status409Conflict, "Não permitido"),
             ArgumentException when LancadaPeloNossoCodigo(excecao) =>
                 (StatusCodes.Status400BadRequest, "Dados inválidos"),
             _ => (0, ""),

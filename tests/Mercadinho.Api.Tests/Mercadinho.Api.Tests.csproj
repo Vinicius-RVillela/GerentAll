@@ -23,4 +23,8 @@
     <ProjectReference Include="..\..\src\Mercadinho.Api\Mercadinho.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Notas\nfe_exemplo.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

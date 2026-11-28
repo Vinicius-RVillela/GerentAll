@@ -1,0 +1,128 @@
+using Mercadinho.Domain.Enums;
+using Mercadinho.Domain.Fiscal;
+using Mercadinho.Domain.Notas;
+
+namespace Mercadinho.Application.Notas;
+
+public record XmlDaNotaRequest(string Xml);
+
+public record FornecedorDaNotaDto(
+    Guid? Id,
+    int? Codigo,
+    string Documento,
+    string Nome,
+    string? NomeFantasia,
+    string? Uf,
+    string? Municipio,
+    RegimeTributario? Regime,
+    SituacaoCadastral? Situacao,
+    bool Novo);
+
+public record ProdutoSugeridoDto(
+    Guid ProdutoId, int Codigo, string Nome, Unidade Unidade, decimal PrecoCusto, decimal PrecoVenda, string ComoAchou);
+
+public record ItemDaPreviaDto(
+    int NumeroItem,
+    string CodigoFornecedor,
+    string Descricao,
+    string? Gtin,
+    string? Ncm,
+    string? Cfop,
+    string UnidadeComercial,
+    decimal QuantidadeComercial,
+    decimal ValorUnitario,
+    decimal CustoTotal,
+    decimal FatorSugerido,
+    string? Lote,
+    DateOnly? Validade,
+    decimal CreditoIcms,
+    decimal IcmsSt,
+    ProdutoSugeridoDto? ProdutoSugerido);
+
+public record AvisoDaNota(string Titulo, string Texto, NivelDoAviso Nivel);
+
+public record PreviaDaNotaDto(
+    string Chave,
+    int Numero,
+    int Serie,
+    DateTime Emissao,
+    decimal ValorTotal,
+    bool Autorizada,
+    AssinaturaDaNota Assinatura,
+    FornecedorDaNotaDto Fornecedor,
+    IReadOnlyList<AvisoDaNota> Avisos,
+    IReadOnlyList<ItemDaPreviaDto> Itens);
+
+public record NovoProdutoDaNota(
+    string Nome,
+    Unidade Unidade,
+    decimal PrecoVenda,
+    Guid? CategoriaId = null,
+    bool UsarCodigoDeBarras = true);
+
+/// <summary>O que fazer com cada item: ligar a um produto, cadastrar um novo ou ignorar.</summary>
+public record ItemParaImportar(
+    int NumeroItem,
+    Guid? ProdutoId = null,
+    NovoProdutoDaNota? NovoProduto = null,
+    decimal Fator = 1,
+    bool AtualizarCusto = true,
+    bool Ignorar = false);
+
+public record ImportarNotaRequest(string Xml, bool DarEntrada, IReadOnlyList<ItemParaImportar> Itens);
+
+public record ItemDaNotaDto(
+    int NumeroItem,
+    string CodigoFornecedor,
+    string Descricao,
+    string? Gtin,
+    string? UnidadeComercial,
+    decimal Quantidade,
+    decimal ValorUnitario,
+    decimal Fator,
+    decimal QuantidadeNaLoja,
+    decimal? CustoUnitarioLoja,
+    Guid? ProdutoId,
+    int? ProdutoCodigo,
+    string? ProdutoNome,
+    Unidade? ProdutoUnidade,
+    string? Lote,
+    DateOnly? Validade);
+
+public record NotaDto(
+    Guid Id,
+    string Chave,
+    int Numero,
+    int Serie,
+    DateTime Emissao,
+    decimal ValorTotal,
+    StatusDaNota Status,
+    Guid FornecedorId,
+    int? FornecedorCodigo,
+    string? FornecedorNome,
+    DateTime ImportadaEm,
+    DateTime? RecebidaEm,
+    int QuantidadeDeItens,
+    IReadOnlyList<ItemDaNotaDto>? Itens);
+
+public record VinculoAnterior(Guid ProdutoId, decimal Fator, string? UnidadeComercial);
+
+public interface INotaRepositorio
+{
+    Task<NotaDeEntrada?> BuscarPorChaveAsync(string chave, CancellationToken ct);
+
+    /// <summary>A nota com os itens e o fornecedor.</summary>
+    Task<NotaDeEntrada?> BuscarAsync(Guid id, CancellationToken ct);
+
+    Task<List<NotaDeEntrada>> ListarAsync(StatusDaNota? status, CancellationToken ct);
+
+    /// <summary>
+    /// Como este código do fornecedor foi ligado da última vez: o produto
+    /// da loja e o fator. Assim a próxima nota já vem ligada.
+    /// </summary>
+    Task<VinculoAnterior?> UltimoVinculoAsync(Guid fornecedorId, string codigoFornecedor, CancellationToken ct);
+
+    void Adicionar(NotaDeEntrada nota);
+
+    Task SalvarAsync(CancellationToken ct);
+}

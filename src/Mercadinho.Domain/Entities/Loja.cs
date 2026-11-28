@@ -25,6 +25,9 @@ public class Loja
     /// <summary>Imposto, taxa de cartão e despesas fixas: o que sai de cada venda.</summary>
     public ParametrosDeVenda Despesas { get; private set; } = ParametrosDeVenda.Nenhuma;
 
+    /// <summary>Lote que vence dentro destes dias entra no alerta de validade.</summary>
+    public int DiasAlertaValidade { get; private set; } = 7;
+
     private Loja() { }
 
     public Loja(string nome) => AlterarNome(nome);
@@ -43,6 +46,13 @@ public class Loja
 
     public void AlterarLocal(string? uf, string? municipio, string? codigoMunicipio) =>
         (Uf, Municipio, CodigoMunicipio) = Ufs.ValidarLocal(uf, municipio, codigoMunicipio);
+
+    public void AlterarDiasAlertaValidade(int dias)
+    {
+        if (dias is < 1 or > 365)
+            throw new ArgumentException("O aviso de validade fica entre 1 e 365 dias.", nameof(dias));
+        DiasAlertaValidade = dias;
+    }
 
     public void AlterarDespesas(ParametrosDeVenda despesas) => Despesas = despesas.Conferir();
 

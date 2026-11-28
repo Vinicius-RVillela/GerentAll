@@ -82,8 +82,17 @@ public record FiltroDeProdutos(
     Guid? FornecedorId = null,
     bool IncluirInativos = false);
 
+/// <summary>Uma mudança do produto, como o banco gravou (campo da tabela e valores em texto).</summary>
+public record AlteracaoLida(string Campo, string? ValorAntigo, string? ValorNovo, string? Usuario, DateTime AlteradoEmUtc);
+
+/// <summary>Uma mudança do produto, pronta para mostrar.</summary>
+public record AlteracaoDoProdutoDto(string Campo, string? De, string? Para, string? Usuario, DateTime AlteradoEm);
+
 public interface IProdutoRepositorio
 {
+    /// <summary>As últimas mudanças do produto, da mais nova para a mais antiga.</summary>
+    Task<List<AlteracaoLida>> HistoricoAsync(Guid produtoId, int limite, CancellationToken ct);
+
     /// <summary>Lista com a categoria e o fornecedor já carregados.</summary>
     Task<List<Produto>> ListarAsync(FiltroDeProdutos filtro, CancellationToken ct);
 

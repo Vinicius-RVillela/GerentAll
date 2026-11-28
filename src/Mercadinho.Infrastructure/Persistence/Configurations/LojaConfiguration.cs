@@ -25,6 +25,7 @@ public class LojaConfiguration : IEntityTypeConfiguration<Loja>
         builder.Property(l => l.Municipio).HasColumnName("municipio").HasMaxLength(60);
         builder.Property(l => l.CodigoMunicipio).HasColumnName("codigo_municipio").HasMaxLength(7).IsFixedLength();
         builder.Property(l => l.Regime).HasColumnName("regime").HasConversion<string>().HasMaxLength(20);
+        builder.Property(l => l.DiasAlertaValidade).HasColumnName("dias_alerta_validade");
         builder.ComplexProperty(l => l.Despesas, d =>
         {
             d.Property(x => x.ImpostoPercentual).HasColumnName("imposto_venda_percentual").HasPrecision(5, 2);

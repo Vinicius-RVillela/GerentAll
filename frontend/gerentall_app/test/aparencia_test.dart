@@ -79,7 +79,7 @@ void main() {
     await tester.tap(find.text('Categorias'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Em construção'), findsOneWidget);
+    expect(find.byKey(const Key('novaCategoria')), findsOneWidget);
     expect(find.text('Cadastros  /  '), findsNothing); // é um TextSpan
     expect(find.textContaining('Categorias'), findsWidgets);
   });

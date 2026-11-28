@@ -289,6 +289,18 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
                       child: Text(_editando ? 'Editar produto' : 'Novo produto',
                           style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                     ),
+                    if (_editando) ...[
+                      TextButton.icon(
+                        key: const Key('historicoProduto'),
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => HistoricoDoProduto(api: widget.api, produto: p!),
+                        ),
+                        icon: const Icon(Icons.history, size: 18),
+                        label: const Text('Histórico'),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     if (_editando)
                       Container(
                         key: const Key('codigoInterno'),
@@ -596,6 +608,108 @@ class _ContaDoPreco extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// O que mudou no produto, quem mudou e quando (o banco grava sozinho).
+class HistoricoDoProduto extends StatefulWidget {
+  const HistoricoDoProduto({super.key, required this.api, required this.produto});
+
+  final ApiCliente api;
+  final Produto produto;
+
+  @override
+  State<HistoricoDoProduto> createState() => _HistoricoDoProdutoState();
+}
+
+class _HistoricoDoProdutoState extends State<HistoricoDoProduto> {
+  List<AlteracaoDoProduto>? _alteracoes;
+  String? _erro;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.historicoDoProduto(widget.produto.id).then(
+      (lista) => mounted ? setState(() => _alteracoes = lista) : null,
+      onError: (Object e) => mounted ? setState(() => _erro = e is ApiException ? e.mensagem : '$e') : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    final suave = TextStyle(color: cores.textoSuave, fontSize: 12.5);
+    final lista = _alteracoes;
+
+    return AlertDialog(
+      title: Text('Histórico · ${codigoInterno(widget.produto.codigo)} ${widget.produto.nome}'),
+      content: SizedBox(
+        width: 620,
+        height: 460,
+        child: _erro != null
+            ? Center(child: Text(_erro!, style: TextStyle(color: tema.colorScheme.error)))
+            : lista == null
+                ? const Center(child: CircularProgressIndicator(color: Paleta.laranja))
+                : lista.isEmpty
+                    ? Center(child: Text('Nenhuma mudança registrada.', style: suave))
+                    : ListView.separated(
+                        itemCount: lista.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final a = lista[i];
+                          final h = a.alteradoEm;
+                          final quando = '${h.day.toString().padLeft(2, '0')}/${h.month.toString().padLeft(2, '0')}/${h.year} '
+                              '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(a.campo == 'Cadastro' ? Icons.add_circle_outline : Icons.edit_outlined,
+                                    size: 18, color: Paleta.laranja),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(a.campo, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      const SizedBox(height: 2),
+                                      Text.rich(TextSpan(children: [
+                                        if (a.de != null) ...[
+                                          TextSpan(
+                                            text: a.de,
+                                            style: suave.copyWith(decoration: TextDecoration.lineThrough),
+                                          ),
+                                          WidgetSpan(
+                                            alignment: PlaceholderAlignment.middle,
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                                              child: Icon(Icons.arrow_forward, size: 14, color: cores.textoSuave),
+                                            ),
+                                          ),
+                                        ],
+                                        TextSpan(text: a.para ?? '(vazio)', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                      ])),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(quando, style: suave),
+                                    Text(a.usuario ?? 'sem registro', style: suave.copyWith(fontWeight: FontWeight.w700)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar'))],
     );
   }
 }

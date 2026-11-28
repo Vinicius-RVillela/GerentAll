@@ -21,3 +21,5 @@ appsettings.*.local.json
 # SO
 .DS_Store
 Thumbs.db
+certificados-icp-brasil/
+dist/

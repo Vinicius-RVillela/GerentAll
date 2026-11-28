@@ -1,4 +1,6 @@
 using System.Reflection;
+using Mercadinho.Api.Atualizacao;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Mercadinho.Api.Controllers;
@@ -6,7 +8,7 @@ namespace Mercadinho.Api.Controllers;
 /// <summary>Informações da API para a tela de Configurações. Exige login.</summary>
 [ApiController]
 [Route("api/sistema")]
-public class SistemaController(IWebHostEnvironment ambiente) : ControllerBase
+public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizacao atualizacao) : ControllerBase
 {
     public record VersaoDto(string Versao, string Ambiente);
 
@@ -19,4 +21,19 @@ public class SistemaController(IWebHostEnvironment ambiente) : ControllerBase
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
         return new VersaoDto(informacional.Split('+')[0], ambiente.EnvironmentName);
     }
+
+    /// <summary>Procura versão nova (programa e API). Só o Admin.</summary>
+    [HttpGet("atualizacao")]
+    [Authorize(Roles = "Admin")]
+    public Task<AtualizacaoDto> ProcurarAtualizacao([FromQuery] string? versaoDoApp, CancellationToken ct) =>
+        atualizacao.VerificarAsync(versaoDoApp, ct);
+
+    /// <summary>
+    /// Baixa e confere a atualização e deixa pronta para o atualizador.sh,
+    /// que o programa chama em seguida. Só o Admin.
+    /// </summary>
+    [HttpPost("atualizacao/preparar")]
+    [Authorize(Roles = "Admin")]
+    public Task<PreparoDto> PrepararAtualizacao(PrepararAtualizacaoRequest dados, CancellationToken ct) =>
+        atualizacao.PrepararAsync(dados.VersaoDoApp, ct);
 }

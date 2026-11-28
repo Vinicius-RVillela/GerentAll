@@ -23,12 +23,13 @@ public class ProdutosApiTests : IDisposable
     private readonly ApiFactory _factory = new();
     private readonly HttpClient _client;
     private readonly LojaRepositorioEmMemoria _loja = new();
+    private readonly ProdutoRepositorioEmMemoria _produtos = new();
 
     public ProdutosApiTests()
     {
         var app = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
         {
-            s.AddSingleton<IProdutoRepositorio, ProdutoRepositorioEmMemoria>();
+            s.AddSingleton<IProdutoRepositorio>(_produtos);
             s.AddSingleton<ICategoriaRepositorio, CategoriaRepositorioEmMemoria>();
             s.AddSingleton<IFornecedorRepositorio, FornecedorRepositorioEmMemoria>();
             s.AddSingleton<ILojaRepositorio>(_loja);
@@ -254,5 +255,41 @@ public class ProdutosApiTests : IDisposable
 
         var demais = await _client.PutAsJsonAsync("/api/loja", new LojaDto("Mercadinho", null, null, null, null, null, 60m, 20m, 20m));
         Assert.Equal(HttpStatusCode.BadRequest, demais.StatusCode);
+    }
+
+    [Fact]
+    public async Task Historico_traduz_ids_e_valores_para_gente()
+    {
+        var (categoria, fornecedor) = await Vinculos();
+        var p = await Criar(Arroz());
+        var quando = new DateTime(2026, 11, 28, 15, 0, 0, DateTimeKind.Utc);
+        _produtos.Historico.AddRange([
+            (p.Id, new AlteracaoLida("cadastro", null, "Arroz tipo 1 5kg | venda 27.90", "Gerente", quando)),
+            (p.Id, new AlteracaoLida("preco_venda", "27.90", "29.90", "Villela", quando.AddMinutes(1))),
+            (p.Id, new AlteracaoLida("categoria_id", null, categoria.Id.ToString(), "Villela", quando.AddMinutes(2))),
+            (p.Id, new AlteracaoLida("fornecedor_id", null, fornecedor.Id.ToString(), "Villela", quando.AddMinutes(3))),
+            (p.Id, new AlteracaoLida("unidade_id", "1", "5", "Villela", quando.AddMinutes(4))),
+            (p.Id, new AlteracaoLida("estoque_minimo", "10.000", "12.500", null, quando.AddMinutes(5))),
+            (p.Id, new AlteracaoLida("ativo", "1", "0", "Villela", quando.AddMinutes(6))),
+        ]);
+
+        var h = (await _client.GetFromJsonAsync<List<AlteracaoDoProdutoDto>>($"{Rota}/{p.Id}/historico"))!;
+
+        Assert.Equal(7, h.Count);
+        Assert.Equal(("Situação", "Ativo", "Inativo"), (h[0].Campo, h[0].De, h[0].Para));
+        Assert.Equal(("Estoque mínimo", "10", "12,5"), (h[1].Campo, h[1].De, h[1].Para));
+        Assert.Null(h[1].Usuario);
+        Assert.Equal(("Unidade", "UN", "FD"), (h[2].Campo, h[2].De, h[2].Para));
+        Assert.Equal("#1 · Distribuidora Exemplo LTDA", h[3].Para);
+        Assert.Equal("Mercearia", h[4].Para);
+        Assert.Equal(("Preço de venda", "R$ 27,90", "R$ 29,90"), (h[5].Campo, h[5].De, h[5].Para));
+        Assert.Equal("Arroz tipo 1 5kg · venda R$ 27,90", h[6].Para);
+        Assert.Equal(DateTimeKind.Utc, h[6].AlteradoEm.Kind);
+    }
+
+    [Fact]
+    public async Task Historico_de_produto_que_nao_existe_da_404()
+    {
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Rota}/{Guid.NewGuid()}/historico")).StatusCode);
     }
 }

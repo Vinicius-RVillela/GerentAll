@@ -83,6 +83,13 @@ class _ApiFalsa {
         return respostaDoSalvar ?? _json({..._arroz, 'codigo': 13}, status: 201);
       case ('PUT', _):
         return _json(_arroz);
+      case ('GET', '/api/produtos/0199a1b2-0000-7000-8000-0000000000a1/historico'):
+        return _json([
+          {'campo': 'Preço de venda', 'de': r'R$ 27,90', 'para': r'R$ 29,90', 'usuario': 'Villela',
+           'alteradoEm': '2026-11-28T18:30:00Z'},
+          {'campo': 'Cadastro', 'de': null, 'para': r'Arroz tipo 1 5kg · venda R$ 27,90', 'usuario': null,
+           'alteradoEm': '2026-11-20T12:00:00Z'},
+        ]);
     }
     return http.Response('', 404);
   });
@@ -283,5 +290,20 @@ void main() {
     for (final u in ['UN', 'KG', 'L', 'CX', 'FD']) {
       expect(find.descendant(of: find.byKey(const Key('unidade')), matching: find.text(u)), findsOneWidget);
     }
+  });
+
+  testWidgets('histórico do produto: o que mudou e quem mudou', (tester) async {
+    await _abrirProdutos(tester);
+    await tester.tap(find.text('Arroz tipo 1 5kg'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('historicoProduto')));
+    await tester.pumpAndSettle();
+
+    Finder noHistorico(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
+    expect(noHistorico(find.text('Preço de venda')), findsOneWidget);
+    expect(noHistorico(find.text('Villela')), findsOneWidget);
+    expect(find.text('sem registro'), findsOneWidget);
+    expect(find.textContaining('Arroz tipo 1 5kg · venda'), findsOneWidget);
   });
 }

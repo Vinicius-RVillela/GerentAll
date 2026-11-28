@@ -1,7 +1,9 @@
 using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Categorias;
+using Mercadinho.Application.Estoque;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
+using Mercadinho.Application.Notas;
 using Mercadinho.Application.Produtos;
 using Mercadinho.Infrastructure.Email;
 using Mercadinho.Infrastructure.Persistence;
@@ -20,12 +22,16 @@ public static class DependencyInjection
         bool desenvolvimento)
     {
         // MariaDB/MySQL pelo provedor oficial da Oracle (MySql.EntityFrameworkCore).
-        services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
+        // Variáveis do MySQL (@usuario_id) no SQL precisam desta opção no MySql.Data.
+        var conexao = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(connectionString) { AllowUserVariables = true };
+        services.AddDbContext<AppDbContext>(options => options.UseMySQL(conexao.ConnectionString));
 
         services.AddScoped<IFornecedorRepositorio, FornecedorRepositorio>();
         services.AddScoped<ICategoriaRepositorio, CategoriaRepositorio>();
         services.AddScoped<ILojaRepositorio, LojaRepositorio>();
         services.AddScoped<IProdutoRepositorio, ProdutoRepositorio>();
+        services.AddScoped<IEstoqueRepositorio, EstoqueRepositorio>();
+        services.AddScoped<INotaRepositorio, NotaRepositorio>();
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
         services.AddSingleton<IHasherDeSenha, HasherPbkdf2>();
 

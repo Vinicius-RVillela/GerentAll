@@ -35,6 +35,76 @@ public class ProdutoService(
             ?? throw new RecursoNaoEncontradoException($"Nenhum produto com o código {codigo}."),
             await Despesas(ct));
 
+    public const int LimiteDoHistorico = 300;
+
+    /// <summary>
+    /// O que mudou no produto e quem mudou, já escrito para gente: nomes no
+    /// lugar dos ids, preço em reais, unidade em sigla.
+    /// </summary>
+    public async Task<List<AlteracaoDoProdutoDto>> HistoricoAsync(Guid id, CancellationToken ct)
+    {
+        await Carregar(id, ct);
+        var nomes = new Dictionary<string, string>();
+        async Task<string?> Nome(string campo, string? valor)
+        {
+            if (string.IsNullOrEmpty(valor) || !Guid.TryParse(valor, out var gid))
+                return valor;
+            var chave = campo + valor;
+            if (!nomes.TryGetValue(chave, out var nome))
+            {
+                nome = campo == "categoria_id"
+                    ? (await categorias.BuscarAsync(gid, ct))?.Nome ?? "(categoria apagada)"
+                    : await fornecedores.BuscarAsync(gid, ct) is { } f
+                        ? $"#{f.Codigo} · {f.NomeFantasia ?? f.RazaoSocial}"
+                        : "(fornecedor apagado)";
+                nomes[chave] = nome;
+            }
+            return nome;
+        }
+
+        var lista = new List<AlteracaoDoProdutoDto>();
+        foreach (var a in await repositorio.HistoricoAsync(id, LimiteDoHistorico, ct))
+        {
+            var (rotulo, de, para) = a.Campo switch
+            {
+                "cadastro" => ("Cadastro", null, Cadastro(a.ValorNovo)),
+                "nome" => ("Nome", a.ValorAntigo, a.ValorNovo),
+                "preco_custo" => ("Preço de custo", Reais(a.ValorAntigo), Reais(a.ValorNovo)),
+                "preco_venda" => ("Preço de venda", Reais(a.ValorAntigo), Reais(a.ValorNovo)),
+                "codigo_barras" => ("Código de barras", a.ValorAntigo, a.ValorNovo),
+                "estoque_minimo" => ("Estoque mínimo", Numero(a.ValorAntigo), Numero(a.ValorNovo)),
+                "unidade_id" => ("Unidade", Unidade(a.ValorAntigo), Unidade(a.ValorNovo)),
+                "categoria_id" => ("Categoria", await Nome(a.Campo, a.ValorAntigo), await Nome(a.Campo, a.ValorNovo)),
+                "fornecedor_id" => ("Fornecedor", await Nome(a.Campo, a.ValorAntigo), await Nome(a.Campo, a.ValorNovo)),
+                "ativo" => ("Situação", Ativo(a.ValorAntigo), Ativo(a.ValorNovo)),
+                _ => (a.Campo, a.ValorAntigo, a.ValorNovo),
+            };
+            lista.Add(new AlteracaoDoProdutoDto(rotulo, de, para, a.Usuario, a.AlteradoEmUtc));
+        }
+        return lista;
+    }
+
+    private static readonly System.Globalization.CultureInfo Br = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly System.Globalization.CultureInfo Ponto = System.Globalization.CultureInfo.InvariantCulture;
+
+    private static string? Reais(string? v) =>
+        decimal.TryParse(v, Ponto, out var d) ? d.ToString("C2", Br) : v;
+
+    private static string? Numero(string? v) =>
+        decimal.TryParse(v, Ponto, out var d) ? d.ToString("0.###", Br) : v;
+
+    private static string? Unidade(string? v) =>
+        int.TryParse(v, out var n) && Enum.IsDefined((Domain.Enums.Unidade)n) ? ((Domain.Enums.Unidade)n).ToString() : v;
+
+    private static string? Ativo(string? v) => v switch { "1" => "Ativo", "0" => "Inativo", _ => v };
+
+    // O trigger grava "Arroz 5kg | venda 27.90".
+    private static string? Cadastro(string? v)
+    {
+        var i = v?.LastIndexOf(" | venda ", StringComparison.Ordinal) ?? -1;
+        return i < 0 ? v : $"{v![..i]} · venda {Reais(v[(i + 9)..])}";
+    }
+
     /// <summary>Põe o produto na tabela do fornecedor; null tira de qualquer tabela.</summary>
     public async Task<ProdutoDto> TrocarFornecedorAsync(Guid id, Guid? fornecedorId, CancellationToken ct)
     {

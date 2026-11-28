@@ -29,6 +29,11 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
     public Task<ProdutoDto> BuscarPorCodigo(int codigo, CancellationToken ct) =>
         servico.BuscarPorCodigoAsync(codigo, ct);
 
+    /// <summary>O que mudou no produto, quem mudou e quando.</summary>
+    [HttpGet("{id:guid}/historico")]
+    public Task<List<AlteracaoDoProdutoDto>> Historico(Guid id, CancellationToken ct) =>
+        servico.HistoricoAsync(id, ct);
+
     /// <summary>Põe o produto na tabela de um fornecedor; fornecedorId null tira.</summary>
     [HttpPut("{id:guid}/fornecedor")]
     public Task<ProdutoDto> TrocarFornecedor(Guid id, TrocarFornecedorRequest dados, CancellationToken ct) =>

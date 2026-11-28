@@ -8,6 +8,13 @@ public class ProdutoRepositorioEmMemoria : IProdutoRepositorio
 {
     private readonly List<Produto> _dados = [];
 
+    /// <summary>O que o trigger do banco teria gravado.</summary>
+    public readonly List<(Guid ProdutoId, AlteracaoLida Alteracao)> Historico = [];
+
+    public Task<List<AlteracaoLida>> HistoricoAsync(Guid produtoId, int limite, CancellationToken ct) =>
+        Task.FromResult(Historico.Where(h => h.ProdutoId == produtoId)
+            .Select(h => h.Alteracao).OrderByDescending(a => a.AlteradoEmUtc).Take(limite).ToList());
+
     public Task<List<Produto>> ListarAsync(FiltroDeProdutos filtro, CancellationToken ct)
     {
         var termo = filtro.Busca?.Trim();

@@ -2,8 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../modelos/atualizacao.dart';
+import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
+import '../modelos/nota.dart';
 import '../modelos/produto.dart';
 import '../modelos/sessao.dart';
 import '../servidores.dart';
@@ -184,6 +187,16 @@ class ApiCliente {
         .toList();
   }
 
+  Future<Categoria> criarCategoria(String nome) async =>
+      Categoria.fromJson(await _enviar('POST', '/api/categorias', corpo: {'nome': nome}) as Map<String, dynamic>);
+
+  Future<Categoria> renomearCategoria(String id, String nome) async =>
+      Categoria.fromJson(await _enviar('PUT', '/api/categorias/$id', corpo: {'nome': nome}) as Map<String, dynamic>);
+
+  Future<void> desativarCategoria(String id) => _enviar('POST', '/api/categorias/$id/desativar');
+
+  Future<void> ativarCategoria(String id) => _enviar('POST', '/api/categorias/$id/ativar');
+
   Future<List<Produto>> listarProdutos({
     String? busca,
     String? categoriaId,
@@ -219,6 +232,11 @@ class ApiCliente {
         as Map<String, dynamic>,
   );
 
+  Future<List<AlteracaoDoProduto>> historicoDoProduto(String id) async {
+    final lista = await _enviar('GET', '/api/produtos/$id/historico') as List<dynamic>;
+    return lista.map((a) => AlteracaoDoProduto.fromJson(a as Map<String, dynamic>)).toList();
+  }
+
   /// Acha pelo código interno. A API devolve 404 se não existir.
   Future<Produto> buscarProdutoPorCodigo(int codigo) async =>
       Produto.fromJson(await _enviar('GET', '/api/produtos/codigo/$codigo') as Map<String, dynamic>);
@@ -234,6 +252,69 @@ class ApiCliente {
   Future<void> ativarProduto(String id) =>
       _enviar('POST', '/api/produtos/$id/ativar');
 
+  // ------------------------------------------------------------- estoque
+
+  Future<List<SaldoDeEstoque>> listarEstoque({
+    String? busca,
+    String? categoriaId,
+    String? fornecedorId,
+    FiltroDeSituacao situacao = FiltroDeSituacao.todos,
+  }) async {
+    final lista = await _enviar('GET', '/api/estoque', consulta: {
+      if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
+      'categoriaId': ?categoriaId,
+      'fornecedorId': ?fornecedorId,
+      if (situacao != FiltroDeSituacao.todos) 'situacao': situacao.api,
+    }) as List<dynamic>;
+    return lista.map((s) => SaldoDeEstoque.fromJson(s as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<Movimentacao>> extratoDoEstoque(String produtoId) async {
+    final lista = await _enviar('GET', '/api/estoque/$produtoId/movimentacoes') as List<dynamic>;
+    return lista.map((m) => Movimentacao.fromJson(m as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<LoteDeEstoque>> lotesDoEstoque(String produtoId) async {
+    final lista = await _enviar('GET', '/api/estoque/$produtoId/lotes') as List<dynamic>;
+    return lista.map((l) => LoteDeEstoque.fromJson(l as Map<String, dynamic>)).toList();
+  }
+
+  /// tipo: 'entrada', 'avaria' ou 'ajuste'.
+  Future<Movimentacao> movimentarEstoque(String produtoId, String tipo, Map<String, Object?> dados) async =>
+      Movimentacao.fromJson(await _enviar('POST', '/api/estoque/$produtoId/$tipo', corpo: dados) as Map<String, dynamic>);
+
+  // --------------------------------------------------------------- notas
+
+  Future<List<Nota>> listarNotas({StatusDaNota? status}) async {
+    final lista = await _enviar('GET', '/api/notas', consulta: {if (status != null) 'status': status.api})
+        as List<dynamic>;
+    return lista.map((n) => Nota.fromJson(n as Map<String, dynamic>)).toList();
+  }
+
+  Future<Nota> buscarNota(String id) async =>
+      Nota.fromJson(await _enviar('GET', '/api/notas/$id') as Map<String, dynamic>);
+
+  /// Lê o XML e devolve como ficaria a importação. Não grava nada.
+  Future<PreviaDaNota> previaDaNota(String xml) async =>
+      PreviaDaNota.fromJson(await _enviar('POST', '/api/notas/previa', corpo: {'xml': xml}) as Map<String, dynamic>);
+
+  Future<Nota> importarNota(Map<String, Object?> pedido) async =>
+      Nota.fromJson(await _enviar('POST', '/api/notas/importar', corpo: pedido) as Map<String, dynamic>);
+
+  Future<Nota> receberNota(String id) async =>
+      Nota.fromJson(await _enviar('POST', '/api/notas/$id/receber') as Map<String, dynamic>);
+
+  // ---------------------------------------------------------- atualização
+
+  Future<Atualizacao> procurarAtualizacao(String versaoDoApp) async => Atualizacao.fromJson(
+      await _enviar('GET', '/api/sistema/atualizacao', consulta: {'versaoDoApp': versaoDoApp})
+          as Map<String, dynamic>);
+
+  /// A API baixa e confere a atualização. Pode levar alguns minutos.
+  Future<AtualizacaoPreparada> prepararAtualizacao(String versaoDoApp) async => AtualizacaoPreparada.fromJson(
+      await _enviar('POST', '/api/sistema/atualizacao/preparar',
+          corpo: {'versaoDoApp': versaoDoApp}, tempo: const Duration(minutes: 10)) as Map<String, dynamic>);
+
   // ---------------------------------------------------------------- HTTP
 
   Future<Object?> _enviar(
@@ -241,6 +322,7 @@ class ApiCliente {
     String caminho, {
     Map<String, String>? consulta,
     Object? corpo,
+    Duration tempo = const Duration(seconds: 15),
   }) async {
     final uri = _base.replace(
       path: caminho,
@@ -259,7 +341,7 @@ class ApiCliente {
         'PUT' => _http.put(uri, headers: cabecalhos, body: corpoJson),
         _ => _http.post(uri, headers: cabecalhos, body: corpoJson),
       };
-      resposta = await pedido.timeout(const Duration(seconds: 15));
+      resposta = await pedido.timeout(tempo);
     } on Exception {
       throw const ApiException(
         'Não foi possível falar com o servidor. A API está rodando?',

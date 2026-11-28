@@ -23,6 +23,8 @@ public class ApiFactory : WebApplicationFactory<Program>
             "Server=localhost;Port=3306;Database=gerentall_teste;Uid=teste");
         builder.UseSetting("Jwt:Chave", "chave-so-para-os-testes-0123456789-abcdef");
         builder.UseSetting("Email:Provedor", "Arquivo");
+        // Sem as raízes da ICP-Brasil: o resultado não depende do que está instalado na máquina.
+        builder.UseSetting("Nfe:CertificadosIcpBrasil", Path.Combine(Path.GetTempPath(), "gerentall-sem-icp"));
     }
 
     /// <summary>Cabeçalho Authorization com um token válido de um Admin de mentira.</summary>

@@ -40,6 +40,19 @@ public class ProdutoRepositorio(AppDbContext db) : IProdutoRepositorio
     public Task<Produto?> BuscarAsync(Guid id, CancellationToken ct) =>
         ComVinculos.FirstOrDefaultAsync(p => p.Id == id, ct);
 
+    public async Task<List<AlteracaoLida>> HistoricoAsync(Guid produtoId, int limite, CancellationToken ct)
+    {
+        var linhas = await (from h in db.Historico
+                            where h.ProdutoId == produtoId
+                            join u in db.Usuarios on h.UsuarioId equals u.Id into ju
+                            from u in ju.DefaultIfEmpty()
+                            orderby h.AlteradoEm descending, h.Id descending
+                            select new { h.Campo, h.ValorAntigo, h.ValorNovo, Usuario = u == null ? null : u.Nome, h.AlteradoEm })
+                           .Take(limite).ToListAsync(ct);
+        return linhas.Select(l => new AlteracaoLida(l.Campo, l.ValorAntigo, l.ValorNovo, l.Usuario,
+            DateTime.SpecifyKind(l.AlteradoEm, DateTimeKind.Utc))).ToList();
+    }
+
     public Task<Produto?> BuscarPorCodigoAsync(int codigo, CancellationToken ct) =>
         ComVinculos.FirstOrDefaultAsync(p => p.Codigo == codigo, ct);
 

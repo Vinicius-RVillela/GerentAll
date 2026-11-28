@@ -1,12 +1,17 @@
 using Mercadinho.Api;
+using Mercadinho.Api.Atualizacao;
 using Mercadinho.Api.Autenticacao;
 using Mercadinho.Application.Autenticacao;
+using Mercadinho.Application.Comum;
 using Mercadinho.Application.Categorias;
+using Mercadinho.Application.Estoque;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
+using Mercadinho.Application.Notas;
 using Mercadinho.Application.Produtos;
 using Mercadinho.Infrastructure;
 using Mercadinho.Infrastructure.Email;
+using Mercadinho.Infrastructure.Notas;
 using Mercadinho.Infrastructure.Persistence;
 using Mercadinho.Infrastructure.Receita;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -30,6 +35,8 @@ var opcoesEmail = builder.Configuration.GetSection("Email").Get<OpcoesEmail>() ?
 
 builder.Services.AddInfrastructure(connectionString, opcoesEmail, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IUsuarioAtual, UsuarioAtualHttp>();
 builder.Services.AddSingleton(opcoesJwt);
 builder.Services.AddSingleton<IGeradorDeToken, GeradorDeTokenJwt>();
 builder.Services.AddSingleton<CodigosDeRedefinicao>();
@@ -38,6 +45,27 @@ builder.Services.AddScoped<FornecedorService>();
 builder.Services.AddScoped<CategoriaService>();
 builder.Services.AddScoped<LojaService>();
 builder.Services.AddScoped<ProdutoService>();
+builder.Services.AddScoped<EstoqueService>();
+builder.Services.AddScoped<NotaFiscalService>();
+// Certificados da ICP-Brasil para conferir a assinatura da NF-e (veja o README).
+var pastaIcpBrasil = builder.Configuration["Nfe:CertificadosIcpBrasil"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "certificados-icp-brasil");
+var opcoesAtualizacao = builder.Configuration.GetSection("Atualizacao").Get<OpcoesDeAtualizacao>() ?? new OpcoesDeAtualizacao();
+opcoesAtualizacao.PastaDeInstalacao ??= Environment.GetEnvironmentVariable("GERENTALL_BASE");
+builder.Services.AddSingleton(opcoesAtualizacao);
+if (opcoesAtualizacao.Origem.Equals("Pasta", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddSingleton<IOrigemDasVersoes, OrigemPasta>();
+else
+    builder.Services.AddHttpClient<IOrigemDasVersoes, OrigemGitHub>(c =>
+    {
+        c.BaseAddress = new Uri("https://api.github.com/");
+        c.Timeout = TimeSpan.FromMinutes(5);
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("GerentAll-Atualizador");
+        c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+    });
+builder.Services.AddScoped<ServicoDeAtualizacao>();
+builder.Services.AddSingleton<IConferenciaDeAssinatura>(s => new ConferenciaDeAssinaturaXml(
+    pastaIcpBrasil, s.GetRequiredService<ILogger<ConferenciaDeAssinaturaXml>>()));
 builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>
 {
     c.BaseAddress = new Uri(ConsultaCnpjBrasilApi.Endereco);

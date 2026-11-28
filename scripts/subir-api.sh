@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Sobe a API do GerentAll (o atalho "Subir API" da Área de Trabalho chama este script).
+# - Instalado (serviço gerentall-api): liga o serviço e avisa quando responder.
+# - Pelo código-fonte: abre um terminal "GerentAll API" rodando a API;
+#   fechar a janela desliga a API.
+RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
+
+avisar() { notify-send -a GerentAll -i "${3:-network-server}" "$1" "$2" 2>/dev/null || echo "$1: $2"; }
+
+no_ar() { [ "$(curl -s -m 2 "$1/health/live" 2>/dev/null)" = "Healthy" ]; }
+
+if systemctl --user cat gerentall-api.service >/dev/null 2>&1; then
+  URL="$(grep -oP "^ASPNETCORE_URLS='?\K[^' ]+" "$HOME/.config/gerentall/api.env" 2>/dev/null | head -1)"
+  URL="${URL:-http://localhost:5280}"
+  if no_ar "$URL"; then avisar "GerentAll" "A API já está no ar."; exit 0; fi
+  systemctl --user start gerentall-api.service
+  for _ in $(seq 1 30); do
+    if no_ar "$URL"; then avisar "GerentAll" "API no ar ($URL)."; exit 0; fi
+    sleep 1
+  done
+  avisar "GerentAll" "A API não respondeu. Veja: journalctl --user -u gerentall-api" dialog-error
+  exit 1
+fi
+
+URL="http://localhost:5272"
+if no_ar "$URL"; then avisar "GerentAll" "A API já está no ar ($URL)."; exit 0; fi
+avisar "GerentAll" "Subindo a API… a janela do terminal mostra o que ela está fazendo."
+exec gnome-terminal --title="GerentAll API" -- bash -c "cd '$RAIZ' && dotnet run --project src/Mercadinho.Api; echo; read -rp 'A API parou. Enter para fechar.'"

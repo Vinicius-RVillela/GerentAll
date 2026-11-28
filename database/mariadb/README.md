@@ -7,6 +7,7 @@
 | `atualizacoes/2026-11-28_fornecedor_fiscal.sql` | Só para banco criado antes de 28/11/2026: tipo (empresa, MEI, pessoa física), CPF, CNPJ com letras, situação na Receita e dados fiscais do fornecedor; UF, município e regime da loja |
 | `atualizacoes/2026-11-28b_codigos_e_fornecedor_do_produto.sql` | Depois da anterior: código sequencial (1, 2, 3...) de fornecedor e produto e o fornecedor principal do produto |
 | `atualizacoes/2026-11-28c_unidades_perda_e_despesas.sql` | Depois da anterior: unidades litro (L) e fardo (FD), perda do produto e imposto, taxa de cartão e despesas fixas da loja |
+| `atualizacoes/2026-11-28d_notas_de_entrada.sql` | Depois da anterior: chave da NF-e com letras e, em cada item da nota, unidade, fator de conversão e custo na unidade da loja |
 
 ## Como rodar
 

@@ -5,10 +5,13 @@ import 'aparencia.dart';
 import 'modelos/sessao.dart';
 import 'servidores.dart';
 import 'tema.dart';
+import 'telas/categorias_tela.dart';
 import 'telas/configuracoes_tela.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
+import 'telas/estoque_tela.dart';
+import 'telas/notas_tela.dart';
 import 'telas/produtos_tela.dart';
 import 'widgets/fundo.dart';
 import 'widgets/relogio.dart';
@@ -20,6 +23,7 @@ class GerentAllApp extends StatefulWidget {
     this.relogioAoVivo = true,
     this.sessaoInicial,
     this.servidor,
+    this.avisoInicial,
   });
 
   final ApiCliente api;
@@ -34,12 +38,16 @@ class GerentAllApp extends StatefulWidget {
   /// false nos testes, para o relógio não ficar redesenhando a tela.
   final bool relogioAoVivo;
 
+  /// Mensagem para mostrar ao abrir (ex.: resultado da última atualização).
+  final String? avisoInicial;
+
   @override
   State<GerentAllApp> createState() => _GerentAllAppState();
 }
 
 class _GerentAllAppState extends State<GerentAllApp> {
   final _aparencia = AparenciaController();
+  final _mensagens = GlobalKey<ScaffoldMessengerState>();
   late final _servidor = widget.servidor ?? PreferenciasDeServidor();
   Sessao? _sessao;
 
@@ -48,6 +56,11 @@ class _GerentAllAppState extends State<GerentAllApp> {
     super.initState();
     _sessao = widget.sessaoInicial;
     widget.api.token = _sessao?.token;
+    if (widget.avisoInicial case final aviso?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _mensagens.currentState?.showSnackBar(
+            SnackBar(content: Text(aviso), duration: const Duration(seconds: 8)),
+          ));
+    }
   }
 
   void _sair() {
@@ -69,6 +82,7 @@ class _GerentAllAppState extends State<GerentAllApp> {
       builder: (context, _) => Aparencia(
         controller: _aparencia,
         child: MaterialApp(
+          scaffoldMessengerKey: _mensagens,
           title: 'GerentAll',
           debugShowCheckedModeBanner: false,
           theme: temaClaro(cores: _aparencia.branco ? CoresGerentAll.branco : CoresGerentAll.claro),
@@ -95,9 +109,12 @@ class _GerentAllAppState extends State<GerentAllApp> {
 
 /// Uma entrada do menu lateral.
 class _Destino {
-  const _Destino(this.titulo, this.icone, this.iconeSelecionado);
+  const _Destino(this.titulo, this.icone, this.iconeSelecionado, {this.area = 'Cadastros'});
 
   final String titulo;
+
+  /// Grupo do menu ("Cadastros", "Estoque").
+  final String area;
   final IconData icone;
   final IconData iconeSelecionado;
 }
@@ -106,6 +123,8 @@ const _destinos = [
   _Destino('Fornecedores', Icons.local_shipping_outlined, Icons.local_shipping),
   _Destino('Categorias', Icons.category_outlined, Icons.category),
   _Destino('Produtos', Icons.inventory_2_outlined, Icons.inventory_2),
+  _Destino('Estoque', Icons.warehouse_outlined, Icons.warehouse, area: 'Estoque'),
+  _Destino('Notas de entrada', Icons.receipt_long_outlined, Icons.receipt_long, area: 'Estoque'),
 ];
 
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
@@ -143,7 +162,10 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
       aoTrocarServidor: widget.aoSair,
     ),
     0 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    1 => CategoriasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     2 => ProdutosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    3 => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
+    4 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 
@@ -187,7 +209,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _BarraSuperior(
-                area: _selecionado == _configuracoes ? 'Sistema' : 'Cadastros',
+                area: _selecionado == _configuracoes ? 'Sistema' : _destinos[_selecionado].area,
                 secao: _selecionado == _configuracoes
                     ? 'Configurações'
                     : _destinos[_selecionado].titulo,
@@ -298,22 +320,25 @@ class _MenuLateral extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 26),
-            Padding(
-              padding: const EdgeInsets.only(left: 10, bottom: 8),
-              child: Text(
-                'Cadastros',
-                style: tema.textTheme.labelMedium?.copyWith(
-                  color: cores.textoSuave,
-                  fontWeight: FontWeight.w700,
+            for (var i = 0; i < _destinos.length; i++) ...[
+              // Título do grupo quando ele começa.
+              if (i == 0 || _destinos[i - 1].area != _destinos[i].area)
+                Padding(
+                  padding: EdgeInsets.only(left: 10, bottom: 8, top: i == 0 ? 0 : 18),
+                  child: Text(
+                    _destinos[i].area,
+                    style: tema.textTheme.labelMedium?.copyWith(
+                      color: cores.textoSuave,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            for (var i = 0; i < _destinos.length; i++)
               _ItemMenu(
                 destino: _destinos[i],
                 selecionado: i == selecionado,
                 aoTocar: () => aoSelecionar(i),
               ),
+            ],
             const Spacer(),
             _Usuario(
               sessao: sessao,

@@ -257,3 +257,22 @@ double? lerNumeroBr(String texto) {
 
 /// Código com zeros à esquerda, como fica na etiqueta: 7 vira "00007".
 String codigoInterno(int codigo) => codigo.toString().padLeft(5, '0');
+
+/// Uma mudança do produto: o que era, o que ficou, quem mudou e quando.
+class AlteracaoDoProduto {
+  const AlteracaoDoProduto({required this.campo, this.de, this.para, this.usuario, required this.alteradoEm});
+
+  final String campo;
+  final String? de;
+  final String? para;
+  final String? usuario;
+  final DateTime alteradoEm;
+
+  factory AlteracaoDoProduto.fromJson(Map<String, dynamic> j) => AlteracaoDoProduto(
+    campo: j['campo'] as String,
+    de: j['de'] as String?,
+    para: j['para'] as String?,
+    usuario: j['usuario'] as String?,
+    alteradoEm: DateTime.parse(j['alteradoEm'] as String).toLocal(),
+  );
+}

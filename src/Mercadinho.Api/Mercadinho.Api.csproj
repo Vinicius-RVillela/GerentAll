@@ -19,4 +19,8 @@
     <ProjectReference Include="..\Mercadinho.Infrastructure\Mercadinho.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Atualizacao\chave-publica.pem" LogicalName="Mercadinho.Api.Atualizacao.chave-publica.pem" />
+  </ItemGroup>
+
 </Project>

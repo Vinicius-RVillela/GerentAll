@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe31261111222333000181550010000043211000043218" versao="4.00">
+      <ide>
+        <cUF>31</cUF><cNF>00004321</cNF><natOp>VENDA</natOp><mod>55</mod><serie>1</serie><nNF>4321</nNF>
+        <dhEmi>2026-11-25T10:30:00-03:00</dhEmi><tpNF>1</tpNF><tpAmb>2</tpAmb>
+      </ide>
+      <emit>
+        <CNPJ>11222333000181</CNPJ>
+        <xNome>DISTRIBUIDORA EXEMPLO LTDA</xNome>
+        <xFant>DISTRIBUIDORA EXEMPLO</xFant>
+        <enderEmit>
+          <xLgr>RUA EXEMPLO</xLgr><nro>100</nro><xBairro>CENTRO</xBairro>
+          <cMun>3106200</cMun><xMun>Belo Horizonte</xMun><UF>MG</UF><fone>3100000001</fone>
+        </enderEmit>
+        <IE>0623079040081</IE>
+        <CRT>1</CRT>
+      </emit>
+      <dest>
+        <CNPJ>04252011000110</CNPJ>
+        <xNome>MERCADINHO EXEMPLO</xNome>
+      </dest>
+      <det nItem="1">
+        <prod>
+          <cProd>ARZ5</cProd><cEAN>7891000100103</cEAN><xProd>ARROZ TIPO 1 5KG FARDO C/6</xProd>
+          <NCM>10063021</NCM><CFOP>5102</CFOP><uCom>FD</uCom><qCom>2.0000</qCom><vUnCom>120.0000000000</vUnCom>
+          <vProd>240.00</vProd><cEANTrib>7891000100103</cEANTrib><uTrib>UN</uTrib><qTrib>12.0000</qTrib>
+          <vUnTrib>20.0000000000</vUnTrib><vFrete>12.00</vFrete><vDesc>6.00</vDesc><indTot>1</indTot>
+        </prod>
+        <imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>1.2500</pCredSN><vCredICMSSN>3.00</vCredICMSSN></ICMSSN101></ICMS></imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>LTI1</cProd><cEAN>7890000002028</cEAN><xProd>LEITE INTEGRAL 1L CX C/12</xProd>
+          <NCM>04012010</NCM><CFOP>5102</CFOP><uCom>CX</uCom><qCom>2.0000</qCom><vUnCom>49.2000000000</vUnCom>
+          <vProd>98.40</vProd><cEANTrib>7890000002028</cEANTrib><uTrib>UN</uTrib><qTrib>24.0000</qTrib>
+          <vUnTrib>4.1000000000</vUnTrib><indTot>1</indTot>
+          <rastro><nLote>L7001</nLote><qLote>1.000</qLote><dFab>2026-11-01</dFab><dVal>2026-12-15</dVal></rastro>
+          <rastro><nLote>L7002</nLote><qLote>1.000</qLote><dFab>2026-11-10</dFab><dVal>2027-01-10</dVal></rastro>
+        </prod>
+        <imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS></imposto>
+      </det>
+      <det nItem="3">
+        <prod>
+          <cProd>BIS1</cProd><cEAN>7896004000015</cEAN><xProd>BISCOITO MAIZENA 400G</xProd>
+          <NCM>19053100</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>30.0000</qCom><vUnCom>2.5000000000</vUnCom>
+          <vProd>75.00</vProd><cEANTrib>7896004000015</cEANTrib><uTrib>UN</uTrib><qTrib>30.0000</qTrib>
+          <vUnTrib>2.5000000000</vUnTrib><indTot>1</indTot>
+        </prod>
+        <imposto>
+          <ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS>
+          <IPI><cEnq>999</cEnq><IPITrib><CST>50</CST><vBC>75.00</vBC><pIPI>5.00</pIPI><vIPI>3.75</vIPI></IPITrib></IPI>
+        </imposto>
+      </det>
+      <det nItem="4">
+        <prod>
+          <cProd>SAC</cProd><cEAN>SEM GTIN</cEAN><xProd>SACOLA PLASTICA PCT C/1000</xProd>
+          <NCM>39232190</NCM><CFOP>5102</CFOP><uCom>PCT</uCom><qCom>1.0000</qCom><vUnCom>15.0000000000</vUnCom>
+          <vProd>15.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>PCT</uTrib><qTrib>1.0000</qTrib>
+          <vUnTrib>15.0000000000</vUnTrib><indTot>1</indTot>
+        </prod>
+        <imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS></imposto>
+      </det>
+      <total><ICMSTot><vProd>428.40</vProd><vFrete>12.00</vFrete><vDesc>6.00</vDesc><vIPI>3.75</vIPI><vNF>438.15</vNF></ICMSTot></total>
+    </infNFe>
+  </NFe>
+  <protNFe versao="4.00">
+    <infProt><tpAmb>2</tpAmb><chNFe>31261111222333000181550010000043211000043218</chNFe><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt>
+  </protNFe>
+</nfeProc>

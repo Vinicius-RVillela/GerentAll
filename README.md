@@ -71,6 +71,7 @@ ordem (podem rodar mais de uma vez). Sem elas, a API não lê fornecedores e pro
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28_fornecedor_fiscal.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28b_codigos_e_fornecedor_do_produto.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28c_unidades_perda_e_despesas.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28d_notas_de_entrada.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -164,6 +165,65 @@ Email__Remetente=nao-responda@seu-dominio.com.br
 ```
 
 Trocar de provedor (Amazon SES, Gmail...) é só trocar esses valores.
+
+### Instalar nesta máquina e atualizar pelo botão
+
+```bash
+scripts/instalar-linux.sh
+```
+
+Empacota a versão atual, instala em `~/.local/share/gerentall`, cria o
+serviço `gerentall-api` (porta 5280, sobe sozinho com o computador), o atalho
+do programa no menu e a configuração em `~/.config/gerentall/api.env`
+(copiada do user-secrets, com permissão 600).
+
+Depois disso, em **Configurações → Procurar atualizações** (só o Admin), o
+programa procura a versão nova no GitHub e, se você confirmar:
+
+1. a API baixa os pacotes e confere a assinatura do manifesto e o SHA-256 de cada pacote;
+2. o programa fecha e o `atualizador.sh` para a API, roda os scripts novos do
+   banco, troca a API e o programa (só o que mudou) e sobe tudo de novo;
+3. se a API nova não responder em 60 s, a anterior volta sozinha.
+
+O que aconteceu fica em `~/.local/share/gerentall/atualizacao/atualizador.log`.
+Para os scripts do banco, o atualizador usa um usuário próprio, gravado em
+`~/.config/gerentall/migracao.cnf` (o instalador mostra como criar).
+
+**Publicar uma versão:** aumente a `<Version>` da API e/ou a `version` do
+`pubspec.yaml`, faça o commit e crie a tag:
+
+```bash
+git tag -a v1.1.0 -m "O que mudou nesta versão" && git push origin v1.1.0
+```
+
+O workflow `Versão` empacota, assina e cria a Release. Ele precisa do segredo
+`CHAVE_ATUALIZACAO` no GitHub (Settings → Secrets → Actions) com o conteúdo de
+`~/.config/gerentall/chave-atualizacao.pem`. Essa chave nunca vai para o Git:
+sem ela ninguém consegue publicar uma atualização que o programa aceite.
+
+### Subir a API pela Área de Trabalho
+
+`scripts/subir-api.sh` liga o serviço da versão instalada ou, sem ela, abre um
+terminal "GerentAll API" rodando pelo código-fonte (fechar a janela desliga).
+O atalho "GerentAll - Subir API" da Área de Trabalho chama esse script.
+
+### Assinatura digital da NF-e
+
+Ao importar o XML, a API confere a assinatura digital do fornecedor, sem
+internet: o XML não pode ter sido alterado, o certificado tem que ser do CNPJ
+do emitente e valer na data da nota. XML alterado, de outro CNPJ ou com
+certificado vencido não entra.
+
+Para conferir também se o certificado é mesmo da **ICP-Brasil**, coloque os
+certificados das ACs (raízes e intermediárias) na pasta
+`src/Mercadinho.Api/certificados-icp-brasil/` (ou aponte outra em
+`Nfe:CertificadosIcpBrasil`). O pacote oficial é o `ACcompactado.zip` do ITI:
+<https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip>.
+Descompacte na pasta e reinicie a API. Sem eles, a prévia avisa que a cadeia
+não foi conferida. A pasta fica fora do Git.
+
+A consulta na SEFAZ (situação da nota, download automático e manifestação)
+precisa do certificado digital A1 da loja e não está feita.
 
 ### Servidor de teste (ZimaOS, pelo Tailscale)
 

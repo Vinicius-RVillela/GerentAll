@@ -8,6 +8,7 @@ import '../tema.dart';
 import '../textos/privacidade.dart';
 import '../versao.dart';
 import '../widgets/fundo.dart';
+import 'atualizacao_dialogo.dart';
 import 'loja_dialogo.dart';
 
 /// Dados da loja, servidor, versões, privacidade e LGPD, e troca de servidor.
@@ -190,6 +191,27 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                 ),
                 if (_ambiente != null) _Linha('Ambiente da API', _ambiente!),
                 _Linha('Usuário', '${widget.sessao.nome} (${widget.sessao.perfil})'),
+                if (widget.sessao.ehAdministrador) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Tooltip(
+                      message: _online == true ? '' : 'A API precisa estar no ar',
+                      child: OutlinedButton.icon(
+                        key: const Key('procurarAtualizacoes'),
+                        onPressed: _online == true
+                            ? () => showDialog<void>(
+                                  context: context,
+                                  barrierDismissible: false,
+                                  builder: (_) => AtualizacaoDialogo(api: widget.api),
+                                )
+                            : null,
+                        icon: const Icon(Icons.system_update_alt, size: 18),
+                        label: const Text('Procurar atualizações'),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
             _Bloco(
