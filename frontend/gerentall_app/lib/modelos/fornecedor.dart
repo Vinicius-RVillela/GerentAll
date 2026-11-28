@@ -4,6 +4,7 @@ import 'fiscal.dart';
 class Fornecedor {
   const Fornecedor({
     required this.id,
+    this.codigo = 0,
     this.tipo = TipoDeFornecedor.empresa,
     required this.documento,
     required this.documentoFormatado,
@@ -18,6 +19,9 @@ class Fornecedor {
   });
 
   final String id;
+
+  /// Código para as pessoas (1, 2, 3...). O id é do sistema.
+  final int codigo;
   final TipoDeFornecedor tipo;
 
   /// CNPJ (empresa e MEI) ou CPF (pessoa física), sem pontuação.
@@ -38,6 +42,7 @@ class Fornecedor {
   /// A API usa camelCase no JSON: "razaoSocial", "documentoFormatado"...
   factory Fornecedor.fromJson(Map<String, dynamic> json) => Fornecedor(
     id: json['id'] as String,
+    codigo: json['codigo'] as int? ?? 0,
     tipo:
         deApi(TipoDeFornecedor.values, json['tipo']) ??
         TipoDeFornecedor.empresa,

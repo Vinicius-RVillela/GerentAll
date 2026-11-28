@@ -17,7 +17,7 @@ public class CategoriaRepositorio(AppDbContext db) : ICategoriaRepositorio
         if (!string.IsNullOrWhiteSpace(busca))
         {
             var termo = busca.Trim();
-            consulta = consulta.Where(c => c.Nome.Contains(termo));
+            consulta = consulta.Where(c => EF.Functions.Like(c.Nome, Busca.Contendo(termo)));
         }
 
         return await consulta.OrderBy(c => c.Nome).ToListAsync(ct);

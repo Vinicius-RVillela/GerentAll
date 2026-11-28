@@ -16,6 +16,12 @@ public class Fornecedor
     public const int TamanhoMaximoEmail = 254;         // VARCHAR(254)
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+    /// <summary>
+    /// Código para as pessoas (1, 2, 3...). Quem dá o número é o banco, ao
+    /// gravar; até lá fica 0. O Id continua sendo a chave do sistema.
+    /// </summary>
+    public int Codigo { get; private set; }
     public TipoDeFornecedor Tipo { get; private set; } = TipoDeFornecedor.Empresa;
     public Cnpj? Cnpj { get; private set; }
     public Cpf? Cpf { get; private set; }

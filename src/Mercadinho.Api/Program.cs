@@ -4,6 +4,7 @@ using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
+using Mercadinho.Application.Produtos;
 using Mercadinho.Infrastructure;
 using Mercadinho.Infrastructure.Email;
 using Mercadinho.Infrastructure.Persistence;
@@ -36,6 +37,7 @@ builder.Services.AddScoped<AutenticacaoService>();
 builder.Services.AddScoped<FornecedorService>();
 builder.Services.AddScoped<CategoriaService>();
 builder.Services.AddScoped<LojaService>();
+builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>
 {
     c.BaseAddress = new Uri(ConsultaCnpjBrasilApi.Endereco);

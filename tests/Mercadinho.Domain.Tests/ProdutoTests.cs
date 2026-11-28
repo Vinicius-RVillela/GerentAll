@@ -56,10 +56,28 @@ public class ProdutoTests
     }
 
     [Fact]
-    public void Calcula_a_margem_sobre_o_custo()
+    public void Margem_e_sobre_a_venda_e_markup_sobre_o_custo()
     {
         var p = new Produto("Café", Unidade.UN, 10m, 15m);
-        Assert.Equal(50m, p.MargemPercentual);
+        Assert.Equal(33.33m, p.MargemPercentual);
+        Assert.Equal(50m, p.MarkupPercentual);
+        Assert.Null(new Produto("Brinde", Unidade.UN, 0m, 1m).MarkupPercentual);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(100)]
+    public void Perda_fica_entre_0_e_menos_de_100(double perda)
+    {
+        Assert.Throws<ArgumentException>(() => NovoProduto().DefinirPerda((decimal)perda));
+    }
+
+    [Theory]
+    [InlineData(Unidade.L)]
+    [InlineData(Unidade.FD)]
+    public void Aceita_litro_e_fardo(Unidade unidade)
+    {
+        Assert.Equal(unidade, new Produto("Óleo", unidade, 5m, 8m).Unidade);
     }
 
     [Fact]

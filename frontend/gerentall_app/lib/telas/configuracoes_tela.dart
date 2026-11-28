@@ -132,6 +132,10 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                   _Linha('Nome', _loja!.nome),
                   _Linha('Local', [?_loja!.municipio, ?_loja!.uf].join(' / ').ifEmpty('Não informado')),
                   _Linha('Regime', _loja!.regime?.rotulo ?? 'Não informado'),
+                  _Linha(
+                    'Imposto · cartão · fixas',
+                    '${_pct(_loja!.impostoVendaPercentual)} · ${_pct(_loja!.taxaCartaoPercentual)} · ${_pct(_loja!.despesasFixasPercentual)}',
+                  ),
                 ],
                 const SizedBox(height: 10),
                 Align(
@@ -527,3 +531,5 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
 extension on String {
   String ifEmpty(String outro) => isEmpty ? outro : this;
 }
+
+String _pct(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',').replaceFirst(RegExp(r',?0+$'), '')}%';

@@ -7,6 +7,7 @@ namespace Mercadinho.Application.Fornecedores;
 /// <summary>O que a API devolve sobre um fornecedor.</summary>
 public record FornecedorDto(
     Guid Id,
+    int Codigo,
     TipoDeFornecedor Tipo,
     string Documento,
     string DocumentoFormatado,
@@ -20,7 +21,7 @@ public record FornecedorDto(
     DadosFiscais Fiscal)
 {
     public static FornecedorDto De(Fornecedor f) => new(
-        f.Id, f.Tipo, f.Documento, f.DocumentoFormatado, f.RazaoSocial,
+        f.Id, f.Codigo, f.Tipo, f.Documento, f.DocumentoFormatado, f.RazaoSocial,
         f.NomeFantasia, f.Telefone, f.Email, f.Ativo,
         f.Situacao, f.SituacaoConsultadaEm, f.Fiscal);
 }

@@ -7,6 +7,7 @@ import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
+import 'tabela_fornecedor.dart';
 
 /// Cadastro e edição de fornecedor, com a parte fiscal e um resumo ao
 /// lado que a API recalcula a cada mudança. Devolve true se salvou.
@@ -312,6 +313,25 @@ class _FornecedorFormularioState extends State<FornecedorFormulario> {
                         ),
                       ),
                     ),
+                    if ((widget.fornecedor?.codigo ?? 0) > 0)
+                      Container(
+                        key: const Key('codigoFornecedor'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Paleta.laranja.withValues(alpha: .15),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'Código #${widget.fornecedor!.codigo}',
+                          style: const TextStyle(
+                            color: Paleta.laranja,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
                     IconButton(
                       tooltip: 'Fechar',
                       onPressed: () => Navigator.of(context).pop(false),
@@ -353,6 +373,16 @@ class _FornecedorFormularioState extends State<FornecedorFormulario> {
                     },
                   ),
                 ),
+                if (_editando) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    key: const Key('tabelaFornecedor'),
+                    onPressed: () => TabelaDoFornecedor.abrir(context, widget.api, widget.fornecedor!),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                    icon: const Icon(Icons.table_chart_outlined, size: 18),
+                    label: const Text('Tabela do fornecedor: produtos que ele vende'),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [

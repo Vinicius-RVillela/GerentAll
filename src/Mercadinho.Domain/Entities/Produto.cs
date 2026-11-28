@@ -9,10 +9,13 @@ namespace Mercadinho.Domain.Entities;
 /// </summary>
 public class Produto
 {
-      public const int TamanhoMaximoNome = 120;
-    public const int TamanhoMaximoDescricao = 500; 
+    public const int TamanhoMaximoNome = 120;
+    public const int TamanhoMaximoDescricao = 500;
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+    /// <summary>Código interno (1, 2, 3...), dado pelo banco ao gravar. Até lá fica 0.</summary>
+    public int Codigo { get; private set; }
     public string Nome { get; private set; } = null!;
     public string? Descricao { get; private set; }
     public CodigoBarras? CodigoBarras { get; private set; }
@@ -22,9 +25,22 @@ public class Produto
     public decimal EstoqueMinimo { get; private set; }
     public bool Ativo { get; private set; } = true;
 
-    /// <summary>Margem sobre o custo, em %. Ex.: custo 10 e venda 15 = 50%.</summary>
-    public decimal MargemPercentual =>
-        PrecoCusto == 0 ? 0 : Math.Round((PrecoVenda - PrecoCusto) / PrecoCusto * 100, 2);
+    public Guid? CategoriaId { get; private set; }
+    public Categoria? Categoria { get; private set; }
+
+    /// <summary>Fornecedor principal: de quem a loja costuma comprar.</summary>
+    public Guid? FornecedorId { get; private set; }
+    public Fornecedor? Fornecedor { get; private set; }
+
+    /// <summary>Quanto do produto costuma estragar, vencer ou quebrar, em %.</summary>
+    public decimal PerdaPercentual { get; private set; }
+
+    /// <summary>Margem bruta, sobre o preço de venda. Ex.: custo 10 e venda 15 = 33,33%.</summary>
+    public decimal MargemPercentual => Math.Round((PrecoVenda - PrecoCusto) / PrecoVenda * 100, 2);
+
+    /// <summary>Markup, sobre o custo. Ex.: custo 10 e venda 15 = 50%. Sem custo, não tem.</summary>
+    public decimal? MarkupPercentual =>
+        PrecoCusto == 0 ? null : Math.Round((PrecoVenda - PrecoCusto) / PrecoCusto * 100, 2);
 
     // Usado só pelo Entity Framework para montar o objeto a partir do banco.
     private Produto() { }
@@ -59,7 +75,7 @@ public class Produto
         Nome = limpo;
     }
 
-        public void AlterarDescricao(string? descricao)
+    public void AlterarDescricao(string? descricao)
     {
         if (string.IsNullOrWhiteSpace(descricao))
         {
@@ -95,6 +111,25 @@ public class Produto
     }
 
     public void DefinirCodigoBarras(CodigoBarras? codigo) => CodigoBarras = codigo;
+
+    public void DefinirCategoria(Categoria? categoria)
+    {
+        Categoria = categoria;
+        CategoriaId = categoria?.Id;
+    }
+
+    public void DefinirFornecedor(Fornecedor? fornecedor)
+    {
+        Fornecedor = fornecedor;
+        FornecedorId = fornecedor?.Id;
+    }
+
+    public void DefinirPerda(decimal percentual)
+    {
+        if (percentual is < 0 or >= 100)
+            throw new ArgumentException("A perda fica entre 0% e 99,99%.", nameof(percentual));
+        PerdaPercentual = Math.Round(percentual, 2);
+    }
 
     public void DefinirEstoqueMinimo(decimal minimo)
     {

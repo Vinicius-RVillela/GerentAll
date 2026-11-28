@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
+import '../modelos/produto.dart';
 import '../modelos/sessao.dart';
 import '../servidores.dart';
 
@@ -93,8 +94,12 @@ class ApiCliente {
 
   /// Versão e ambiente da API (exige login).
   Future<({String versao, String ambiente})> versaoDaApi() async {
-    final json = await _enviar('GET', '/api/sistema/versao') as Map<String, dynamic>;
-    return (versao: json['versao'] as String, ambiente: json['ambiente'] as String);
+    final json =
+        await _enviar('GET', '/api/sistema/versao') as Map<String, dynamic>;
+    return (
+      versao: json['versao'] as String,
+      ambiente: json['ambiente'] as String,
+    );
   }
 
   // ------------------------------------------------------------ cadastros
@@ -117,19 +122,35 @@ class ApiCliente {
   }
 
   Future<Fornecedor> criarFornecedor(Map<String, Object?> dados) async =>
-      Fornecedor.fromJson(await _enviar('POST', '/api/fornecedores', corpo: dados) as Map<String, dynamic>);
+      Fornecedor.fromJson(
+        await _enviar('POST', '/api/fornecedores', corpo: dados)
+            as Map<String, dynamic>,
+      );
 
-  Future<Fornecedor> atualizarFornecedor(String id, Map<String, Object?> dados) async =>
-      Fornecedor.fromJson(await _enviar('PUT', '/api/fornecedores/$id', corpo: dados) as Map<String, dynamic>);
+  Future<Fornecedor> atualizarFornecedor(
+    String id,
+    Map<String, Object?> dados,
+  ) async => Fornecedor.fromJson(
+    await _enviar('PUT', '/api/fornecedores/$id', corpo: dados)
+        as Map<String, dynamic>,
+  );
 
-  Future<void> desativarFornecedor(String id) => _enviar('POST', '/api/fornecedores/$id/desativar');
+  Future<void> desativarFornecedor(String id) =>
+      _enviar('POST', '/api/fornecedores/$id/desativar');
 
-  Future<void> ativarFornecedor(String id) => _enviar('POST', '/api/fornecedores/$id/ativar');
+  Future<void> ativarFornecedor(String id) =>
+      _enviar('POST', '/api/fornecedores/$id/ativar');
 
   /// Resumo fiscal do cadastro em edição. Não grava nada.
   Future<List<AvisoFiscal>> resumoFiscal(Map<String, Object?> dados) async {
-    final lista = await _enviar('POST', '/api/fornecedores/resumo-fiscal', corpo: dados) as List<dynamic>;
-    return lista.map((a) => AvisoFiscal.fromJson(a as Map<String, dynamic>)).toList();
+    final lista = await _enviar(
+      'POST',
+      '/api/fornecedores/resumo-fiscal',
+      corpo: dados,
+    ) as List<dynamic>;
+    return lista
+        .map((a) => AvisoFiscal.fromJson(a as Map<String, dynamic>))
+        .toList();
   }
 
   /// Dados públicos do CNPJ na Receita. Manda só os caracteres do CNPJ.
@@ -145,8 +166,73 @@ class ApiCliente {
     return json == null ? null : Loja.fromJson(json as Map<String, dynamic>);
   }
 
-  Future<Loja> salvarLoja(Loja loja) async =>
-      Loja.fromJson(await _enviar('PUT', '/api/loja', corpo: loja.toJson()) as Map<String, dynamic>);
+  Future<Loja> salvarLoja(Loja loja) async => Loja.fromJson(
+    await _enviar('PUT', '/api/loja', corpo: loja.toJson())
+        as Map<String, dynamic>,
+  );
+
+  Future<List<Categoria>> listarCategorias({
+    bool incluirInativas = false,
+  }) async {
+    final lista = await _enviar(
+      'GET',
+      '/api/categorias',
+      consulta: {if (incluirInativas) 'incluirInativas': 'true'},
+    ) as List<dynamic>;
+    return lista
+        .map((c) => Categoria.fromJson(c as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<Produto>> listarProdutos({
+    String? busca,
+    String? categoriaId,
+    String? fornecedorId,
+    bool incluirInativos = false,
+  }) async {
+    final lista = await _enviar(
+      'GET',
+      '/api/produtos',
+      consulta: {
+        if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
+        'categoriaId': ?categoriaId,
+        'fornecedorId': ?fornecedorId,
+        if (incluirInativos) 'incluirInativos': 'true',
+      },
+    ) as List<dynamic>;
+    return lista
+        .map((p) => Produto.fromJson(p as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Produto> criarProduto(Map<String, Object?> dados) async =>
+      Produto.fromJson(
+        await _enviar('POST', '/api/produtos', corpo: dados)
+            as Map<String, dynamic>,
+      );
+
+  Future<Produto> atualizarProduto(
+    String id,
+    Map<String, Object?> dados,
+  ) async => Produto.fromJson(
+    await _enviar('PUT', '/api/produtos/$id', corpo: dados)
+        as Map<String, dynamic>,
+  );
+
+  /// Acha pelo código interno. A API devolve 404 se não existir.
+  Future<Produto> buscarProdutoPorCodigo(int codigo) async =>
+      Produto.fromJson(await _enviar('GET', '/api/produtos/codigo/$codigo') as Map<String, dynamic>);
+
+  /// Põe o produto na tabela do fornecedor; null tira.
+  Future<Produto> trocarFornecedorDoProduto(String produtoId, String? fornecedorId) async =>
+      Produto.fromJson(await _enviar('PUT', '/api/produtos/$produtoId/fornecedor',
+          corpo: {'fornecedorId': fornecedorId}) as Map<String, dynamic>);
+
+  Future<void> desativarProduto(String id) =>
+      _enviar('POST', '/api/produtos/$id/desativar');
+
+  Future<void> ativarProduto(String id) =>
+      _enviar('POST', '/api/produtos/$id/ativar');
 
   // ---------------------------------------------------------------- HTTP
 

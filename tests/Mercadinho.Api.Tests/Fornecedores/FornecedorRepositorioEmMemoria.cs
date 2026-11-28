@@ -19,7 +19,8 @@ public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
             .Where(f => incluirInativos || f.Ativo)
             .Where(f => string.IsNullOrWhiteSpace(busca)
                         || f.RazaoSocial.Contains(busca, StringComparison.OrdinalIgnoreCase)
-                        || f.Documento == busca)
+                        || f.Documento == busca
+                        || f.Codigo.ToString() == busca)
             .OrderBy(f => f.RazaoSocial)
             .ToList();
         return Task.FromResult(lista);
@@ -34,7 +35,12 @@ public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
     public Task<bool> CpfEmUsoAsync(Cpf cpf, Guid? ignorarId, CancellationToken ct) =>
         Task.FromResult(_dados.Any(f => f.Cpf == cpf && f.Id != ignorarId));
 
-    public void Adicionar(Fornecedor fornecedor) => _dados.Add(fornecedor);
+    // Imita o AUTO_INCREMENT da coluna codigo.
+    public void Adicionar(Fornecedor fornecedor)
+    {
+        Sequencia.Dar(fornecedor, _dados.Count + 1);
+        _dados.Add(fornecedor);
+    }
 
     public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
 }

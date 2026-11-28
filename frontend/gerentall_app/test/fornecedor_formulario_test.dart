@@ -17,6 +17,7 @@ http.Response _json(Object? corpo, {int status = 200}) => http.Response.bytes(
 
 const _distribuidora = {
   'id': '0199a1b2-0000-7000-8000-000000000001',
+  'codigo': 1,
   'tipo': 'Empresa',
   'documento': '11222333000181',
   'documentoFormatado': '11.222.333/0001-81',
@@ -46,6 +47,17 @@ const _distribuidora = {
 class _ApiFalsa {
   final pedidos = <({String metodo, String caminho, Map<String, dynamic>? corpo})>[];
   http.Response? respostaDoSalvar;
+  final tabela = <Map<String, dynamic>>[];
+
+  static Map<String, dynamic> queijo({String? fornecedorId = 'outro'}) => {
+        'id': 'prod-12', 'codigo': 12, 'nome': 'Queijo muçarela', 'codigoBarras': null, 'unidade': 'KG',
+        'categoriaId': null, 'categoriaNome': null,
+        'fornecedorId': fornecedorId,
+        'fornecedorCodigo': fornecedorId == null ? null : 2,
+        'fornecedorNome': fornecedorId == null ? null : 'Atacado Dois',
+        'precoCusto': 32.0, 'precoVenda': 49.9, 'margemPercentual': 35.87, 'markupPercentual': 55.94,
+        'perdaPercentual': 0.0, 'estoqueMinimo': 3.0, 'ativo': true,
+      };
 
   Iterable<Map<String, dynamic>> corpos(String metodo, String caminho) => pedidos
       .where((p) => p.metodo == metodo && p.caminho == caminho)
@@ -87,6 +99,18 @@ class _ApiFalsa {
         return respostaDoSalvar ?? _json(_distribuidora, status: req.method == 'POST' ? 201 : 200);
       case ('GET', '/api/loja'):
         return http.Response('', 204);
+      case ('GET', '/api/produtos'):
+        return _json(tabela);
+      case ('GET', '/api/produtos/codigo/12'):
+        return _json(queijo());
+      case ('GET', '/api/produtos/codigo/999'):
+        return _json({'detail': 'Nenhum produto com o código 999.'}, status: 404);
+      case ('PUT', '/api/produtos/prod-12/fornecedor'):
+        final novo = queijo(fornecedorId: corpo!['fornecedorId'] as String?);
+        tabela
+          ..clear()
+          ..add(novo);
+        return _json(novo);
       case ('PUT', '/api/loja'):
         return _json(corpo);
     }
@@ -260,5 +284,41 @@ void main() {
     final salvo = api.corpos('PUT', '/api/loja').single;
     expect(salvo['uf'], 'MG');
     expect(find.text('Belo Horizonte / MG'), findsOneWidget);
+  });
+
+  testWidgets('tabela do fornecedor: traz o produto pelo código interno', (tester) async {
+    final api = await _abrir(tester);
+    await tester.tap(find.text('Distribuidora Exemplo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Código #1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('tabelaFornecedor')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tabela do fornecedor'), findsOneWidget);
+    expect(find.textContaining('Nenhum produto ainda'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('codigoParaAdicionar')), '999');
+    await tester.tap(find.byKey(const Key('buscarCodigo')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhum produto com o código 00999.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('codigoParaAdicionar')), '12');
+    await tester.tap(find.byKey(const Key('buscarCodigo')));
+    await tester.pumpAndSettle();
+    expect(find.text('00012 · Queijo muçarela'), findsOneWidget);
+    expect(find.textContaining('Hoje está na tabela de #2 · Atacado Dois'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('adicionarNaTabela')));
+    await tester.pumpAndSettle();
+
+    final put = api.pedidos.singleWhere((p) => p.caminho == '/api/produtos/prod-12/fornecedor');
+    expect(put.corpo!['fornecedorId'], '0199a1b2-0000-7000-8000-000000000001');
+    expect(find.text('Queijo muçarela'), findsOneWidget);   // agora na tabela
+    expect(find.text('1 produto na tabela'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('tirar-12')));
+    await tester.pumpAndSettle();
+    expect(api.pedidos.last.caminho, '/api/produtos');   // recarregou depois de tirar
+    expect(api.corpos('PUT', '/api/produtos/prod-12/fornecedor').last['fornecedorId'], isNull);
   });
 }

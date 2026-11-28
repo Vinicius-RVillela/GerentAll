@@ -1,6 +1,7 @@
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Mercadinho.Infrastructure.Persistence.Configurations;
@@ -12,6 +13,10 @@ public class FornecedorConfiguration : IEntityTypeConfiguration<Fornecedor>
         builder.ToTable("fornecedor");
 
         builder.HasKey(f => f.Id);
+
+        // AUTO_INCREMENT no banco: o EF não manda e lê de volta depois do INSERT.
+        var codigo = builder.Property(f => f.Codigo).HasColumnName("codigo").ValueGeneratedOnAdd();
+        codigo.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
 
         builder.Property(f => f.Tipo)
             .HasColumnName("tipo")

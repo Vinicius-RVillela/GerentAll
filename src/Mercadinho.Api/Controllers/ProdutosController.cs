@@ -1,0 +1,62 @@
+using Mercadinho.Application.Produtos;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Mercadinho.Api.Controllers;
+
+/// <summary>
+/// Cadastro de produtos. Produto não é apagado: é desativado, para as
+/// vendas e notas antigas continuarem apontando para ele.
+/// </summary>
+[ApiController]
+[Route("api/produtos")]
+public class ProdutosController(ProdutoService servico) : ControllerBase
+{
+    /// <summary>
+    /// Tabela de produtos. A busca acha pelo código interno, pelo código de
+    /// barras ou por parte do nome.
+    /// </summary>
+    [HttpGet]
+    public Task<List<ProdutoDto>> Listar(
+        [FromQuery] string? busca, [FromQuery] Guid? categoriaId, [FromQuery] Guid? fornecedorId,
+        [FromQuery] bool incluirInativos, CancellationToken ct) =>
+        servico.ListarAsync(new FiltroDeProdutos(busca, categoriaId, fornecedorId, incluirInativos), ct);
+
+    [HttpGet("{id:guid}")]
+    public Task<ProdutoDto> Buscar(Guid id, CancellationToken ct) => servico.BuscarAsync(id, ct);
+
+    /// <summary>Acha pelo código interno: /api/produtos/codigo/7.</summary>
+    [HttpGet("codigo/{codigo:int}")]
+    public Task<ProdutoDto> BuscarPorCodigo(int codigo, CancellationToken ct) =>
+        servico.BuscarPorCodigoAsync(codigo, ct);
+
+    /// <summary>Põe o produto na tabela de um fornecedor; fornecedorId null tira.</summary>
+    [HttpPut("{id:guid}/fornecedor")]
+    public Task<ProdutoDto> TrocarFornecedor(Guid id, TrocarFornecedorRequest dados, CancellationToken ct) =>
+        servico.TrocarFornecedorAsync(id, dados.FornecedorId, ct);
+
+    [HttpPost]
+    [ProducesResponseType<ProdutoDto>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> Criar(SalvarProdutoRequest dados, CancellationToken ct)
+    {
+        var criado = await servico.CriarAsync(dados, ct);
+        return CreatedAtAction(nameof(Buscar), new { id = criado.Id }, criado);
+    }
+
+    [HttpPut("{id:guid}")]
+    public Task<ProdutoDto> Atualizar(Guid id, SalvarProdutoRequest dados, CancellationToken ct) =>
+        servico.AtualizarAsync(id, dados, ct);
+
+    [HttpPost("{id:guid}/desativar")]
+    public async Task<IActionResult> Desativar(Guid id, CancellationToken ct)
+    {
+        await servico.DesativarAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/ativar")]
+    public async Task<IActionResult> Ativar(Guid id, CancellationToken ct)
+    {
+        await servico.AtivarAsync(id, ct);
+        return NoContent();
+    }
+}

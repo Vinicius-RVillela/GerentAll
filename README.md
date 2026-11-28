@@ -64,11 +64,13 @@ mysql -h 127.0.0.1 -u root -p < database/mariadb/01_estrutura.sql
 mysql -h 127.0.0.1 -u root -p < database/mariadb/02_dados_exemplo.sql   # opcional
 ```
 
-**Banco criado antes de 28/11/2026?** Rode também a atualização dos dados
-fiscais (pode rodar mais de uma vez). Sem ela, a API não lê os fornecedores:
+**Banco criado antes de 28/11/2026?** Rode também as atualizações, nesta
+ordem (podem rodar mais de uma vez). Sem elas, a API não lê fornecedores e produtos:
 
 ```bash
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28_fornecedor_fiscal.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28b_codigos_e_fornecedor_do_produto.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28c_unidades_perda_e_despesas.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar

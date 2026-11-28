@@ -56,13 +56,13 @@ INSERT INTO fornecedor (id, tipo, cnpj, razao_social, nome_fantasia, telefone,
 SET @p_arroz = UUID(); SET @p_feijao = UUID(); SET @p_leite = UUID();
 SET @p_refri = UUID(); SET @p_queijo = UUID(); SET @p_cafe = UUID();
 
-INSERT INTO produto (id, nome, codigo_barras, unidade_id, categoria_id, preco_custo, preco_venda, estoque_minimo) VALUES
-    (@p_arroz,  'Arroz tipo 1 5kg',        '7891000100103', 1, @c_mercearia,  20.00, 27.90, 10),
-    (@p_feijao, 'Feijão carioca 1kg',      '7890000001014', 1, @c_mercearia,   6.50,  9.49, 15),
-    (@p_leite,  'Leite integral 1L',       '7890000002028', 1, @c_laticinios,  4.10,  5.99, 24),
-    (@p_refri,  'Refrigerante cola 2L',    '7890000003032', 1, @c_bebidas,     6.00,  9.99, 12),
-    (@p_queijo, 'Queijo muçarela (peso)',  NULL,            2, @c_frios,      32.00, 49.90,  3),
-    (@p_cafe,   'Café torrado 500g',       '7890000004046', 1, @c_mercearia,  14.00, 21.90, 25);
+INSERT INTO produto (id, nome, codigo_barras, unidade_id, categoria_id, fornecedor_id, preco_custo, preco_venda, estoque_minimo) VALUES
+    (@p_arroz,  'Arroz tipo 1 5kg',        '7891000100103', 1, @c_mercearia,  @f_distribuidora, 20.00, 27.90, 10),
+    (@p_feijao, 'Feijão carioca 1kg',      '7890000001014', 1, @c_mercearia,  @f_distribuidora,  6.50,  9.49, 15),
+    (@p_leite,  'Leite integral 1L',       '7890000002028', 1, @c_laticinios, @f_distribuidora,  4.10,  5.99, 24),
+    (@p_refri,  'Refrigerante cola 2L',    '7890000003032', 1, @c_bebidas,    @f_distribuidora,  6.00,  9.99, 12),
+    (@p_queijo, 'Queijo muçarela (peso)',  NULL,            2, @c_frios,      NULL,             32.00, 49.90,  3),
+    (@p_cafe,   'Café torrado 500g',       '7890000004046', 1, @c_mercearia,  @f_distribuidora, 14.00, 21.90, 25);
 
 -- Lotes com validade (leite e queijo). Um lote de leite vence em 4 dias:
 -- ele aparece na view vw_alerta_validade.

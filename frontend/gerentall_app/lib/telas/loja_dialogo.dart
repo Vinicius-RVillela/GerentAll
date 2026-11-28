@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/fiscal.dart';
+import '../modelos/produto.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
 
@@ -28,12 +29,17 @@ class _LojaDialogoState extends State<LojaDialogo> {
   );
   late String? _uf = widget.loja?.uf;
   late RegimeTributario? _regime = widget.loja?.regime;
+  late final _imposto = TextEditingController(text: _pct(widget.loja?.impostoVendaPercentual));
+  late final _cartao = TextEditingController(text: _pct(widget.loja?.taxaCartaoPercentual));
+  late final _fixas = TextEditingController(text: _pct(widget.loja?.despesasFixasPercentual));
+
+  static String _pct(double? v) => v == null || v == 0 ? '' : numeroBr(v);
   String? _erro;
   bool _salvando = false;
 
   @override
   void dispose() {
-    for (final c in [_nome, _cnpj, _municipio, _codigo]) {
+    for (final c in [_nome, _cnpj, _municipio, _codigo, _imposto, _cartao, _fixas]) {
       c.dispose();
     }
     super.dispose();
@@ -56,6 +62,9 @@ class _LojaDialogoState extends State<LojaDialogo> {
           municipio: _texto(_municipio),
           codigoMunicipio: _texto(_codigo),
           regime: _regime,
+          impostoVendaPercentual: lerNumeroBr(_imposto.text) ?? 0,
+          taxaCartaoPercentual: lerNumeroBr(_cartao.text) ?? 0,
+          despesasFixasPercentual: lerNumeroBr(_fixas.text) ?? 0,
         ),
       );
       if (mounted) Navigator.of(context).pop(salva);
@@ -75,7 +84,7 @@ class _LojaDialogoState extends State<LojaDialogo> {
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: SizedBox(
-        width: 520,
+        width: 600,
         child: Painel(
           padding: const EdgeInsets.fromLTRB(28, 18, 18, 22),
           child: Column(
@@ -184,6 +193,20 @@ class _LojaDialogoState extends State<LojaDialogo> {
                       ],
                       onChanged: (v) => setState(() => _regime = v),
                     ),
+                    const SizedBox(height: 16),
+                    Text('O que sai de cada venda',
+                        style: tema.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: _porcento(_imposto, 'Imposto', 'impostoLoja', 'No Simples, a alíquota efetiva do DAS.')),
+                        const SizedBox(width: 10),
+                        Expanded(child: _porcento(_cartao, 'Taxa de cartão', 'cartaoLoja', 'Média das maquininhas.')),
+                        const SizedBox(width: 10),
+                        Expanded(child: _porcento(_fixas, 'Despesas fixas', 'fixasLoja', 'Aluguel, salários, luz ÷ faturamento.')),
+                      ],
+                    ),
                     if (_erro != null) ...[
                       const SizedBox(height: 10),
                       Text(
@@ -212,4 +235,11 @@ class _LojaDialogoState extends State<LojaDialogo> {
       ),
     );
   }
+
+  Widget _porcento(TextEditingController c, String rotulo, String chave, String ajuda) => TextField(
+        key: Key(chave),
+        controller: c,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: rotulo, suffixText: '%', helperText: ajuda, helperMaxLines: 2),
+      );
 }

@@ -25,5 +25,12 @@ public class LojaConfiguration : IEntityTypeConfiguration<Loja>
         builder.Property(l => l.Municipio).HasColumnName("municipio").HasMaxLength(60);
         builder.Property(l => l.CodigoMunicipio).HasColumnName("codigo_municipio").HasMaxLength(7).IsFixedLength();
         builder.Property(l => l.Regime).HasColumnName("regime").HasConversion<string>().HasMaxLength(20);
+        builder.ComplexProperty(l => l.Despesas, d =>
+        {
+            d.Property(x => x.ImpostoPercentual).HasColumnName("imposto_venda_percentual").HasPrecision(5, 2);
+            d.Property(x => x.TaxaCartaoPercentual).HasColumnName("taxa_cartao_percentual").HasPrecision(5, 2);
+            d.Property(x => x.DespesasFixasPercentual).HasColumnName("despesas_fixas_percentual").HasPrecision(5, 2);
+            d.Ignore(x => x.TotalPercentual);
+        });
     }
 }

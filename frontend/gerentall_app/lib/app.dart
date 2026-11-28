@@ -9,6 +9,7 @@ import 'telas/configuracoes_tela.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
+import 'telas/produtos_tela.dart';
 import 'widgets/fundo.dart';
 import 'widgets/relogio.dart';
 
@@ -70,7 +71,7 @@ class _GerentAllAppState extends State<GerentAllApp> {
         child: MaterialApp(
           title: 'GerentAll',
           debugShowCheckedModeBanner: false,
-          theme: temaClaro(),
+          theme: temaClaro(cores: _aparencia.branco ? CoresGerentAll.branco : CoresGerentAll.claro),
           darkTheme: temaEscuro(),
           themeMode: _aparencia.modoEscuro ? ThemeMode.dark : ThemeMode.light,
           home: _sessao == null
@@ -142,6 +143,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
       aoTrocarServidor: widget.aoSair,
     ),
     0 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    2 => ProdutosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 
@@ -176,7 +178,8 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
           aoSelecionar: (i) => setState(() => _selecionado = i),
           sessao: widget.sessao,
           aoSair: widget.aoSair,
-          aoAbrirConfiguracoes: () => setState(() => _selecionado = _configuracoes),
+          aoAbrirConfiguracoes: () =>
+              setState(() => _selecionado = _configuracoes),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -485,7 +488,19 @@ class _BarraSuperior extends StatelessWidget {
                   onSelectionChanged: (s) => aparencia.vidro = s.first,
                 ),
               ),
-              const SizedBox(width: 18),
+              const SizedBox(width: 12),
+              Tooltip(
+                message: aparencia.branco ? 'Voltar ao visual colorido' : 'Visual todo branco',
+                child: IconButton(
+                  key: const Key('modoBranco'),
+                  isSelected: aparencia.branco,
+                  onPressed: () => aparencia.branco = !aparencia.branco,
+                  icon: const Icon(Icons.crop_square_outlined, size: 20),
+                  selectedIcon: const Icon(Icons.square_rounded, size: 20, color: Paleta.laranja),
+                  style: IconButton.styleFrom(side: BorderSide(color: cores.controleBorda)),
+                ),
+              ),
+              const SizedBox(width: 12),
               Icon(
                 aparencia.modoEscuro ? Icons.dark_mode : Icons.light_mode,
                 size: 20,
@@ -536,7 +551,9 @@ class _Usuario extends StatelessWidget {
             tooltip: 'Opções da conta',
             position: PopupMenuPosition.over,
             offset: const Offset(0, -64),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             color: tema.colorScheme.surface,
             onSelected: (_) => aoAbrirConfiguracoes(),
             itemBuilder: (_) => const [

@@ -50,4 +50,21 @@ public class FornecedorMapeamentoTests
         Assert.Contains("retem_inss", colunas);
         Assert.Equal(15, colunas.Count);
     }
+
+    [Fact]
+    public void Codigos_vem_do_auto_increment_e_produto_aponta_para_o_fornecedor()
+    {
+        var opcoes = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL("Server=localhost;Database=gerentall_teste;Uid=teste")
+            .Options;
+        using var contexto = new AppDbContext(opcoes);
+        var produto = contexto.Model.FindEntityType(typeof(Produto))!;
+
+        Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAdd,
+            Fornecedor().FindProperty("Codigo")!.ValueGenerated);
+        Assert.Equal("codigo", produto.FindProperty("Codigo")!.GetColumnName());
+        Assert.Equal("unidade_id", produto.FindProperty("Unidade")!.GetColumnName());
+        var fk = Assert.Single(produto.GetForeignKeys(), f => f.PrincipalEntityType.ClrType == typeof(Domain.Entities.Fornecedor));
+        Assert.Equal("fornecedor_id", fk.Properties.Single().GetColumnName());
+    }
 }

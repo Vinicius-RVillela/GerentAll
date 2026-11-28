@@ -93,6 +93,25 @@ class CoresGerentAll extends ThemeExtension<CoresGerentAll> {
     controleBorda: Color(0xFFC9C9E3),
   );
 
+  // Tudo branco: fundo liso, sem manchas, e só bordas cinza para separar.
+  static const branco = CoresGerentAll(
+    fundo: [Colors.white, Colors.white],
+    manchas: [Colors.white, Colors.white, Colors.white],
+    painelSolido: Colors.white,
+    painelVidro: Colors.white,
+    bordaSolida: Color(0xFFE4E4EC),
+    bordaVidro: Color(0xFFE4E4EC),
+    cartaoSolido: Colors.white,
+    cartaoVidro: Colors.white,
+    textoSuave: Color(0xFF5E5E78),
+    etiquetaAtivo: Paleta.pessego,
+    etiquetaAtivoTexto: Color(0xFF5C3700),
+    etiquetaInativo: Color(0xFFEDEDF3),
+    etiquetaInativoTexto: Paleta.ardosia,
+    controleFundo: Colors.white,
+    controleBorda: Color(0xFFD3D3E0),
+  );
+
   @override
   CoresGerentAll copyWith() => this;
 
@@ -130,11 +149,11 @@ ThemeData temaEscuro({CoresGerentAll cores = CoresGerentAll.escuro}) => _tema(
       cores: cores,
     );
 
-ThemeData temaClaro() => _tema(
+ThemeData temaClaro({CoresGerentAll cores = CoresGerentAll.claro}) => _tema(
       brilho: Brightness.light,
       texto: const Color(0xFF23233F),
       superficie: Colors.white,
-      cores: CoresGerentAll.claro,
+      cores: cores,
     );
 
 ThemeData _tema({

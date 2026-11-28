@@ -18,15 +18,17 @@ public class FornecedorRepositorio(AppDbContext db) : IFornecedorRepositorio
         if (!string.IsNullOrWhiteSpace(busca))
         {
             var termo = busca.Trim();
-            // Busca por CNPJ ou CPF (com ou sem pontuação) ou por parte do nome.
+            // Busca por CNPJ ou CPF (com ou sem pontuação), pelo código ou por parte do nome.
             if (Cnpj.TentarCriar(termo, out var cnpj))
                 consulta = consulta.Where(f => f.Cnpj == cnpj);
             else if (Cpf.TentarCriar(termo, out var cpf))
                 consulta = consulta.Where(f => f.Cpf == cpf);
+            else if (int.TryParse(termo, out var codigo))
+                consulta = consulta.Where(f => f.Codigo == codigo || EF.Functions.Like(f.RazaoSocial, Busca.Contendo(termo)));
             else
                 consulta = consulta.Where(f =>
-                    f.RazaoSocial.Contains(termo)
-                    || (f.NomeFantasia != null && f.NomeFantasia.Contains(termo)));
+                    EF.Functions.Like(f.RazaoSocial, Busca.Contendo(termo))
+                    || (f.NomeFantasia != null && EF.Functions.Like(f.NomeFantasia, Busca.Contendo(termo))));
         }
 
         return await consulta.OrderBy(f => f.RazaoSocial).ToListAsync(ct);

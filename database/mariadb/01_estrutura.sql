@@ -37,12 +37,18 @@ CREATE TABLE loja_config (
     municipio             VARCHAR(60)      NULL,
     codigo_municipio      CHAR(7)          NULL COMMENT 'Código IBGE',
     regime                VARCHAR(20)      NULL COMMENT 'Mei, SimplesNacional, LucroPresumido, LucroReal',
+    imposto_venda_percentual  DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Imposto sobre a venda (ex.: alíquota efetiva do DAS)',
+    taxa_cartao_percentual    DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Taxa média das maquininhas',
+    despesas_fixas_percentual DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Aluguel, salários, luz... em % do faturamento',
     dias_alerta_validade  SMALLINT UNSIGNED NOT NULL DEFAULT 7,
     dias_relatorio_abc    SMALLINT UNSIGNED NOT NULL DEFAULT 90,
     PRIMARY KEY (id),
     CONSTRAINT ck_loja_config_linha_unica CHECK (id = 1),
     CONSTRAINT ck_loja_config_cnpj CHECK (cnpj IS NULL OR BINARY cnpj REGEXP '^[0-9A-Z]{12}[0-9]{2}$'),
-    CONSTRAINT ck_loja_config_regime CHECK (regime IS NULL OR regime IN ('Mei','SimplesNacional','LucroPresumido','LucroReal'))
+    CONSTRAINT ck_loja_config_regime CHECK (regime IS NULL OR regime IN ('Mei','SimplesNacional','LucroPresumido','LucroReal')),
+    CONSTRAINT ck_loja_config_despesas CHECK (imposto_venda_percentual >= 0 AND taxa_cartao_percentual >= 0
+        AND despesas_fixas_percentual >= 0
+        AND imposto_venda_percentual + taxa_cartao_percentual + despesas_fixas_percentual < 100)
 ) ENGINE=InnoDB COMMENT='Dados da loja e parâmetros (uma linha só)';
 
 -- Os números são os mesmos do enum Perfil do C# (Admin=1, Gerente=2, Operador=3).
@@ -72,7 +78,9 @@ CREATE TABLE unidade (
 INSERT INTO unidade (id, sigla, descricao, aceita_fracao) VALUES
     (1, 'UN', 'Unidade',    FALSE),
     (2, 'KG', 'Quilograma', TRUE),
-    (3, 'CX', 'Caixa',      FALSE);
+    (3, 'CX', 'Caixa',      FALSE),
+    (4, 'L',  'Litro',      TRUE),
+    (5, 'FD', 'Fardo',      FALSE);
 
 -- =====================================================================
 -- 2. USUÁRIOS E ACESSO
@@ -133,6 +141,7 @@ CREATE TABLE categoria (
 
 CREATE TABLE fornecedor (
     id                     UUID          NOT NULL DEFAULT UUID(),
+    codigo                 INT UNSIGNED  NOT NULL AUTO_INCREMENT COMMENT 'Código para as pessoas: 1, 2, 3... (o id é para o sistema)',
     tipo                   VARCHAR(20)   NOT NULL DEFAULT 'Empresa' COMMENT 'Empresa, Mei ou PessoaFisica',
     cnpj                   CHAR(14)      NULL COMMENT 'Empresa e MEI. Sem pontos; pode ter letras (CNPJ alfanumérico)',
     cpf                    CHAR(11)      NULL COMMENT 'Pessoa física. Só os números',
@@ -160,6 +169,7 @@ CREATE TABLE fornecedor (
     retem_inss             BOOLEAN       NOT NULL DEFAULT FALSE,
     criado_em              DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     PRIMARY KEY (id),
+    UNIQUE KEY uq_fornecedor_codigo (codigo),
     UNIQUE KEY uq_fornecedor_cnpj (cnpj),
     UNIQUE KEY uq_fornecedor_cpf (cpf),
     CONSTRAINT ck_fornecedor_tipo CHECK (tipo IN ('Empresa','Mei','PessoaFisica')),
@@ -182,28 +192,35 @@ CREATE TABLE fornecedor (
 
 CREATE TABLE produto (
     id              UUID             NOT NULL DEFAULT UUID(),
+    codigo          INT UNSIGNED     NOT NULL AUTO_INCREMENT COMMENT 'Código interno: 1, 2, 3... (o id é para o sistema)',
     nome            VARCHAR(120)     NOT NULL,
     descricao       VARCHAR(500)     NULL,
     codigo_barras   CHAR(13)         NULL COMMENT 'EAN-13; NULL para produto sem código (ex.: pesado na hora)',
     unidade_id      TINYINT UNSIGNED NOT NULL,
     categoria_id    UUID             NULL,
+    fornecedor_id   UUID             NULL COMMENT 'Fornecedor principal',
     preco_custo     DECIMAL(12,2)    NOT NULL DEFAULT 0,
     preco_venda     DECIMAL(12,2)    NOT NULL,
     estoque_minimo  DECIMAL(12,3)    NOT NULL DEFAULT 0,
+    perda_percentual DECIMAL(5,2)    NOT NULL DEFAULT 0 COMMENT 'Quanto costuma estragar ou quebrar, em %',
     ativo           BOOLEAN          NOT NULL DEFAULT TRUE,
     criado_em       DATETIME(3)      NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     atualizado_em   DATETIME(3)      NULL,
     PRIMARY KEY (id),
+    UNIQUE KEY uq_produto_codigo (codigo),
     UNIQUE KEY uq_produto_codigo_barras (codigo_barras),   -- vários NULL são permitidos
     KEY ix_produto_nome (nome),
     KEY ix_produto_categoria (categoria_id),
+    KEY ix_produto_fornecedor (fornecedor_id),
     CONSTRAINT fk_produto_unidade   FOREIGN KEY (unidade_id)   REFERENCES unidade (id),
     CONSTRAINT fk_produto_categoria FOREIGN KEY (categoria_id) REFERENCES categoria (id),
+    CONSTRAINT fk_produto_fornecedor FOREIGN KEY (fornecedor_id) REFERENCES fornecedor (id),
     CONSTRAINT ck_produto_nome        CHECK (CHAR_LENGTH(TRIM(nome)) > 0),
     CONSTRAINT ck_produto_ean_formato CHECK (codigo_barras IS NULL OR codigo_barras REGEXP '^[0-9]{13}$'),
     CONSTRAINT ck_produto_custo       CHECK (preco_custo >= 0),
     CONSTRAINT ck_produto_venda       CHECK (preco_venda > 0),
-    CONSTRAINT ck_produto_minimo      CHECK (estoque_minimo >= 0)
+    CONSTRAINT ck_produto_minimo      CHECK (estoque_minimo >= 0),
+    CONSTRAINT ck_produto_perda       CHECK (perda_percentual >= 0 AND perda_percentual < 100)
 ) ENGINE=InnoDB;
 
 -- Lote = um grupo do mesmo produto com a mesma validade.
@@ -534,6 +551,10 @@ BEGIN
     IF NOT (OLD.categoria_id <=> NEW.categoria_id) THEN
         INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
         VALUES (NEW.id, 'categoria_id', OLD.categoria_id, NEW.categoria_id, @usuario_id);
+    END IF;
+    IF NOT (OLD.fornecedor_id <=> NEW.fornecedor_id) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'fornecedor_id', OLD.fornecedor_id, NEW.fornecedor_id, @usuario_id);
     END IF;
     IF NOT (OLD.ativo <=> NEW.ativo) THEN
         INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)

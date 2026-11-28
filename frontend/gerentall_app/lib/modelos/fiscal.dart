@@ -276,6 +276,9 @@ class Loja {
     this.municipio,
     this.codigoMunicipio,
     this.regime,
+    this.impostoVendaPercentual = 0,
+    this.taxaCartaoPercentual = 0,
+    this.despesasFixasPercentual = 0,
   });
 
   final String nome;
@@ -285,6 +288,11 @@ class Loja {
   final String? codigoMunicipio;
   final RegimeTributario? regime;
 
+  /// Imposto sobre a venda, taxa média de cartão e despesas fixas, em %.
+  final double impostoVendaPercentual;
+  final double taxaCartaoPercentual;
+  final double despesasFixasPercentual;
+
   factory Loja.fromJson(Map<String, dynamic> j) => Loja(
     nome: j['nome'] as String,
     cnpj: j['cnpj'] as String?,
@@ -292,6 +300,9 @@ class Loja {
     municipio: j['municipio'] as String?,
     codigoMunicipio: j['codigoMunicipio'] as String?,
     regime: deApi(RegimeTributario.values, j['regime']),
+    impostoVendaPercentual: (j['impostoVendaPercentual'] as num?)?.toDouble() ?? 0,
+    taxaCartaoPercentual: (j['taxaCartaoPercentual'] as num?)?.toDouble() ?? 0,
+    despesasFixasPercentual: (j['despesasFixasPercentual'] as num?)?.toDouble() ?? 0,
   );
 
   Map<String, Object?> toJson() => {
@@ -301,6 +312,9 @@ class Loja {
     'municipio': municipio,
     'codigoMunicipio': codigoMunicipio,
     'regime': regime?.api,
+    'impostoVendaPercentual': impostoVendaPercentual,
+    'taxaCartaoPercentual': taxaCartaoPercentual,
+    'despesasFixasPercentual': despesasFixasPercentual,
   };
 }
 

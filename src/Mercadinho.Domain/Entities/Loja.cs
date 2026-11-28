@@ -1,5 +1,6 @@
 using Mercadinho.Domain.Enums;
 using Mercadinho.Domain.Fiscal;
+using Mercadinho.Domain.Precos;
 using Mercadinho.Domain.ValueObjects;
 
 namespace Mercadinho.Domain.Entities;
@@ -21,6 +22,9 @@ public class Loja
     public string? CodigoMunicipio { get; private set; }
     public RegimeTributario? Regime { get; private set; }
 
+    /// <summary>Imposto, taxa de cartão e despesas fixas: o que sai de cada venda.</summary>
+    public ParametrosDeVenda Despesas { get; private set; } = ParametrosDeVenda.Nenhuma;
+
     private Loja() { }
 
     public Loja(string nome) => AlterarNome(nome);
@@ -39,6 +43,8 @@ public class Loja
 
     public void AlterarLocal(string? uf, string? municipio, string? codigoMunicipio) =>
         (Uf, Municipio, CodigoMunicipio) = Ufs.ValidarLocal(uf, municipio, codigoMunicipio);
+
+    public void AlterarDespesas(ParametrosDeVenda despesas) => Despesas = despesas.Conferir();
 
     public void AlterarRegime(RegimeTributario? regime)
     {

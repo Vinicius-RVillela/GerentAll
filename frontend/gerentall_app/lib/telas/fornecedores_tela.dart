@@ -334,6 +334,17 @@ class _CartaoFornecedor extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
+                if (f.codigo > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
+                      '#${f.codigo}',
+                      style: const TextStyle(
+                        color: Paleta.laranja,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 // A "foto" do fornecedor: a inicial do nome, como os avatares do Jira.
                 CircleAvatar(
                   radius: 14,

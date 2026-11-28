@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
 import 'package:gerentall_app/app.dart';
+import 'package:gerentall_app/tema.dart';
 import 'package:gerentall_app/widgets/relogio.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -81,5 +82,21 @@ void main() {
     expect(find.text('Em construção'), findsOneWidget);
     expect(find.text('Cadastros  /  '), findsNothing); // é um TextSpan
     expect(find.textContaining('Categorias'), findsWidgets);
+  });
+
+  testWidgets('botão do visual todo branco liga o claro e o escuro desliga ele', (tester) async {
+    await _abrirApp(tester);
+    final elemento = find.text('Fornecedores').first;
+
+    await tester.tap(find.byKey(const Key('modoBranco')));
+    await tester.pumpAndSettle();
+    expect(_brilhoAtual(tester), Brightness.light);
+    expect(CoresGerentAll.of(tester.element(elemento)).fundo, [Colors.white, Colors.white]);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(_brilhoAtual(tester), Brightness.dark);
+    final botao = tester.widget<IconButton>(find.byKey(const Key('modoBranco')));
+    expect(botao.isSelected, isFalse);
   });
 }
