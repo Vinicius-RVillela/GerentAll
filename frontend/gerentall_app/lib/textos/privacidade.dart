@@ -21,8 +21,9 @@ const List<Secao> politicaDePrivacidade = [
       'só como hash (uma impressão digital da senha que não permite descobri-la).\n'
       '• Registro de acesso: cada tentativa de login, com data, hora, endereço IP '
       'e se deu certo.\n'
-      '• Cadastros do mercadinho: fornecedores (CNPJ, razão social, nome fantasia, '
-      'telefone e e-mail comercial) e categorias de produtos.'),
+      '• Cadastros do mercadinho: fornecedores (CNPJ ou, se for pessoa física, CPF; '
+      'razão social ou nome; nome fantasia; telefone e e-mail comerciais; endereço '
+      'fiscal e dados de tributação) e categorias de produtos.'),
   Secao('Para que usamos',
       '• Identificar quem entra no sistema e o que pode fazer (execução do contrato, art. 7º, V).\n'
       '• Proteger as contas contra tentativas de invasão, bloqueando após várias '
@@ -33,7 +34,10 @@ const List<Secao> politicaDePrivacidade = [
       '• Serviço de envio de e-mail (Brevo, empresa da União Europeia), só para '
       'entregar o código de troca de senha.\n'
       '• Empresa de hospedagem do servidor [NOME E PAÍS].\n'
-      'Os dois agem como operadores, com contrato e só para essas finalidades.'),
+      'Os dois agem como operadores, com contrato e só para essas finalidades.\n'
+      '• Consulta de CNPJ (BrasilAPI): quando você clica em "Consultar na Receita", '
+      'só o número do CNPJ é enviado, para buscar os dados públicos da Receita Federal. '
+      'CPF nunca é enviado.'),
   Secao('Por quanto tempo',
       '• Dados de usuários: enquanto a conta existir. Usuários desativados ficam '
       'guardados para manter o histórico de quem fez cada movimentação.\n'

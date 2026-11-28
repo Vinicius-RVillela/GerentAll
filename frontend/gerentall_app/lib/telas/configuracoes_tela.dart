@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
+import '../modelos/fiscal.dart';
 import '../modelos/sessao.dart';
 import '../servidores.dart';
 import '../tema.dart';
 import '../textos/privacidade.dart';
 import '../versao.dart';
 import '../widgets/fundo.dart';
+import 'loja_dialogo.dart';
 
-/// Servidor, versões, privacidade e LGPD, e troca de servidor.
+/// Dados da loja, servidor, versões, privacidade e LGPD, e troca de servidor.
 class ConfiguracoesTela extends StatefulWidget {
   const ConfiguracoesTela({
     super.key,
@@ -33,11 +35,36 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
   bool? _online;
   String? _versaoApi;
   String? _ambiente;
+  Loja? _loja;
+  bool _lojaCarregada = false;
 
   @override
   void initState() {
     super.initState();
     _consultar();
+    _carregarLoja();
+  }
+
+  Future<void> _carregarLoja() async {
+    Loja? loja;
+    try {
+      loja = await widget.api.buscarLoja();
+    } on ApiException {
+      loja = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _loja = loja;
+      _lojaCarregada = true;
+    });
+  }
+
+  Future<void> _editarLoja() async {
+    final salva = await showDialog<Loja>(
+      context: context,
+      builder: (_) => LojaDialogo(api: widget.api, loja: _loja),
+    );
+    if (salva != null && mounted) setState(() => _loja = salva);
   }
 
   Future<void> _consultar() async {
@@ -85,13 +112,39 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
         Text('Configurações',
             style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 2),
-        Text('Servidor, versão do programa e privacidade',
+        Text('Loja, servidor, versão do programa e privacidade',
             style: TextStyle(color: cores.textoSuave)),
         const SizedBox(height: 18),
         Wrap(
           spacing: 14,
           runSpacing: 14,
           children: [
+            _Bloco(
+              icone: Icons.storefront_outlined,
+              titulo: 'Dados da loja',
+              children: [
+                if (!_lojaCarregada)
+                  const _Linha('Loja', 'Carregando…')
+                else if (_loja == null)
+                  Text('Ainda não cadastrados. O resumo fiscal dos fornecedores precisa da UF e do município.',
+                      style: TextStyle(color: cores.textoSuave, height: 1.4))
+                else ...[
+                  _Linha('Nome', _loja!.nome),
+                  _Linha('Local', [?_loja!.municipio, ?_loja!.uf].join(' / ').ifEmpty('Não informado')),
+                  _Linha('Regime', _loja!.regime?.rotulo ?? 'Não informado'),
+                ],
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    key: const Key('editarLoja'),
+                    onPressed: _editarLoja,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Editar dados da loja'),
+                  ),
+                ),
+              ],
+            ),
             _Bloco(
               icone: Icons.dns_outlined,
               titulo: 'Servidor',
@@ -469,4 +522,8 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
       ),
     );
   }
+}
+
+extension on String {
+  String ifEmpty(String outro) => isEmpty ? outro : this;
 }

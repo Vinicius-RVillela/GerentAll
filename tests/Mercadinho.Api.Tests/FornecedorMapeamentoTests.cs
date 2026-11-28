@@ -21,6 +21,8 @@ public class FornecedorMapeamentoTests
     }
 
     [Theory]
+    [InlineData(nameof(Domain.Entities.Fornecedor.Cnpj))]   // pessoa física não tem
+    [InlineData(nameof(Domain.Entities.Fornecedor.Cpf))]
     [InlineData(nameof(Domain.Entities.Fornecedor.NomeFantasia))]
     [InlineData(nameof(Domain.Entities.Fornecedor.Telefone))]
     [InlineData(nameof(Domain.Entities.Fornecedor.Email))]
@@ -30,10 +32,22 @@ public class FornecedorMapeamentoTests
     }
 
     [Theory]
-    [InlineData(nameof(Domain.Entities.Fornecedor.Cnpj))]
+    [InlineData(nameof(Domain.Entities.Fornecedor.Tipo))]
     [InlineData(nameof(Domain.Entities.Fornecedor.RazaoSocial))]
     public void Campos_obrigatorios_nao_aceitam_null(string propriedade)
     {
         Assert.False(Fornecedor().FindProperty(propriedade)!.IsNullable);
+    }
+
+    [Fact]
+    public void Dados_fiscais_ficam_em_colunas_da_propria_tabela()
+    {
+        var fiscal = Fornecedor().FindComplexProperty(nameof(Domain.Entities.Fornecedor.Fiscal))!.ComplexType;
+        var colunas = fiscal.GetProperties().Select(p => p.GetColumnName()).ToHashSet();
+
+        Assert.Contains("contribuinte_icms", colunas);
+        Assert.Contains("codigo_servico", colunas);
+        Assert.Contains("retem_inss", colunas);
+        Assert.Equal(15, colunas.Count);
     }
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../modelos/sessao.dart';
 import '../servidores.dart';
@@ -115,6 +116,38 @@ class ApiCliente {
         .toList();
   }
 
+  Future<Fornecedor> criarFornecedor(Map<String, Object?> dados) async =>
+      Fornecedor.fromJson(await _enviar('POST', '/api/fornecedores', corpo: dados) as Map<String, dynamic>);
+
+  Future<Fornecedor> atualizarFornecedor(String id, Map<String, Object?> dados) async =>
+      Fornecedor.fromJson(await _enviar('PUT', '/api/fornecedores/$id', corpo: dados) as Map<String, dynamic>);
+
+  Future<void> desativarFornecedor(String id) => _enviar('POST', '/api/fornecedores/$id/desativar');
+
+  Future<void> ativarFornecedor(String id) => _enviar('POST', '/api/fornecedores/$id/ativar');
+
+  /// Resumo fiscal do cadastro em edição. Não grava nada.
+  Future<List<AvisoFiscal>> resumoFiscal(Map<String, Object?> dados) async {
+    final lista = await _enviar('POST', '/api/fornecedores/resumo-fiscal', corpo: dados) as List<dynamic>;
+    return lista.map((a) => AvisoFiscal.fromJson(a as Map<String, dynamic>)).toList();
+  }
+
+  /// Dados públicos do CNPJ na Receita. Manda só os caracteres do CNPJ.
+  Future<DadosDaReceita> consultarCnpj(String cnpj) async {
+    final limpo = cnpj.replaceAll(RegExp(r'[^0-9A-Za-z]'), '').toUpperCase();
+    final json = await _enviar('GET', '/api/fornecedores/consulta-cnpj/$limpo');
+    return DadosDaReceita.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Dados da loja, ou null se ainda não foram cadastrados.
+  Future<Loja?> buscarLoja() async {
+    final json = await _enviar('GET', '/api/loja');
+    return json == null ? null : Loja.fromJson(json as Map<String, dynamic>);
+  }
+
+  Future<Loja> salvarLoja(Loja loja) async =>
+      Loja.fromJson(await _enviar('PUT', '/api/loja', corpo: loja.toJson()) as Map<String, dynamic>);
+
   // ---------------------------------------------------------------- HTTP
 
   Future<Object?> _enviar(
@@ -134,9 +167,12 @@ class ApiCliente {
 
     final http.Response resposta;
     try {
-      final pedido = metodo == 'GET'
-          ? _http.get(uri, headers: cabecalhos)
-          : _http.post(uri, headers: cabecalhos, body: jsonEncode(corpo));
+      final corpoJson = corpo == null ? null : jsonEncode(corpo);
+      final pedido = switch (metodo) {
+        'GET' => _http.get(uri, headers: cabecalhos),
+        'PUT' => _http.put(uri, headers: cabecalhos, body: corpoJson),
+        _ => _http.post(uri, headers: cabecalhos, body: corpoJson),
+      };
       resposta = await pedido.timeout(const Duration(seconds: 15));
     } on Exception {
       throw const ApiException(

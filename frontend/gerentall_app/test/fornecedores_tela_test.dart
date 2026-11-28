@@ -11,8 +11,8 @@ import 'apoio/sessoes.dart';
 
 const _distribuidora = {
   'id': '33e6bc52-e2dd-11f1-8ea1-d71e12fec3d8',
-  'cnpj': '11222333000181',
-  'cnpjFormatado': '11.222.333/0001-81',
+  'documento': '11222333000181',
+  'documentoFormatado': '11.222.333/0001-81',
   'razaoSocial': 'Distribuidora Exemplo LTDA',
   'nomeFantasia': 'Distribuidora Exemplo',
   'telefone': '(31) 0000-0001',
@@ -22,8 +22,8 @@ const _distribuidora = {
 
 const _atacado = {
   'id': '0199a1b2-0000-7000-8000-000000000002',
-  'cnpj': '04252011000110',
-  'cnpjFormatado': '04.252.011/0001-10',
+  'documento': '04252011000110',
+  'documentoFormatado': '04.252.011/0001-10',
   'razaoSocial': 'Atacado Dois',
   'nomeFantasia': null,
   'telefone': null,

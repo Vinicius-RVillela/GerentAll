@@ -12,8 +12,9 @@
 
 USE gerentall;
 
-INSERT INTO loja_config (id, nome_loja, cnpj, telefone, dias_alerta_validade, dias_relatorio_abc)
-VALUES (1, 'Mercadinho Exemplo', NULL, '(31) 0000-0000', 7, 90);
+INSERT INTO loja_config (id, nome_loja, cnpj, telefone, uf, municipio, codigo_municipio, regime,
+                         dias_alerta_validade, dias_relatorio_abc)
+VALUES (1, 'Mercadinho Exemplo', NULL, '(31) 0000-0000', 'MG', 'Belo Horizonte', '3106200', 'SimplesNacional', 7, 90);
 
 -- ---------------------------------------------------------------------
 -- Usuários (desativados; o hash é um texto qualquer, não uma senha)
@@ -47,8 +48,10 @@ INSERT INTO categoria (id, nome) VALUES
     (@c_bebidas, 'Bebidas'), (@c_frios, 'Frios');
 
 SET @f_distribuidora = UUID();
-INSERT INTO fornecedor (id, cnpj, razao_social, nome_fantasia, telefone) VALUES
-    (@f_distribuidora, '11222333000181', 'Distribuidora Exemplo LTDA', 'Distribuidora Exemplo', '(31) 0000-0001');
+INSERT INTO fornecedor (id, tipo, cnpj, razao_social, nome_fantasia, telefone,
+                        regime, contribuinte_icms, inscricao_estadual, uf, municipio, codigo_municipio, fornecimento) VALUES
+    (@f_distribuidora, 'Empresa', '11222333000181', 'Distribuidora Exemplo LTDA', 'Distribuidora Exemplo', '(31) 0000-0001',
+     'LucroPresumido', 1, '0623079040081', 'MG', 'Belo Horizonte', '3106200', 'Mercadorias');
 
 SET @p_arroz = UUID(); SET @p_feijao = UUID(); SET @p_leite = UUID();
 SET @p_refri = UUID(); SET @p_queijo = UUID(); SET @p_cafe = UUID();

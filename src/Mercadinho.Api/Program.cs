@@ -3,9 +3,11 @@ using Mercadinho.Api.Autenticacao;
 using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Fornecedores;
+using Mercadinho.Application.Lojas;
 using Mercadinho.Infrastructure;
 using Mercadinho.Infrastructure.Email;
 using Mercadinho.Infrastructure.Persistence;
+using Mercadinho.Infrastructure.Receita;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -33,6 +35,13 @@ builder.Services.AddSingleton<CodigosDeRedefinicao>();
 builder.Services.AddScoped<AutenticacaoService>();
 builder.Services.AddScoped<FornecedorService>();
 builder.Services.AddScoped<CategoriaService>();
+builder.Services.AddScoped<LojaService>();
+builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>
+{
+    c.BaseAddress = new Uri(ConsultaCnpjBrasilApi.Endereco);
+    c.Timeout = TimeSpan.FromSeconds(10);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("GerentAll/1.0");
+});
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<TratadorDeErros>();

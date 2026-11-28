@@ -1,5 +1,8 @@
 using Mercadinho.Application.Comum;
+using Mercadinho.Application.Lojas;
 using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.Enums;
+using Mercadinho.Domain.Fiscal;
 using Mercadinho.Domain.ValueObjects;
 
 namespace Mercadinho.Application.Fornecedores;
@@ -9,7 +12,11 @@ namespace Mercadinho.Application.Fornecedores;
 /// ficam na entidade <see cref="Fornecedor"/>; aqui ficam as regras que
 /// dependem de outros registros, como o CNPJ não poder se repetir.
 /// </summary>
-public class FornecedorService(IFornecedorRepositorio repositorio)
+public class FornecedorService(
+    IFornecedorRepositorio repositorio,
+    ILojaRepositorio lojas,
+    IConsultaCnpj receita,
+    TimeProvider relogio)
 {
     public async Task<List<FornecedorDto>> ListarAsync(
         string? busca, bool incluirInativos, CancellationToken ct)
@@ -24,11 +31,11 @@ public class FornecedorService(IFornecedorRepositorio repositorio)
     public async Task<FornecedorDto> CriarAsync(
         SalvarFornecedorRequest dados, CancellationToken ct)
     {
-        var cnpj = LerCnpj(dados.Cnpj);
-        await GarantirCnpjLivre(cnpj, ignorarId: null, ct);
-
-        var fornecedor = new Fornecedor(cnpj, dados.RazaoSocial);
-        AplicarOpcionais(fornecedor, dados);
+        var fornecedor = ConferirTipo(dados.Tipo) == TipoDeFornecedor.PessoaFisica
+            ? new Fornecedor(LerCpf(dados.Documento), dados.RazaoSocial)
+            : new Fornecedor(LerCnpj(dados.Documento), dados.RazaoSocial, dados.Tipo);
+        Aplicar(fornecedor, dados);
+        await GarantirDocumentoLivre(fornecedor, ct);
 
         repositorio.Adicionar(fornecedor);
         await repositorio.SalvarAsync(ct);
@@ -39,12 +46,12 @@ public class FornecedorService(IFornecedorRepositorio repositorio)
         Guid id, SalvarFornecedorRequest dados, CancellationToken ct)
     {
         var fornecedor = await Carregar(id, ct);
-        var cnpj = LerCnpj(dados.Cnpj);
-        await GarantirCnpjLivre(cnpj, ignorarId: id, ct);
-
-        fornecedor.DefinirCnpj(cnpj);
-        fornecedor.AlterarRazaoSocial(dados.RazaoSocial);
-        AplicarOpcionais(fornecedor, dados);
+        if (ConferirTipo(dados.Tipo) == TipoDeFornecedor.PessoaFisica)
+            fornecedor.DefinirCpf(LerCpf(dados.Documento));
+        else
+            fornecedor.DefinirCnpj(LerCnpj(dados.Documento), dados.Tipo);
+        Aplicar(fornecedor, dados);
+        await GarantirDocumentoLivre(fornecedor, ct);
 
         await repositorio.SalvarAsync(ct);
         return FornecedorDto.De(fornecedor);
@@ -64,27 +71,62 @@ public class FornecedorService(IFornecedorRepositorio repositorio)
         await repositorio.SalvarAsync(ct);
     }
 
+    /// <summary>
+    /// Resumo fiscal de um cadastro ainda em edição: não precisa de CNPJ
+    /// nem razão social, só confere os dados fiscais.
+    /// </summary>
+    public async Task<IReadOnlyList<AvisoFiscal>> ResumoFiscalAsync(
+        SalvarFornecedorRequest dados, CancellationToken ct)
+    {
+        var tipo = ConferirTipo(dados.Tipo);
+        var fiscal = (dados.Fiscal ?? new DadosFiscais()).Normalizar(tipo);
+        var situacao = tipo == TipoDeFornecedor.PessoaFisica ? null : dados.Situacao;
+        var perfil = new PerfilDoFornecedor(tipo, situacao, situacao is null ? null : dados.SituacaoConsultadaEm, fiscal);
+
+        return AnaliseFiscal.Avaliar(perfil, await lojas.BuscarAsync(ct), Hoje());
+    }
+
+    public async Task<DadosDaReceita> ConsultarCnpjAsync(string cnpj, CancellationToken ct) =>
+        await receita.ConsultarAsync(LerCnpj(cnpj), ct)
+        ?? throw new RecursoNaoEncontradoException("CNPJ não encontrado na Receita Federal.");
+
+    private DateOnly Hoje() => DateOnly.FromDateTime(relogio.GetLocalNow().DateTime);
+
     private async Task<Fornecedor> Carregar(Guid id, CancellationToken ct) =>
         await repositorio.BuscarAsync(id, ct)
         ?? throw new RecursoNaoEncontradoException($"Fornecedor {id} não encontrado.");
 
+    private static TipoDeFornecedor ConferirTipo(TipoDeFornecedor tipo) =>
+        Enum.IsDefined(tipo) ? tipo : throw new ArgumentException("Tipo de fornecedor inválido.", "tipo");
+
     private static Cnpj LerCnpj(string? texto) =>
         Cnpj.TentarCriar(texto, out var cnpj)
             ? cnpj
-            : throw new ArgumentException("CNPJ inválido.", "cnpj");
+            : throw new ArgumentException("CNPJ inválido.", "documento");
 
-    private async Task GarantirCnpjLivre(Cnpj cnpj, Guid? ignorarId, CancellationToken ct)
+    private static Cpf LerCpf(string? texto) =>
+        Cpf.TentarCriar(texto, out var cpf)
+            ? cpf
+            : throw new ArgumentException("CPF inválido.", "documento");
+
+    private async Task GarantirDocumentoLivre(Fornecedor f, CancellationToken ct)
     {
-        if (await repositorio.CnpjEmUsoAsync(cnpj, ignorarId, ct))
+        var emUso = f.Cnpj is { } cnpj
+            ? await repositorio.CnpjEmUsoAsync(cnpj, f.Id, ct)
+            : await repositorio.CpfEmUsoAsync(f.Cpf!.Value, f.Id, ct);
+        if (emUso)
             throw new ConflitoException(
-                $"Já existe um fornecedor com o CNPJ {cnpj.Formatado}.");
+                $"Já existe um fornecedor com o {(f.Cnpj is null ? "CPF" : "CNPJ")} {f.DocumentoFormatado}.");
     }
 
-    // Todos os métodos aceitam null ou texto em branco e limpam o campo.
-    private static void AplicarOpcionais(Fornecedor f, SalvarFornecedorRequest dados)
+    // Os campos opcionais aceitam null ou texto em branco e ficam vazios.
+    private static void Aplicar(Fornecedor f, SalvarFornecedorRequest dados)
     {
+        f.AlterarRazaoSocial(dados.RazaoSocial);
         f.AlterarNomeFantasia(dados.NomeFantasia);
         f.AlterarTelefone(dados.Telefone);
         f.AlterarEmail(dados.Email);
+        f.RegistrarSituacao(dados.Situacao, dados.SituacaoConsultadaEm);
+        f.AlterarDadosFiscais(dados.Fiscal ?? new DadosFiscais());
     }
 }

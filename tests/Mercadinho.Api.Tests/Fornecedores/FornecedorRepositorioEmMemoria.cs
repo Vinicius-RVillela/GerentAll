@@ -19,7 +19,7 @@ public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
             .Where(f => incluirInativos || f.Ativo)
             .Where(f => string.IsNullOrWhiteSpace(busca)
                         || f.RazaoSocial.Contains(busca, StringComparison.OrdinalIgnoreCase)
-                        || f.Cnpj.Valor == busca)
+                        || f.Documento == busca)
             .OrderBy(f => f.RazaoSocial)
             .ToList();
         return Task.FromResult(lista);
@@ -30,6 +30,9 @@ public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
 
     public Task<bool> CnpjEmUsoAsync(Cnpj cnpj, Guid? ignorarId, CancellationToken ct) =>
         Task.FromResult(_dados.Any(f => f.Cnpj == cnpj && f.Id != ignorarId));
+
+    public Task<bool> CpfEmUsoAsync(Cpf cpf, Guid? ignorarId, CancellationToken ct) =>
+        Task.FromResult(_dados.Any(f => f.Cpf == cpf && f.Id != ignorarId));
 
     public void Adicionar(Fornecedor fornecedor) => _dados.Add(fornecedor);
 

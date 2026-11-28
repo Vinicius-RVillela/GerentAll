@@ -1,0 +1,49 @@
+using Mercadinho.Domain.Enums;
+using Mercadinho.Domain.Fiscal;
+using Mercadinho.Domain.ValueObjects;
+
+namespace Mercadinho.Domain.Entities;
+
+/// <summary>
+/// Dados da própria loja (tabela <c>loja_config</c>, uma linha só).
+/// O resumo fiscal do fornecedor usa a UF, o município e o regime daqui.
+/// </summary>
+public class Loja
+{
+    public const byte IdUnico = 1;
+    public const int TamanhoMaximoNome = 120;
+
+    public byte Id { get; private set; } = IdUnico;
+    public string Nome { get; private set; } = null!;
+    public Cnpj? Cnpj { get; private set; }
+    public string? Uf { get; private set; }
+    public string? Municipio { get; private set; }
+    public string? CodigoMunicipio { get; private set; }
+    public RegimeTributario? Regime { get; private set; }
+
+    private Loja() { }
+
+    public Loja(string nome) => AlterarNome(nome);
+
+    public void AlterarNome(string nome)
+    {
+        if (string.IsNullOrWhiteSpace(nome))
+            throw new ArgumentException("O nome da loja não pode ficar vazio.", nameof(nome));
+        var limpo = nome.Trim();
+        if (limpo.Length > TamanhoMaximoNome)
+            throw new ArgumentException($"O nome da loja pode ter no máximo {TamanhoMaximoNome} caracteres.", nameof(nome));
+        Nome = limpo;
+    }
+
+    public void DefinirCnpj(Cnpj? cnpj) => Cnpj = cnpj;
+
+    public void AlterarLocal(string? uf, string? municipio, string? codigoMunicipio) =>
+        (Uf, Municipio, CodigoMunicipio) = Ufs.ValidarLocal(uf, municipio, codigoMunicipio);
+
+    public void AlterarRegime(RegimeTributario? regime)
+    {
+        if (regime is { } r && !Enum.IsDefined(r))
+            throw new ArgumentException("Regime tributário inválido.", nameof(regime));
+        Regime = regime;
+    }
+}

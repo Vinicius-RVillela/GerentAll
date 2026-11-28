@@ -18,9 +18,11 @@ public class FornecedorRepositorio(AppDbContext db) : IFornecedorRepositorio
         if (!string.IsNullOrWhiteSpace(busca))
         {
             var termo = busca.Trim();
-            // Busca por CNPJ (com ou sem pontuação) ou por parte do nome.
+            // Busca por CNPJ ou CPF (com ou sem pontuação) ou por parte do nome.
             if (Cnpj.TentarCriar(termo, out var cnpj))
                 consulta = consulta.Where(f => f.Cnpj == cnpj);
+            else if (Cpf.TentarCriar(termo, out var cpf))
+                consulta = consulta.Where(f => f.Cpf == cpf);
             else
                 consulta = consulta.Where(f =>
                     f.RazaoSocial.Contains(termo)
@@ -36,6 +38,10 @@ public class FornecedorRepositorio(AppDbContext db) : IFornecedorRepositorio
     public Task<bool> CnpjEmUsoAsync(Cnpj cnpj, Guid? ignorarId, CancellationToken ct) =>
         db.Fornecedores.AnyAsync(
             f => f.Cnpj == cnpj && (ignorarId == null || f.Id != ignorarId), ct);
+
+    public Task<bool> CpfEmUsoAsync(Cpf cpf, Guid? ignorarId, CancellationToken ct) =>
+        db.Fornecedores.AnyAsync(
+            f => f.Cpf == cpf && (ignorarId == null || f.Id != ignorarId), ct);
 
     public void Adicionar(Fornecedor fornecedor) => db.Fornecedores.Add(fornecedor);
 

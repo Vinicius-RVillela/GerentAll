@@ -24,7 +24,9 @@ public class CnpjTests
     [InlineData("11222333000182")]   // 2º dígito errado
     [InlineData("11222333000171")]   // 1º dígito errado
     [InlineData("1122233300018")]    // só 13 números
-    [InlineData("1122233300018A")]   // letra
+    [InlineData("1122233300018A")]   // letra no dígito verificador
+    [InlineData("12ABC34501DE36")]   // alfanumérico com dígito errado
+    [InlineData("12AB#34501DE35")]   // símbolo
     [InlineData("00000000000000")]   // todos iguais
     [InlineData("11111111111111")]   // todos iguais
     [InlineData("")]
@@ -62,4 +64,25 @@ public void Default_do_struct_nao_quebra_e_fica_vazio()
     Assert.False(vazio.EstaPreenchido);
     Assert.Equal(string.Empty, vazio.Formatado);
     Assert.Equal(string.Empty, vazio.ToString());
-}}
+}
+
+    // Exemplo oficial da Receita/Serpro para o CNPJ alfanumérico.
+    [Theory]
+    [InlineData("12.ABC.345/01DE-35")]
+    [InlineData("12ABC34501DE35")]
+    [InlineData("12abc34501de35")]   // minúsculas viram maiúsculas
+    public void Aceita_cnpj_alfanumerico(string texto)
+    {
+        var cnpj = Cnpj.Criar(texto);
+
+        Assert.Equal("12ABC34501DE35", cnpj.Valor);
+        Assert.Equal("12.ABC.345/01DE-35", cnpj.Formatado);
+        Assert.True(cnpj.EhAlfanumerico);
+    }
+
+    [Fact]
+    public void Cnpj_so_de_numeros_nao_e_alfanumerico()
+    {
+        Assert.False(Cnpj.Criar("11222333000181").EhAlfanumerico);
+    }
+}

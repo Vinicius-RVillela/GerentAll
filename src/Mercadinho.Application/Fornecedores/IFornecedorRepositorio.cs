@@ -17,6 +17,8 @@ public interface IFornecedorRepositorio
     /// <summary>Existe outro fornecedor com este CNPJ (fora o <paramref name="ignorarId"/>)?</summary>
     Task<bool> CnpjEmUsoAsync(Cnpj cnpj, Guid? ignorarId, CancellationToken ct);
 
+    Task<bool> CpfEmUsoAsync(Cpf cpf, Guid? ignorarId, CancellationToken ct);
+
     void Adicionar(Fornecedor fornecedor);
 
     Task SalvarAsync(CancellationToken ct);

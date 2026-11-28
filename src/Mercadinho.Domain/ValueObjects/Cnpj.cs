@@ -1,8 +1,9 @@
 namespace Mercadinho.Domain.ValueObjects;
 
 /// <summary>
-/// CNPJ de empresa: 14 números. Só pode ser criado se os
-/// dois dígitos verificadores estiverem corretos.
+/// CNPJ de empresa: 12 caracteres (números ou, desde julho de 2026, letras
+/// maiúsculas) e 2 dígitos verificadores. Os CNPJs só de números continuam
+/// valendo; a conta dos dígitos é a mesma para os dois.
 /// </summary>
 public readonly record struct Cnpj
 {
@@ -13,44 +14,41 @@ public readonly record struct Cnpj
 
     private Cnpj(string valor) => Valor = valor;
 
-
     public bool EstaPreenchido => Valor is not null;
+
+    /// <summary>Tem letra? (CNPJ alfanumérico, emitido a partir de julho de 2026)</summary>
+    public bool EhAlfanumerico => EstaPreenchido && Valor.Any(char.IsAsciiLetter);
 
     public static bool TentarCriar(string? texto, out Cnpj cnpj)
     {
         cnpj = default;
-
-        // Passo 1: texto nulo não é CNPJ
         if (texto is null)
             return false;
 
-        // Passo 2: tirar espaços das pontas e a pontuação
         var limpo = texto.Trim()
             .Replace(".", "")
             .Replace("/", "")
-            .Replace("-", "");
+            .Replace("-", "")
+            .ToUpperInvariant();
 
-        // Passo 3: precisa ter 14 caracteres, todos dígitos
         if (limpo.Length != 14)
             return false;
-        if (!limpo.All(char.IsAsciiDigit))
+
+        // Base: números ou letras A-Z. Dígitos verificadores: só números.
+        if (!limpo[..12].All(c => char.IsAsciiDigit(c) || char.IsAsciiLetterUpper(c)))
+            return false;
+        if (!limpo[12..].All(char.IsAsciiDigit))
             return false;
 
-        // Passo 4: rejeitar 00000000000000, 11111111111111...
+        // 00000000000000, 11111111111111... passam na conta, mas não existem.
         if (limpo.All(c => c == limpo[0]))
             return false;
 
-        // Passo 5: primeiro dígito verificador
-        var dv1 = CalcularDigito(limpo[..12], PesosPrimeiroDigito);
-        if (dv1 != limpo[12] - '0')
+        if (CalcularDigito(limpo[..12], PesosPrimeiroDigito) != limpo[12] - '0')
+            return false;
+        if (CalcularDigito(limpo[..13], PesosSegundoDigito) != limpo[13] - '0')
             return false;
 
-        // Passo 6: segundo dígito verificador
-        var dv2 = CalcularDigito(limpo[..13], PesosSegundoDigito);
-        if (dv2 != limpo[13] - '0')
-            return false;
-
-        // Passo 7: passou em tudo
         cnpj = new Cnpj(limpo);
         return true;
     }
@@ -60,25 +58,17 @@ public readonly record struct Cnpj
             ? cnpj
             : throw new ArgumentException($"CNPJ inválido: '{texto}'.", nameof(texto));
 
-    private static int CalcularDigito(string digitos, int[] pesos)
+    // Cada caractere vale o código ASCII menos 48: '0'..'9' = 0..9, 'A' = 17, 'Z' = 42.
+    private static int CalcularDigito(string caracteres, int[] pesos)
     {
         var soma = 0;
-
         for (var i = 0; i < pesos.Length; i++)
-        {
-            var numero = digitos[i] - '0';
-            soma += numero * pesos[i];
-        }
+            soma += (caracteres[i] - '0') * pesos[i];
 
         var resto = soma % 11;
-
-        if (resto < 2)
-            return 0;
-
-        return 11 - resto;
+        return resto < 2 ? 0 : 11 - resto;
     }
 
-    /// <summary>
     public string Formatado => EstaPreenchido
         ? $"{Valor[..2]}.{Valor[2..5]}.{Valor[5..8]}/{Valor[8..12]}-{Valor[12..]}"
         : string.Empty;

@@ -1,4 +1,5 @@
 using Mercadinho.Application.Fornecedores;
+using Mercadinho.Domain.Fiscal;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Mercadinho.Api.Controllers;
@@ -49,4 +50,18 @@ public class FornecedoresController(FornecedorService servico) : ControllerBase
         await servico.AtivarAsync(id, ct);
         return NoContent();
     }
+
+    /// <summary>
+    /// Resumo fiscal do cadastro em edição (não grava nada): onde cada
+    /// imposto é devido, quem paga, crédito e retenções.
+    /// </summary>
+    [HttpPost("resumo-fiscal")]
+    public Task<IReadOnlyList<AvisoFiscal>> ResumoFiscal(
+        SalvarFornecedorRequest dados, CancellationToken ct) =>
+        servico.ResumoFiscalAsync(dados, ct);
+
+    /// <summary>Dados públicos do CNPJ na Receita Federal, para preencher o cadastro.</summary>
+    [HttpGet("consulta-cnpj/{cnpj}")]
+    public Task<DadosDaReceita> ConsultarCnpj(string cnpj, CancellationToken ct) =>
+        servico.ConsultarCnpjAsync(cnpj, ct);
 }

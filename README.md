@@ -64,6 +64,13 @@ mysql -h 127.0.0.1 -u root -p < database/mariadb/01_estrutura.sql
 mysql -h 127.0.0.1 -u root -p < database/mariadb/02_dados_exemplo.sql   # opcional
 ```
 
+**Banco criado antes de 28/11/2026?** Rode também a atualização dos dados
+fiscais (pode rodar mais de uma vez). Sem ela, a API não lê os fornecedores:
+
+```bash
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28_fornecedor_fiscal.sql
+```
+
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
 tabelas nem mexer em outros bancos. Rode no DBeaver (como root), trocando `SUA_SENHA`:
 

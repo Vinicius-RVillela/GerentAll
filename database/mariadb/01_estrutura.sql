@@ -33,11 +33,16 @@ CREATE TABLE loja_config (
     cnpj                  CHAR(14)         NULL,
     telefone              VARCHAR(20)      NULL,
     endereco              VARCHAR(200)     NULL,
+    uf                    CHAR(2)          NULL,
+    municipio             VARCHAR(60)      NULL,
+    codigo_municipio      CHAR(7)          NULL COMMENT 'Código IBGE',
+    regime                VARCHAR(20)      NULL COMMENT 'Mei, SimplesNacional, LucroPresumido, LucroReal',
     dias_alerta_validade  SMALLINT UNSIGNED NOT NULL DEFAULT 7,
     dias_relatorio_abc    SMALLINT UNSIGNED NOT NULL DEFAULT 90,
     PRIMARY KEY (id),
     CONSTRAINT ck_loja_config_linha_unica CHECK (id = 1),
-    CONSTRAINT ck_loja_config_cnpj CHECK (cnpj IS NULL OR cnpj REGEXP '^[0-9]{14}$')
+    CONSTRAINT ck_loja_config_cnpj CHECK (cnpj IS NULL OR BINARY cnpj REGEXP '^[0-9A-Z]{12}[0-9]{2}$'),
+    CONSTRAINT ck_loja_config_regime CHECK (regime IS NULL OR regime IN ('Mei','SimplesNacional','LucroPresumido','LucroReal'))
 ) ENGINE=InnoDB COMMENT='Dados da loja e parâmetros (uma linha só)';
 
 -- Os números são os mesmos do enum Perfil do C# (Admin=1, Gerente=2, Operador=3).
@@ -127,17 +132,52 @@ CREATE TABLE categoria (
 ) ENGINE=InnoDB;
 
 CREATE TABLE fornecedor (
-    id             UUID          NOT NULL DEFAULT UUID(),
-    cnpj           CHAR(14)      NOT NULL COMMENT 'Só os 14 números, sem pontos',
-    razao_social   VARCHAR(150)  NOT NULL,
-    nome_fantasia  VARCHAR(150)  NULL,
-    telefone       VARCHAR(20)   NULL,
-    email          VARCHAR(254)  NULL,
-    ativo          BOOLEAN       NOT NULL DEFAULT TRUE,
-    criado_em      DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    id                     UUID          NOT NULL DEFAULT UUID(),
+    tipo                   VARCHAR(20)   NOT NULL DEFAULT 'Empresa' COMMENT 'Empresa, Mei ou PessoaFisica',
+    cnpj                   CHAR(14)      NULL COMMENT 'Empresa e MEI. Sem pontos; pode ter letras (CNPJ alfanumérico)',
+    cpf                    CHAR(11)      NULL COMMENT 'Pessoa física. Só os números',
+    razao_social           VARCHAR(150)  NOT NULL,
+    nome_fantasia          VARCHAR(150)  NULL,
+    telefone               VARCHAR(20)   NULL,
+    email                  VARCHAR(254)  NULL,
+    ativo                  BOOLEAN       NOT NULL DEFAULT TRUE,
+    situacao_cadastral     VARCHAR(10)   NULL COMMENT 'Na Receita: Ativa, Suspensa, Inapta, Baixada, Nula',
+    situacao_consultada_em DATE          NULL,
+    regime                 VARCHAR(20)   NULL COMMENT 'Mei, SimplesNacional, LucroPresumido, LucroReal',
+    contribuinte_icms      TINYINT UNSIGNED NULL COMMENT 'indIEDest da NF-e: 1 contribuinte, 2 isento, 9 não contribuinte',
+    inscricao_estadual     VARCHAR(14)   NULL,
+    inscricao_municipal    VARCHAR(20)   NULL,
+    uf                     CHAR(2)       NULL,
+    municipio              VARCHAR(60)   NULL,
+    codigo_municipio       CHAR(7)       NULL COMMENT 'Código IBGE',
+    fornecimento           VARCHAR(12)   NOT NULL DEFAULT 'Mercadorias' COMMENT 'Mercadorias, Servicos ou Ambos',
+    aliquota_credito_icms  DECIMAL(5,2)  NULL COMMENT 'Simples: % de crédito informado na nota (LC 123, art. 23)',
+    ibs_cbs_regime_regular BOOLEAN       NOT NULL DEFAULT FALSE COMMENT 'Simples que recolhe IBS/CBS por fora',
+    codigo_servico         VARCHAR(5)    NULL COMMENT 'Item da lista da LC 116, ex.: 7.10',
+    aliquota_iss           DECIMAL(5,2)  NULL,
+    retem_ir               BOOLEAN       NOT NULL DEFAULT FALSE,
+    retem_csrf             BOOLEAN       NOT NULL DEFAULT FALSE,
+    retem_inss             BOOLEAN       NOT NULL DEFAULT FALSE,
+    criado_em              DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     PRIMARY KEY (id),
     UNIQUE KEY uq_fornecedor_cnpj (cnpj),
-    CONSTRAINT ck_fornecedor_cnpj CHECK (cnpj REGEXP '^[0-9]{14}$')
+    UNIQUE KEY uq_fornecedor_cpf (cpf),
+    CONSTRAINT ck_fornecedor_tipo CHECK (tipo IN ('Empresa','Mei','PessoaFisica')),
+    -- Empresa e MEI têm CNPJ; pessoa física tem CPF. Nunca os dois.
+    CONSTRAINT ck_fornecedor_documento CHECK (
+        (tipo = 'PessoaFisica' AND cpf IS NOT NULL AND cnpj IS NULL)
+        OR (tipo <> 'PessoaFisica' AND cnpj IS NOT NULL AND cpf IS NULL)),
+    CONSTRAINT ck_fornecedor_cnpj CHECK (cnpj IS NULL OR BINARY cnpj REGEXP '^[0-9A-Z]{12}[0-9]{2}$'),
+    CONSTRAINT ck_fornecedor_cpf CHECK (cpf IS NULL OR cpf REGEXP '^[0-9]{11}$'),
+    CONSTRAINT ck_fornecedor_situacao CHECK (situacao_cadastral IS NULL
+        OR situacao_cadastral IN ('Ativa','Suspensa','Inapta','Baixada','Nula')),
+    CONSTRAINT ck_fornecedor_regime CHECK (regime IS NULL
+        OR regime IN ('Mei','SimplesNacional','LucroPresumido','LucroReal')),
+    CONSTRAINT ck_fornecedor_contribuinte CHECK (contribuinte_icms IS NULL OR contribuinte_icms IN (1, 2, 9)),
+    CONSTRAINT ck_fornecedor_fornecimento CHECK (fornecimento IN ('Mercadorias','Servicos','Ambos')),
+    CONSTRAINT ck_fornecedor_aliquotas CHECK (
+        (aliquota_credito_icms IS NULL OR aliquota_credito_icms BETWEEN 0 AND 18)
+        AND (aliquota_iss IS NULL OR aliquota_iss BETWEEN 0 AND 5))
 ) ENGINE=InnoDB;
 
 CREATE TABLE produto (

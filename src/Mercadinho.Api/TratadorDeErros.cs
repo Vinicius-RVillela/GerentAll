@@ -7,7 +7,7 @@ namespace Mercadinho.Api;
 /// <summary>
 /// Transforma as exceções esperadas em respostas HTTP com ProblemDetails:
 /// regra de negócio violada = 400, login recusado = 401, não encontrado = 404,
-/// conflito = 409.
+/// conflito = 409, serviço de fora sem resposta = 503.
 /// Qualquer outra exceção segue adiante e vira 500 (é bug, não regra).
 /// </summary>
 public class TratadorDeErros(IProblemDetailsService problemDetails) : IExceptionHandler
@@ -20,6 +20,7 @@ public class TratadorDeErros(IProblemDetailsService problemDetails) : IException
             RecursoNaoEncontradoException => (StatusCodes.Status404NotFound, "Não encontrado"),
             ConflitoException => (StatusCodes.Status409Conflict, "Conflito"),
             NaoAutorizadoException => (StatusCodes.Status401Unauthorized, "Não autorizado"),
+            ServicoIndisponivelException => (StatusCodes.Status503ServiceUnavailable, "Serviço indisponível"),
             ArgumentException when LancadaPeloNossoCodigo(excecao) =>
                 (StatusCodes.Status400BadRequest, "Dados inválidos"),
             _ => (0, ""),

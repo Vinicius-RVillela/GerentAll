@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
+import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
+import 'fornecedor_formulario.dart';
 
 /// Lista de fornecedores em cartões, no estilo do quadro do Jira,
-/// com busca por nome ou CNPJ e filtro de inativos.
+/// com busca por nome, CNPJ ou CPF e filtro de inativos. Clicar no
+/// cartão abre a edição.
 class FornecedoresTela extends StatefulWidget {
   const FornecedoresTela({super.key, required this.api, this.aoSessaoExpirar});
 
@@ -67,6 +70,12 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
     }
   }
 
+  Future<void> _abrir([Fornecedor? fornecedor]) async {
+    if (await FornecedorFormulario.abrir(context, widget.api, fornecedor)) {
+      _carregar();
+    }
+  }
+
   /// Espera a pessoa parar de digitar por 400 ms antes de buscar,
   /// para não mandar uma requisição a cada letra.
   void _aoDigitar(String _) {
@@ -86,17 +95,29 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
         children: [
           Row(
             children: [
-              Text('Fornecedores',
-                  style: tema.textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800)),
+              Text(
+                'Fornecedores',
+                style: tema.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(width: 10),
               if (!_carregando && _erro == null)
                 _Contador(quantidade: _fornecedores.length),
+              const Spacer(),
+              FilledButton.icon(
+                key: const Key('novoFornecedor'),
+                onPressed: () => _abrir(),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Novo fornecedor'),
+              ),
             ],
           ),
           const SizedBox(height: 2),
-          Text('Quem vende para o mercadinho',
-              style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave)),
+          Text(
+            'Quem vende para o mercadinho',
+            style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave),
+          ),
           const SizedBox(height: 18),
           Row(
             children: [
@@ -106,7 +127,7 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
                   controller: _busca,
                   onChanged: _aoDigitar,
                   decoration: const InputDecoration(
-                    hintText: 'Buscar por nome ou CNPJ…',
+                    hintText: 'Buscar por nome, CNPJ ou CPF…',
                     prefixIcon: Icon(Icons.search, size: 20),
                   ),
                 ),
@@ -164,7 +185,10 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
         mainAxisSpacing: 12,
       ),
       itemCount: _fornecedores.length,
-      itemBuilder: (_, i) => _CartaoFornecedor(fornecedor: _fornecedores[i]),
+      itemBuilder: (_, i) => _CartaoFornecedor(
+        fornecedor: _fornecedores[i],
+        aoClicar: () => _abrir(_fornecedores[i]),
+      ),
     );
   }
 }
@@ -184,16 +208,19 @@ class _Contador extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: cores.controleBorda),
       ),
-      child: Text('$quantidade',
-          style: TextStyle(color: cores.textoSuave, fontWeight: FontWeight.w700)),
+      child: Text(
+        '$quantidade',
+        style: TextStyle(color: cores.textoSuave, fontWeight: FontWeight.w700),
+      ),
     );
   }
 }
 
 class _CartaoFornecedor extends StatelessWidget {
-  const _CartaoFornecedor({required this.fornecedor});
+  const _CartaoFornecedor({required this.fornecedor, required this.aoClicar});
 
   final Fornecedor fornecedor;
+  final VoidCallback aoClicar;
 
   @override
   Widget build(BuildContext context) {
@@ -201,70 +228,129 @@ class _CartaoFornecedor extends StatelessWidget {
     final cores = CoresGerentAll.of(context);
     final f = fornecedor;
 
-    return Cartao(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            f.nomeExibicao,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tema.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          if (f.nomeFantasia != null)
+    final regime = f.tipo == TipoDeFornecedor.pessoaFisica
+        ? 'Pessoa física'
+        : f.fiscal.regime?.rotulo;
+    final resumo = [
+      ?regime,
+      ?f.fiscal.uf,
+      if (f.fiscal.fornecimento != Fornecimento.mercadorias)
+        f.fiscal.fornecimento.rotulo,
+    ].join(' · ');
+    final irregular =
+        f.situacao != null && f.situacao != SituacaoCadastral.ativa;
+
+    return InkWell(
+      onTap: aoClicar,
+      borderRadius: BorderRadius.circular(12),
+      child: Cartao(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              f.razaoSocial,
+              f.nomeExibicao,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+              style: tema.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              _Etiqueta(ativo: f.ativo),
-              if (f.telefone != null) ...[
-                const SizedBox(width: 12),
-                Icon(Icons.phone_outlined, size: 15, color: cores.textoSuave),
-                const SizedBox(width: 4),
-                Flexible(
+            if (f.nomeFantasia != null)
+              Text(
+                f.razaoSocial,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.bodySmall?.copyWith(
+                  color: cores.textoSuave,
+                ),
+              ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _Etiqueta(ativo: f.ativo),
+                if (irregular) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tema.colorScheme.error.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      'CNPJ ${f.situacao!.rotulo.toLowerCase()}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: tema.colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+                if (resumo.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      resumo,
+                      overflow: TextOverflow.ellipsis,
+                      style: tema.textTheme.bodySmall?.copyWith(
+                        color: cores.textoSuave,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (f.telefone != null) const SizedBox(height: 4),
+            Row(
+              children: [
+                if (f.telefone != null) ...[
+                  Icon(Icons.phone_outlined, size: 15, color: cores.textoSuave),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      f.telefone!,
+                      overflow: TextOverflow.ellipsis,
+                      style: tema.textTheme.bodySmall?.copyWith(
+                        color: cores.textoSuave,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const Spacer(),
+            Row(
+              children: [
+                Icon(Icons.badge_outlined, size: 16, color: Paleta.laranja),
+                const SizedBox(width: 5),
+                Text(
+                  f.documentoFormatado,
+                  style: tema.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Spacer(),
+                // A "foto" do fornecedor: a inicial do nome, como os avatares do Jira.
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: Paleta.ardosia,
                   child: Text(
-                    f.telefone!,
-                    overflow: TextOverflow.ellipsis,
-                    style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+                    f.nomeExibicao.characters.first.toUpperCase(),
+                    style: const TextStyle(
+                      color: Paleta.pessego,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
-            ],
-          ),
-          const Spacer(),
-          Row(
-            children: [
-              Icon(Icons.badge_outlined, size: 16, color: Paleta.laranja),
-              const SizedBox(width: 5),
-              Text(
-                f.cnpjFormatado,
-                style: tema.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const Spacer(),
-              // A "foto" do fornecedor: a inicial do nome, como os avatares do Jira.
-              CircleAvatar(
-                radius: 14,
-                backgroundColor: Paleta.ardosia,
-                child: Text(
-                  f.nomeExibicao.characters.first.toUpperCase(),
-                  style: const TextStyle(
-                    color: Paleta.pessego,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -322,9 +408,11 @@ class _Aviso extends StatelessWidget {
           const SizedBox(height: 12),
           Text(titulo, style: tema.textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text(texto,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: cores.textoSuave)),
+          Text(
+            texto,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: cores.textoSuave),
+          ),
           if (acao != null) ...[const SizedBox(height: 16), acao!],
         ],
       ),

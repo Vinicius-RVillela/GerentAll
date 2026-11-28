@@ -4,6 +4,7 @@
 |---|---|
 | `01_estrutura.sql` | Apaga e cria o banco `gerentall`: 19 tabelas, regras (CHECK e UNIQUE), triggers, funções e 10 views |
 | `02_dados_exemplo.sql` | Opcional. Dados fictícios: 6 produtos, 1 nota recebida, vendas nos 3 últimos meses, avaria, ajuste e troca de preço |
+| `atualizacoes/2026-11-28_fornecedor_fiscal.sql` | Só para banco criado antes de 28/11/2026: tipo (empresa, MEI, pessoa física), CPF, CNPJ com letras, situação na Receita e dados fiscais do fornecedor; UF, município e regime da loja |
 
 ## Como rodar
 
