@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'api/api_cliente.dart';
 import 'aparencia.dart';
 import 'modelos/sessao.dart';
+import 'servidores.dart';
 import 'tema.dart';
+import 'telas/configuracoes_tela.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
@@ -16,9 +18,14 @@ class GerentAllApp extends StatefulWidget {
     required this.api,
     this.relogioAoVivo = true,
     this.sessaoInicial,
+    this.servidor,
   });
 
   final ApiCliente api;
+
+  /// Servidor escolhido e endereço do servidor de teste (salvos no computador).
+  /// Sem isso (testes), começa no servidor principal e não salva nada.
+  final PreferenciasDeServidor? servidor;
 
   /// Nos testes, abre o app já logado.
   final Sessao? sessaoInicial;
@@ -32,6 +39,7 @@ class GerentAllApp extends StatefulWidget {
 
 class _GerentAllAppState extends State<GerentAllApp> {
   final _aparencia = AparenciaController();
+  late final _servidor = widget.servidor ?? PreferenciasDeServidor();
   Sessao? _sessao;
 
   @override
@@ -68,11 +76,13 @@ class _GerentAllAppState extends State<GerentAllApp> {
           home: _sessao == null
               ? LoginTela(
                   api: widget.api,
+                  servidor: _servidor,
                   aoEntrar: (sessao) => setState(() => _sessao = sessao),
                 )
               : ShellPrincipal(
                   api: widget.api,
                   sessao: _sessao!,
+                  servidor: _servidor,
                   aoSair: _sair,
                   relogioAoVivo: widget.relogioAoVivo,
                 ),
@@ -104,12 +114,14 @@ class ShellPrincipal extends StatefulWidget {
     super.key,
     required this.api,
     required this.sessao,
+    required this.servidor,
     required this.aoSair,
     this.relogioAoVivo = true,
   });
 
   final ApiCliente api;
   final Sessao sessao;
+  final PreferenciasDeServidor servidor;
   final VoidCallback aoSair;
   final bool relogioAoVivo;
 
@@ -118,9 +130,17 @@ class ShellPrincipal extends StatefulWidget {
 }
 
 class _ShellPrincipalState extends State<ShellPrincipal> {
+  /// Item do menu aberto; -1 é a tela de Configurações (fora do menu).
+  static const _configuracoes = -1;
   int _selecionado = 0;
 
   Widget _tela() => switch (_selecionado) {
+    _configuracoes => ConfiguracoesTela(
+      api: widget.api,
+      sessao: widget.sessao,
+      servidor: widget.servidor,
+      aoTrocarServidor: widget.aoSair,
+    ),
     0 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
@@ -156,6 +176,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
           aoSelecionar: (i) => setState(() => _selecionado = i),
           sessao: widget.sessao,
           aoSair: widget.aoSair,
+          aoAbrirConfiguracoes: () => setState(() => _selecionado = _configuracoes),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -163,8 +184,12 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _BarraSuperior(
-                secao: _destinos[_selecionado].titulo,
+                area: _selecionado == _configuracoes ? 'Sistema' : 'Cadastros',
+                secao: _selecionado == _configuracoes
+                    ? 'Configurações'
+                    : _destinos[_selecionado].titulo,
                 relogioAoVivo: widget.relogioAoVivo,
+                servidorDeTeste: widget.api.servidorDeTeste,
               ),
               const SizedBox(height: 14),
               Expanded(child: Painel(child: _tela())),
@@ -206,12 +231,14 @@ class _MenuLateral extends StatelessWidget {
     required this.aoSelecionar,
     required this.sessao,
     required this.aoSair,
+    required this.aoAbrirConfiguracoes,
   });
 
   final int selecionado;
   final ValueChanged<int> aoSelecionar;
   final Sessao sessao;
   final VoidCallback aoSair;
+  final VoidCallback aoAbrirConfiguracoes;
 
   @override
   Widget build(BuildContext context) {
@@ -285,7 +312,11 @@ class _MenuLateral extends StatelessWidget {
                 aoTocar: () => aoSelecionar(i),
               ),
             const Spacer(),
-            _Usuario(sessao: sessao, aoSair: aoSair),
+            _Usuario(
+              sessao: sessao,
+              aoSair: aoSair,
+              aoAbrirConfiguracoes: aoAbrirConfiguracoes,
+            ),
           ],
         ),
       ),
@@ -364,10 +395,17 @@ class _ItemMenu extends StatelessWidget {
 }
 
 class _BarraSuperior extends StatelessWidget {
-  const _BarraSuperior({required this.secao, required this.relogioAoVivo});
+  const _BarraSuperior({
+    required this.area,
+    required this.secao,
+    required this.relogioAoVivo,
+    this.servidorDeTeste = false,
+  });
 
+  final String area;
   final String secao;
   final bool relogioAoVivo;
+  final bool servidorDeTeste;
 
   @override
   Widget build(BuildContext context) {
@@ -388,7 +426,7 @@ class _BarraSuperior extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: 'Cadastros  /  ',
+                        text: '$area  /  ',
                         style: TextStyle(color: cores.textoSuave),
                       ),
                       TextSpan(
@@ -401,6 +439,30 @@ class _BarraSuperior extends StatelessWidget {
                   style: tema.textTheme.bodyMedium,
                 ),
               ),
+              if (servidorDeTeste) ...[
+                Tooltip(
+                  message: 'Conectado ao servidor de teste',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Paleta.pessego,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Servidor de teste',
+                      style: TextStyle(
+                        color: Color(0xFF5C3700),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 18),
+              ],
               Tooltip(
                 message: 'Estilo das janelas',
                 child: SegmentedButton<bool>(
@@ -449,12 +511,18 @@ class _BarraSuperior extends StatelessWidget {
   }
 }
 
-/// Rodapé do menu: quem está logado e o botão de sair.
+/// Rodapé do menu: quem está logado e o botão de sair. Clicar no nome
+/// abre um balão com "Configurações".
 class _Usuario extends StatelessWidget {
-  const _Usuario({required this.sessao, required this.aoSair});
+  const _Usuario({
+    required this.sessao,
+    required this.aoSair,
+    required this.aoAbrirConfiguracoes,
+  });
 
   final Sessao sessao;
   final VoidCallback aoSair;
+  final VoidCallback aoAbrirConfiguracoes;
 
   @override
   Widget build(BuildContext context) {
@@ -462,36 +530,66 @@ class _Usuario extends StatelessWidget {
     final cores = CoresGerentAll.of(context);
     return Row(
       children: [
-        CircleAvatar(
-          radius: 17,
-          backgroundColor: Paleta.ardosia,
-          child: Text(
-            sessao.nome.characters.first.toUpperCase(),
-            style: const TextStyle(
-              color: Paleta.pessego,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                sessao.nome,
-                overflow: TextOverflow.ellipsis,
-                style: tema.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                sessao.perfil,
-                style: tema.textTheme.bodySmall?.copyWith(
-                  color: cores.textoSuave,
+          child: PopupMenuButton<String>(
+            key: const Key('menuUsuario'),
+            tooltip: 'Opções da conta',
+            position: PopupMenuPosition.over,
+            offset: const Offset(0, -64),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            color: tema.colorScheme.surface,
+            onSelected: (_) => aoAbrirConfiguracoes(),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'configuracoes',
+                child: Row(
+                  children: [
+                    Icon(Icons.settings_outlined, size: 20),
+                    SizedBox(width: 10),
+                    Text('Configurações'),
+                  ],
                 ),
               ),
             ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: Paleta.ardosia,
+                    child: Text(
+                      sessao.nome.characters.first.toUpperCase(),
+                      style: const TextStyle(
+                        color: Paleta.pessego,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sessao.nome,
+                          overflow: TextOverflow.ellipsis,
+                          style: tema.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          sessao.perfil,
+                          style: tema.textTheme.bodySmall?.copyWith(
+                            color: cores.textoSuave,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
         IconButton(

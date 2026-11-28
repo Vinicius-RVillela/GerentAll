@@ -1,0 +1,74 @@
+// RASCUNHO. Os dados entre colchetes precisam ser preenchidos, e os textos
+// devem passar por revisão jurídica antes de o GerentAll ser vendido.
+
+const String dataDosTextos = '28/11/2026';
+
+/// Um trecho dos textos: título e parágrafos.
+class Secao {
+  const Secao(this.titulo, this.texto);
+  final String titulo;
+  final String texto;
+}
+
+const List<Secao> politicaDePrivacidade = [
+  Secao('Quem cuida dos seus dados',
+      'O GerentAll é fornecido por [NOME DA EMPRESA], CNPJ [CNPJ], que é a '
+      'controladora dos dados de quem usa o sistema (art. 5º, VI, da LGPD). '
+      'Os dados que cada mercadinho cadastra (fornecedores, produtos, vendas) '
+      'são do mercadinho; o GerentAll trata esses dados em nome dele, como operador.'),
+  Secao('Quais dados guardamos',
+      '• Usuários do sistema: nome, e-mail, perfil de acesso e a senha guardada '
+      'só como hash (uma impressão digital da senha que não permite descobri-la).\n'
+      '• Registro de acesso: cada tentativa de login, com data, hora, endereço IP '
+      'e se deu certo.\n'
+      '• Cadastros do mercadinho: fornecedores (CNPJ, razão social, nome fantasia, '
+      'telefone e e-mail comercial) e categorias de produtos.'),
+  Secao('Para que usamos',
+      '• Identificar quem entra no sistema e o que pode fazer (execução do contrato, art. 7º, V).\n'
+      '• Proteger as contas contra tentativas de invasão, bloqueando após várias '
+      'senhas erradas (legítimo interesse e segurança, art. 7º, IX, e art. 46).\n'
+      '• Enviar o código de troca de senha para o e-mail cadastrado.\n'
+      'Não vendemos dados e não usamos os dados para publicidade.'),
+  Secao('Com quem compartilhamos',
+      '• Serviço de envio de e-mail (Brevo, empresa da União Europeia), só para '
+      'entregar o código de troca de senha.\n'
+      '• Empresa de hospedagem do servidor [NOME E PAÍS].\n'
+      'Os dois agem como operadores, com contrato e só para essas finalidades.'),
+  Secao('Por quanto tempo',
+      '• Dados de usuários: enquanto a conta existir. Usuários desativados ficam '
+      'guardados para manter o histórico de quem fez cada movimentação.\n'
+      '• Registro de acesso: 6 meses, como exige o Marco Civil da Internet (art. 15).\n'
+      '• Código de troca de senha: 15 minutos, e só na memória do servidor.'),
+  Secao('Como protegemos',
+      'Senhas com hash PBKDF2, acesso só com login, bloqueio após 5 senhas erradas, '
+      'limite de tentativas por minuto e registro de cada acesso. O servidor só '
+      'aceita conexões protegidas.'),
+  Secao('Seus direitos (art. 18 da LGPD)',
+      'Você pode pedir: confirmação de que tratamos seus dados, acesso a eles, '
+      'correção, anonimização ou eliminação do que for desnecessário, portabilidade, '
+      'informação sobre com quem compartilhamos e revisão de decisões automatizadas. '
+      'Também pode reclamar à ANPD (Autoridade Nacional de Proteção de Dados).'),
+  Secao('Fale com o encarregado',
+      'Encarregado pelo tratamento de dados: [NOME]\n'
+      'E-mail: [E-MAIL DO ENCARREGADO]\n'
+      'Respondemos em até 15 dias.'),
+];
+
+const List<Secao> termosDeUso = [
+  Secao('O serviço',
+      'O GerentAll ajuda mercadinhos a controlar cadastros, estoque e vendas. '
+      'O acesso é por usuário e senha, criados pelo administrador do mercadinho.'),
+  Secao('Sua conta',
+      'A senha é pessoal. Não compartilhe com outras pessoas: tudo o que for feito '
+      'com o seu login fica registrado em seu nome. Se suspeitar que alguém sabe a '
+      'sua senha, troque-a em "Esqueci minha senha" e avise o administrador.'),
+  Secao('Uso correto',
+      'Use o sistema só para as atividades do mercadinho. Não tente acessar dados de '
+      'outros mercadinhos, contornar as proteções ou sobrecarregar o servidor.'),
+  Secao('Disponibilidade',
+      'Fazemos o possível para o sistema ficar no ar o tempo todo, mas pode haver '
+      'paradas para manutenção ou por falhas. Os dados têm cópia de segurança [FREQUÊNCIA].'),
+  Secao('Mudanças',
+      'Estes termos podem mudar. Quando isso acontecer, a nova versão aparece aqui '
+      'com a data atualizada.'),
+];

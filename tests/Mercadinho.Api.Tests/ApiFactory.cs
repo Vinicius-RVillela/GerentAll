@@ -22,6 +22,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Default",
             "Server=localhost;Port=3306;Database=gerentall_teste;Uid=teste");
         builder.UseSetting("Jwt:Chave", "chave-so-para-os-testes-0123456789-abcdef");
+        builder.UseSetting("Email:Provedor", "Arquivo");
     }
 
     /// <summary>Cabeçalho Authorization com um token válido de um Admin de mentira.</summary>

@@ -11,7 +11,7 @@ services:
     ports:
       # Só este computador acessa o banco (127.0.0.1). A porta 3307 do lado de
       # fora evita conflito com um MariaDB já instalado na 3306.
-      - "127.0.0.1:3307:3306"
+      - "127.0.0.1:${DB_PORTA:-3307}:3306"
     volumes:
       - dados_mariadb:/var/lib/mysql
       # Na PRIMEIRA vez que o volume é criado, o MariaDB roda este script:
@@ -34,12 +34,18 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Default: Server=db;Port=3306;Database=gerentall;Uid=${MARIADB_USER:-gerentall_app};Pwd=${MARIADB_PASSWORD}
       Jwt__Chave: ${JWT_CHAVE:?defina JWT_CHAVE no arquivo .env}
+      Email__Provedor: ${EMAIL_PROVEDOR:-Arquivo}
       Email__Host: ${EMAIL_HOST:-}
       Email__Usuario: ${EMAIL_USUARIO:-}
       Email__Senha: ${EMAIL_SENHA:-}
+      Email__Remetente: ${EMAIL_REMETENTE:-}
+      AdminInicial__Nome: ${ADMIN_NOME:-}
+      AdminInicial__Email: ${ADMIN_EMAIL:-}
+      AdminInicial__Senha: ${ADMIN_SENHA:-}
     ports:
-      # Só localhost até ter HTTPS na frente: sem TLS, a senha do login passa em texto puro.
-      - "127.0.0.1:8080:8080"
+      # Padrão: só localhost. No servidor de teste, API_ENDERECO = IP do Tailscale
+      # (o Tailscale criptografa). Nunca 0.0.0.0 sem HTTPS na frente.
+      - "${API_ENDERECO:-127.0.0.1}:${API_PORTA:-8080}:8080"
 
 volumes:
   dados_mariadb:

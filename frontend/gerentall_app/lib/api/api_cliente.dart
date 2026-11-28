@@ -4,11 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../modelos/fornecedor.dart';
 import '../modelos/sessao.dart';
-
-/// Endereço da API. Em desenvolvimento é o do launchSettings.json da API;
-/// para trocar: flutter run --dart-define=API_URL=http://outro:8080
-const String apiUrlPadrao =
-    String.fromEnvironment('API_URL', defaultValue: 'http://localhost:5272');
+import '../servidores.dart';
 
 /// Erro devolvido pela API, já com a mensagem pronta para mostrar.
 class ApiException implements Exception {
@@ -27,12 +23,36 @@ class ApiException implements Exception {
 /// Único lugar do app que conversa com a API por HTTP.
 /// Recebe o http.Client de fora para os testes poderem usar um falso.
 class ApiCliente {
-  ApiCliente({http.Client? cliente, String baseUrl = apiUrlPadrao})
-      : _http = cliente ?? http.Client(),
-        _base = Uri.parse(baseUrl);
+  ApiCliente({http.Client? cliente, String baseUrl = urlPrincipal})
+    : _http = cliente ?? http.Client(),
+      _base = Uri.parse(baseUrl);
 
   final http.Client _http;
-  final Uri _base;
+  Uri _base;
+
+  /// true quando o app está ligado ao servidor de teste, não ao principal.
+  bool servidorDeTeste = false;
+
+  String get baseUrl => _base.toString();
+
+  /// Troca de servidor. O token de outro servidor não vale aqui.
+  void usarServidor(String url, {required bool teste}) {
+    _base = Uri.parse(url.trim());
+    servidorDeTeste = teste;
+    token = null;
+  }
+
+  /// true se a API responde no endereço (GET /health/live).
+  Future<bool> testarConexao() async {
+    try {
+      final r = await _http
+          .get(_base.replace(path: '/health/live'))
+          .timeout(const Duration(seconds: 5));
+      return r.statusCode == 200 && r.body.trim() == 'Healthy';
+    } on Exception {
+      return false;
+    }
+  }
 
   /// Token da sessão atual; vai no cabeçalho Authorization.
   String? token;
@@ -40,8 +60,11 @@ class ApiCliente {
   // ---------------------------------------------------------------- login
 
   Future<Sessao> entrar(String login, String senha) async {
-    final json = await _enviar('POST', '/api/autenticacao/entrar',
-        corpo: {'login': login, 'senha': senha});
+    final json = await _enviar(
+      'POST',
+      '/api/autenticacao/entrar',
+      corpo: {'login': login, 'senha': senha},
+    );
     final sessao = Sessao.fromJson(json as Map<String, dynamic>);
     token = sessao.token;
     return sessao;
@@ -49,19 +72,29 @@ class ApiCliente {
 
   void sair() => token = null;
 
-  Future<void> pedirCodigo(String login) =>
-      _enviar('POST', '/api/autenticacao/esqueci-senha', corpo: {'login': login});
+  Future<void> pedirCodigo(String login) => _enviar(
+    'POST',
+    '/api/autenticacao/esqueci-senha',
+    corpo: {'login': login},
+  );
 
   Future<void> redefinirSenha({
     required String login,
     required String codigo,
     required String novaSenha,
-  }) =>
-      _enviar('POST', '/api/autenticacao/redefinir-senha', corpo: {
-        'login': login,
-        'codigo': codigo,
-        'novaSenha': novaSenha,
-      });
+  }) => _enviar(
+    'POST',
+    '/api/autenticacao/redefinir-senha',
+    corpo: {'login': login, 'codigo': codigo, 'novaSenha': novaSenha},
+  );
+
+  // -------------------------------------------------------------- sistema
+
+  /// Versão e ambiente da API (exige login).
+  Future<({String versao, String ambiente})> versaoDaApi() async {
+    final json = await _enviar('GET', '/api/sistema/versao') as Map<String, dynamic>;
+    return (versao: json['versao'] as String, ambiente: json['ambiente'] as String);
+  }
 
   // ------------------------------------------------------------ cadastros
 
@@ -69,10 +102,14 @@ class ApiCliente {
     String? busca,
     bool incluirInativos = false,
   }) async {
-    final lista = await _enviar('GET', '/api/fornecedores', consulta: {
-      if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
-      if (incluirInativos) 'incluirInativos': 'true',
-    }) as List<dynamic>;
+    final lista = await _enviar(
+      'GET',
+      '/api/fornecedores',
+      consulta: {
+        if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
+        if (incluirInativos) 'incluirInativos': 'true',
+      },
+    ) as List<dynamic>;
     return lista
         .map((item) => Fornecedor.fromJson(item as Map<String, dynamic>))
         .toList();
@@ -111,8 +148,10 @@ class ApiCliente {
     if (resposta.statusCode >= 200 && resposta.statusCode < 300) {
       return texto.isEmpty ? null : jsonDecode(texto);
     }
-    throw ApiException(_mensagemDeErro(texto, resposta.statusCode),
-        status: resposta.statusCode);
+    throw ApiException(
+      _mensagemDeErro(texto, resposta.statusCode),
+      status: resposta.statusCode,
+    );
   }
 
   /// A API devolve ProblemDetails: {"title": ..., "detail": ...}.

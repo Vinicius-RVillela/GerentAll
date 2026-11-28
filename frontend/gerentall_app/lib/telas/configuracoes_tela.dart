@@ -1,0 +1,472 @@
+import 'package:flutter/material.dart';
+
+import '../api/api_cliente.dart';
+import '../modelos/sessao.dart';
+import '../servidores.dart';
+import '../tema.dart';
+import '../textos/privacidade.dart';
+import '../versao.dart';
+import '../widgets/fundo.dart';
+
+/// Servidor, versões, privacidade e LGPD, e troca de servidor.
+class ConfiguracoesTela extends StatefulWidget {
+  const ConfiguracoesTela({
+    super.key,
+    required this.api,
+    required this.sessao,
+    required this.servidor,
+    required this.aoTrocarServidor,
+  });
+
+  final ApiCliente api;
+  final Sessao sessao;
+  final PreferenciasDeServidor servidor;
+
+  /// Chamado depois de escolher outro servidor: o app volta para o login.
+  final VoidCallback aoTrocarServidor;
+
+  @override
+  State<ConfiguracoesTela> createState() => _ConfiguracoesTelaState();
+}
+
+class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
+  bool? _online;
+  String? _versaoApi;
+  String? _ambiente;
+
+  @override
+  void initState() {
+    super.initState();
+    _consultar();
+  }
+
+  Future<void> _consultar() async {
+    final online = await widget.api.testarConexao();
+    String? versao, ambiente;
+    try {
+      final v = await widget.api.versaoDaApi();
+      versao = v.versao;
+      ambiente = v.ambiente;
+    } on ApiException {
+      versao = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _online = online;
+      _versaoApi = versao;
+      _ambiente = ambiente;
+    });
+  }
+
+  Future<void> _trocarServidor() async {
+    final trocou = await showDialog<bool>(
+      context: context,
+      builder: (_) => TrocarServidorDialogo(api: widget.api, servidor: widget.servidor),
+    );
+    if (trocou == true) widget.aoTrocarServidor();
+  }
+
+  void _abrirDocumento(String titulo, List<Secao> secoes) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => DocumentoDialogo(titulo: titulo, secoes: secoes),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    final teste = widget.api.servidorDeTeste;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+      children: [
+        Text('Configurações',
+            style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 2),
+        Text('Servidor, versão do programa e privacidade',
+            style: TextStyle(color: cores.textoSuave)),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 14,
+          runSpacing: 14,
+          children: [
+            _Bloco(
+              icone: Icons.dns_outlined,
+              titulo: 'Servidor',
+              children: [
+                _Linha('Conectado a', teste ? 'Servidor de teste' : 'Servidor principal'),
+                _Linha('Endereço', widget.api.baseUrl),
+                _Linha(
+                  'Situação',
+                  switch (_online) {
+                    null => 'Verificando…',
+                    true => 'Online',
+                    false => 'Sem resposta',
+                  },
+                  cor: switch (_online) {
+                    true => Paleta.pessego,
+                    false => tema.colorScheme.error,
+                    null => null,
+                  },
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _trocarServidor,
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: const Text('Trocar servidor'),
+                  ),
+                ),
+              ],
+            ),
+            _Bloco(
+              icone: Icons.info_outline,
+              titulo: 'Sobre o GerentAll',
+              children: [
+                _Linha('Versão do programa', versaoDoApp),
+                _Linha(
+                  'Versão da API',
+                  _online == null ? 'Verificando…' : (_versaoApi ?? 'Indisponível'),
+                ),
+                if (_ambiente != null) _Linha('Ambiente da API', _ambiente!),
+                _Linha('Usuário', '${widget.sessao.nome} (${widget.sessao.perfil})'),
+              ],
+            ),
+            _Bloco(
+              icone: Icons.privacy_tip_outlined,
+              titulo: 'Privacidade e LGPD',
+              children: [
+                Text(
+                  'Como o GerentAll trata os dados pessoais, seus direitos pela '
+                  'Lei Geral de Proteção de Dados e as regras de uso do sistema.',
+                  style: TextStyle(color: cores.textoSuave, height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _abrirDocumento('Política de privacidade', politicaDePrivacidade),
+                      icon: const Icon(Icons.shield_outlined, size: 18),
+                      label: const Text('Política de privacidade'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _abrirDocumento('Termos de uso', termosDeUso),
+                      icon: const Icon(Icons.description_outlined, size: 18),
+                      label: const Text('Termos de uso'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text('Atualizados em $dataDosTextos',
+                    style: TextStyle(color: cores.textoSuave, fontSize: 12)),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Bloco extends StatelessWidget {
+  const _Bloco({required this.icone, required this.titulo, required this.children});
+
+  final IconData icone;
+  final String titulo;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return SizedBox(
+      width: 380,
+      child: Cartao(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(icone, size: 20, color: Paleta.laranja),
+                const SizedBox(width: 8),
+                Text(titulo,
+                    style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Linha extends StatelessWidget {
+  const _Linha(this.rotulo, this.valor, {this.cor});
+
+  final String rotulo;
+  final String valor;
+  final Color? cor;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = CoresGerentAll.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 160,
+            child: Text(rotulo, style: TextStyle(color: cores.textoSuave)),
+          ),
+          Expanded(
+            child: SelectableText(
+              valor,
+              style: TextStyle(fontWeight: FontWeight.w600, color: cor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Mostra a política de privacidade ou os termos de uso.
+class DocumentoDialogo extends StatelessWidget {
+  const DocumentoDialogo({super.key, required this.titulo, required this.secoes});
+
+  final String titulo;
+  final List<Secao> secoes;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 640),
+        child: Painel(
+          padding: const EdgeInsets.fromLTRB(28, 18, 18, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(titulo,
+                        style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  ),
+                  IconButton(
+                    tooltip: 'Fechar',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              Text('Atualizado em $dataDosTextos',
+                  style: TextStyle(color: cores.textoSuave, fontSize: 12)),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(right: 10),
+                  children: [
+                    for (final secao in secoes) ...[
+                      Text(secao.titulo,
+                          style: tema.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800, color: Paleta.laranja)),
+                      const SizedBox(height: 4),
+                      SelectableText(secao.texto, style: const TextStyle(height: 1.45)),
+                      const SizedBox(height: 16),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Escolhe outro servidor. Ao confirmar, salva a escolha e devolve true:
+/// a tela de Configurações encerra a sessão e o app pede login de novo.
+class TrocarServidorDialogo extends StatefulWidget {
+  const TrocarServidorDialogo({super.key, required this.api, required this.servidor});
+
+  final ApiCliente api;
+  final PreferenciasDeServidor servidor;
+
+  @override
+  State<TrocarServidorDialogo> createState() => _TrocarServidorDialogoState();
+}
+
+class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
+  late bool _teste = !widget.api.servidorDeTeste;
+  late final _url = TextEditingController(text: widget.servidor.urlTeste);
+  String? _erro;
+  String? _resultado;
+  bool _testando = false;
+
+  @override
+  void dispose() {
+    _url.dispose();
+    super.dispose();
+  }
+
+  String get _urlEscolhida => _teste ? _url.text.trim() : urlPrincipal;
+
+  Future<void> _testar() async {
+    if (_teste && validarUrl(_url.text) != null) {
+      setState(() => _erro = validarUrl(_url.text));
+      return;
+    }
+    setState(() {
+      _testando = true;
+      _erro = null;
+      _resultado = null;
+    });
+    // Testa sem mexer no servidor em uso: um cliente separado só para isso.
+    final ok = await ApiCliente(baseUrl: _urlEscolhida).testarConexao();
+    if (!mounted) return;
+    setState(() {
+      _testando = false;
+      _resultado = ok ? 'A API respondeu.' : 'A API não respondeu nesse endereço.';
+    });
+  }
+
+  Future<void> _confirmar() async {
+    if (_teste) {
+      final erro = validarUrl(_url.text);
+      if (erro != null) {
+        setState(() => _erro = erro);
+        return;
+      }
+    }
+    widget.servidor
+      ..usarTeste = _teste
+      ..urlTeste = _url.text.trim();
+    await widget.servidor.salvar();
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: SizedBox(
+        width: 440,
+        child: Painel(
+          padding: const EdgeInsets.fromLTRB(28, 18, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Trocar servidor',
+                        style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  ),
+                  IconButton(
+                    tooltip: 'Fechar',
+                    onPressed: () => Navigator.of(context).pop(false),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 10, bottom: 16),
+                child: Text(
+                  'Ao trocar, você sai desta conta e entra de novo no servidor escolhido.',
+                  style: TextStyle(color: cores.textoSuave),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Principal')),
+                        ButtonSegment(value: true, label: Text('Servidor de teste')),
+                      ],
+                      selected: {_teste},
+                      onSelectionChanged: (s) => setState(() {
+                        _teste = s.first;
+                        _erro = null;
+                        _resultado = null;
+                      }),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_teste)
+                      TextField(
+                        key: const Key('urlTrocarServidor'),
+                        controller: _url,
+                        onChanged: (_) => setState(() => _resultado = null),
+                        decoration: const InputDecoration(
+                          labelText: 'Endereço do servidor de teste',
+                          hintText: 'http://100.x.y.z:8090',
+                          prefixIcon: Icon(Icons.link, size: 20),
+                        ),
+                      )
+                    else
+                      Text('Endereço: $urlPrincipal', style: TextStyle(color: cores.textoSuave)),
+                    if (_teste && semCriptografia(_url.text)) ...[
+                      const SizedBox(height: 6),
+                      Text('Esse endereço não passa pelo Tailscale: a senha iria aberta pela rede.',
+                          style: TextStyle(color: tema.colorScheme.error, fontSize: 12)),
+                    ],
+                    if (_erro != null) ...[
+                      const SizedBox(height: 8),
+                      Text(_erro!, style: TextStyle(color: tema.colorScheme.error)),
+                    ],
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: _testando ? null : _testar,
+                          icon: const Icon(Icons.wifi_tethering, size: 18),
+                          label: const Text('Testar conexão'),
+                        ),
+                        if (_resultado != null)
+                          Flexible(
+                            child: Text(_resultado!,
+                                style: TextStyle(color: cores.textoSuave, fontSize: 12)),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      onPressed: _confirmar,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Trocar e entrar de novo'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

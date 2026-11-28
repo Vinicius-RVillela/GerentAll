@@ -26,9 +26,16 @@ public interface IGeradorDeToken
     TokenGerado Gerar(Usuario usuario);
 }
 
+/// <summary>Um e-mail com as duas versões: texto puro e HTML.</summary>
+public record MensagemDeEmail(string Para, string Assunto, string Texto, string Html);
+
 public interface IEnviadorDeEmail
 {
-    Task EnviarAsync(string para, string assunto, string corpo, CancellationToken ct);
+    /// <summary>
+    /// Entrega o e-mail para ser enviado. Pode voltar antes do envio
+    /// terminar: a implementação real usa uma fila.
+    /// </summary>
+    Task EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct);
 }
 
 public interface IUsuarioRepositorio

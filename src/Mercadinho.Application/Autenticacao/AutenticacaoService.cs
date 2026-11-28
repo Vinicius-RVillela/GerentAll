@@ -74,17 +74,7 @@ public class AutenticacaoService(
         var codigo = codigos.Gerar(usuario.Id);
         var minutos = (int)CodigosDeRedefinicao.Validade.TotalMinutes;
         await email.EnviarAsync(
-            usuario.Email,
-            "GerentAll: código para trocar a senha",
-            $"""
-            Olá, {usuario.Nome}.
-
-            Seu código para trocar a senha do GerentAll é: {codigo}
-
-            Ele vale por {minutos} minutos e só pode ser usado uma vez.
-            Se não foi você que pediu, ignore este e-mail. A senha atual continua valendo.
-            """,
-            ct);
+            ModelosDeEmail.CodigoParaTrocarSenha(usuario.Email, usuario.Nome, codigo, minutos), ct);
     }
 
     public async Task RedefinirSenhaAsync(RedefinirSenhaRequest dados, CancellationToken ct)

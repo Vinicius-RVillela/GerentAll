@@ -32,11 +32,11 @@ public class UsuarioRepositorioEmMemoria : IUsuarioRepositorio
 /// <summary>Guarda os e-mails em vez de enviar.</summary>
 public class CaixaDeEntradaFalsa : IEnviadorDeEmail
 {
-    public List<(string Para, string Assunto, string Corpo)> Recebidos { get; } = [];
+    public List<MensagemDeEmail> Recebidos { get; } = [];
 
-    public Task EnviarAsync(string para, string assunto, string corpo, CancellationToken ct)
+    public Task EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
     {
-        Recebidos.Add((para, assunto, corpo));
+        Recebidos.Add(mensagem);
         return Task.CompletedTask;
     }
 }

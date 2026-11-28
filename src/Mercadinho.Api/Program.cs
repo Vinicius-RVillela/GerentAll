@@ -25,7 +25,7 @@ var opcoesJwt = builder.Configuration.GetSection("Jwt").Get<OpcoesJwt>() ?? new 
 var chaveJwt = opcoesJwt.ChaveDeAssinatura();   // falha cedo se a chave não estiver configurada
 var opcoesEmail = builder.Configuration.GetSection("Email").Get<OpcoesEmail>() ?? new OpcoesEmail();
 
-builder.Services.AddInfrastructure(connectionString, opcoesEmail);
+builder.Services.AddInfrastructure(connectionString, opcoesEmail, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(opcoesJwt);
 builder.Services.AddSingleton<IGeradorDeToken, GeradorDeTokenJwt>();
@@ -75,8 +75,9 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();      // /openapi/v1.json
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "GerentAll API v1"));
-    await CriarAdministradorInicial(app);
 }
+
+await CriarAdministradorInicial(app);
 
 app.UseAuthentication();
 app.UseRateLimiter();
@@ -93,9 +94,10 @@ app.MapControllers();
 
 app.Run();
 
-// Em desenvolvimento, cria o primeiro Admin a partir do user-secrets
-// (AdminInicial:Nome, AdminInicial:Email, AdminInicial:Senha).
+// Cria o primeiro Admin a partir da configuração AdminInicial:Nome, :Email
+// e :Senha (user-secrets no desenvolvimento, variáveis de ambiente no servidor).
 // Se ele já existe, nada muda: a senha trocada pelo app continua valendo.
+// Sem essa configuração, não faz nada.
 static async Task CriarAdministradorInicial(WebApplication app)
 {
     var config = app.Configuration.GetSection("AdminInicial");

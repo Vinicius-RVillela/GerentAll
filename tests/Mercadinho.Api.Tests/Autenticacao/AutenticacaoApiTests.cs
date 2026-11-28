@@ -56,7 +56,7 @@ public class AutenticacaoApiTests : IDisposable
         (await r.Content.ReadFromJsonAsync<ProblemDetails>())?.Detail;
 
     private string UltimoCodigo() =>
-        Regex.Match(_emails.Recebidos[^1].Corpo, @"\b\d{6}\b").Value;
+        Regex.Match(_emails.Recebidos[^1].Texto, @"\b\d{6}\b").Value;
 
     [Theory]
     [InlineData("Villela")]
@@ -151,7 +151,7 @@ public class AutenticacaoApiTests : IDisposable
         Assert.Equal(await existe.Content.ReadAsStringAsync(), await naoExiste.Content.ReadAsStringAsync());
         var email = Assert.Single(_emails.Recebidos);
         Assert.Equal("villela@teste.local", email.Para);
-        Assert.Matches(@"\b\d{6}\b", email.Corpo);
+        Assert.Matches(@"\b\d{6}\b", email.Texto);
     }
 
     [Fact]

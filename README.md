@@ -135,16 +135,39 @@ Cinco senhas erradas bloqueiam a conta por 15 minutos, e cada tentativa
 fica registrada na tabela `log_acesso`.
 
 **Esqueci minha senha:** o app pede um código de 6 dígitos, que vai para o e-mail
-cadastrado. Ele vale 15 minutos e só pode ser usado uma vez. Sem SMTP configurado,
-o e-mail é salvo como arquivo em `~/.local/share/GerentAll/emails/`. Para mandar
-de verdade pelo Gmail, crie uma senha de app na conta Google (precisa da
-verificação em duas etapas ligada) e configure:
+cadastrado. Ele vale 15 minutos e só pode ser usado uma vez. O envio vai para uma
+fila em segundo plano, com até 3 tentativas.
+
+Em desenvolvimento, sem SMTP, o e-mail é salvo em `~/.local/share/GerentAll/emails/`
+(um `.txt` e um `.html` para ver como ele chega). Fora do desenvolvimento, a API não
+sobe sem e-mail configurado, a não ser com `Email:Provedor = Arquivo`.
+
+**E-mail em produção (Brevo):** crie a conta em brevo.com, verifique o domínio
+(SPF e DKIM) ou ao menos o endereço remetente, gere uma chave SMTP em
+*SMTP & API* e configure no servidor (variáveis de ambiente, nunca no repositório):
 
 ```bash
-dotnet user-secrets set "Email:Host" "smtp.gmail.com" --project src/Mercadinho.Api
-dotnet user-secrets set "Email:Usuario" "voce@gmail.com" --project src/Mercadinho.Api
-dotnet user-secrets set "Email:Senha" "senha-de-app-do-google" --project src/Mercadinho.Api
+Email__Host=smtp-relay.brevo.com
+Email__Porta=587
+Email__Usuario=<login SMTP da Brevo>
+Email__Senha=<chave SMTP da Brevo>
+Email__Remetente=nao-responda@seu-dominio.com.br
 ```
+
+Trocar de provedor (Amazon SES, Gmail...) é só trocar esses valores.
+
+### Servidor de teste (ZimaOS, pelo Tailscale)
+
+Opção reserva para testar fora desta máquina. No servidor, com Docker, copie o
+`.env.example` para `.env`, preencha senha do banco, `JWT_CHAVE` e `ADMIN_*`, e:
+
+```bash
+API_ENDERECO=<IP do Tailscale do servidor> API_PORTA=8090 docker compose up -d --build
+```
+
+A API só atende pelo IP do Tailscale, que já criptografa o tráfego. No app, na tela
+de login, ligue **Usar servidor de teste**, informe `http://<IP do Tailscale>:8090`
+e use **Testar conexão**. O endereço fica salvo só no seu computador.
 
 ### Testes
 
