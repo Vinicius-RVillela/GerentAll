@@ -2,16 +2,26 @@ import 'package:flutter/material.dart';
 
 import 'api/api_cliente.dart';
 import 'aparencia.dart';
+import 'modelos/sessao.dart';
 import 'tema.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
+import 'telas/login_tela.dart';
 import 'widgets/fundo.dart';
 import 'widgets/relogio.dart';
 
 class GerentAllApp extends StatefulWidget {
-  const GerentAllApp({super.key, required this.api, this.relogioAoVivo = true});
+  const GerentAllApp({
+    super.key,
+    required this.api,
+    this.relogioAoVivo = true,
+    this.sessaoInicial,
+  });
 
   final ApiCliente api;
+
+  /// Nos testes, abre o app já logado.
+  final Sessao? sessaoInicial;
 
   /// false nos testes, para o relógio não ficar redesenhando a tela.
   final bool relogioAoVivo;
@@ -22,6 +32,19 @@ class GerentAllApp extends StatefulWidget {
 
 class _GerentAllAppState extends State<GerentAllApp> {
   final _aparencia = AparenciaController();
+  Sessao? _sessao;
+
+  @override
+  void initState() {
+    super.initState();
+    _sessao = widget.sessaoInicial;
+    widget.api.token = _sessao?.token;
+  }
+
+  void _sair() {
+    widget.api.sair();
+    setState(() => _sessao = null);
+  }
 
   @override
   void dispose() {
@@ -42,10 +65,17 @@ class _GerentAllAppState extends State<GerentAllApp> {
           theme: temaClaro(),
           darkTheme: temaEscuro(),
           themeMode: _aparencia.modoEscuro ? ThemeMode.dark : ThemeMode.light,
-          home: ShellPrincipal(
-            api: widget.api,
-            relogioAoVivo: widget.relogioAoVivo,
-          ),
+          home: _sessao == null
+              ? LoginTela(
+                  api: widget.api,
+                  aoEntrar: (sessao) => setState(() => _sessao = sessao),
+                )
+              : ShellPrincipal(
+                  api: widget.api,
+                  sessao: _sessao!,
+                  aoSair: _sair,
+                  relogioAoVivo: widget.relogioAoVivo,
+                ),
         ),
       ),
     );
@@ -70,9 +100,17 @@ const _destinos = [
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
 class ShellPrincipal extends StatefulWidget {
-  const ShellPrincipal({super.key, required this.api, this.relogioAoVivo = true});
+  const ShellPrincipal({
+    super.key,
+    required this.api,
+    required this.sessao,
+    required this.aoSair,
+    this.relogioAoVivo = true,
+  });
 
   final ApiCliente api;
+  final Sessao sessao;
+  final VoidCallback aoSair;
   final bool relogioAoVivo;
 
   @override
@@ -83,9 +121,9 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
   int _selecionado = 0;
 
   Widget _tela() => switch (_selecionado) {
-        0 => FornecedoresTela(api: widget.api),
-        _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
-      };
+    0 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -94,28 +132,13 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
         children: [
           const Positioned.fill(child: Fundo()),
           Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _MenuLateral(
-                  selecionado: _selecionado,
-                  aoSelecionar: (i) => setState(() => _selecionado = i),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _BarraSuperior(
-                        secao: _destinos[_selecionado].titulo,
-                        relogioAoVivo: widget.relogioAoVivo,
-                      ),
-                      const SizedBox(height: 14),
-                      Expanded(child: Painel(child: _tela())),
-                    ],
-                  ),
-                ),
+                Expanded(child: _corpo()),
+                const SizedBox(height: 10),
+                _BoasVindas(sessao: widget.sessao),
               ],
             ),
           ),
@@ -123,13 +146,72 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
       ),
     );
   }
+
+  Widget _corpo() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _MenuLateral(
+          selecionado: _selecionado,
+          aoSelecionar: (i) => setState(() => _selecionado = i),
+          sessao: widget.sessao,
+          aoSair: widget.aoSair,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _BarraSuperior(
+                secao: _destinos[_selecionado].titulo,
+                relogioAoVivo: widget.relogioAoVivo,
+              ),
+              const SizedBox(height: 14),
+              Expanded(child: Painel(child: _tela())),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A frase de boas-vindas, centralizada embaixo de tudo.
+class _BoasVindas extends StatelessWidget {
+  const _BoasVindas({required this.sessao});
+
+  final Sessao sessao;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final quem = sessao.ehAdministrador
+        ? 'Administrador'
+        : sessao.nome.split(' ').first;
+    return Text(
+      'Seja bem-vindo, $quem',
+      textAlign: TextAlign.center,
+      style: tema.textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w600,
+        color: CoresGerentAll.of(context).textoSuave,
+        letterSpacing: 0.3,
+      ),
+    );
+  }
 }
 
 class _MenuLateral extends StatelessWidget {
-  const _MenuLateral({required this.selecionado, required this.aoSelecionar});
+  const _MenuLateral({
+    required this.selecionado,
+    required this.aoSelecionar,
+    required this.sessao,
+    required this.aoSair,
+  });
 
   final int selecionado;
   final ValueChanged<int> aoSelecionar;
+  final Sessao sessao;
+  final VoidCallback aoSair;
 
   @override
   Widget build(BuildContext context) {
@@ -157,19 +239,29 @@ class _MenuLateral extends StatelessWidget {
                       colors: [Paleta.laranja, Paleta.pessego],
                     ),
                   ),
-                  child: const Icon(Icons.storefront, color: Colors.white, size: 22),
+                  child: const Icon(
+                    Icons.storefront,
+                    color: Colors.white,
+                    size: 22,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('GerentAll',
-                          style: tema.textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w800)),
-                      Text('Mercadinho',
-                          style: tema.textTheme.bodySmall
-                              ?.copyWith(color: cores.textoSuave)),
+                      Text(
+                        'GerentAll',
+                        style: tema.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'Mercadinho',
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: cores.textoSuave,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -193,11 +285,7 @@ class _MenuLateral extends StatelessWidget {
                 aoTocar: () => aoSelecionar(i),
               ),
             const Spacer(),
-            Text(
-              'Fase 1 · cadastros',
-              textAlign: TextAlign.center,
-              style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
-            ),
+            _Usuario(sessao: sessao, aoSair: aoSair),
           ],
         ),
       ),
@@ -220,7 +308,9 @@ class _ItemMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
-    final corTexto = selecionado ? tema.colorScheme.onSurface : cores.textoSuave;
+    final corTexto = selecionado
+        ? tema.colorScheme.onSurface
+        : cores.textoSuave;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -258,7 +348,9 @@ class _ItemMenu extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: tema.textTheme.bodyMedium?.copyWith(
                       color: corTexto,
-                      fontWeight: selecionado ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: selecionado
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                     ),
                   ),
                 ),
@@ -293,16 +385,18 @@ class _BarraSuperior extends StatelessWidget {
             children: [
               Expanded(
                 child: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                      text: 'Cadastros  /  ',
-                      style: TextStyle(color: cores.textoSuave),
-                    ),
-                    TextSpan(
-                      text: secao,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ]),
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Cadastros  /  ',
+                        style: TextStyle(color: cores.textoSuave),
+                      ),
+                      TextSpan(
+                        text: secao,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
                   overflow: TextOverflow.ellipsis,
                   style: tema.textTheme.bodyMedium,
                 ),
@@ -351,6 +445,61 @@ class _BarraSuperior extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Rodapé do menu: quem está logado e o botão de sair.
+class _Usuario extends StatelessWidget {
+  const _Usuario({required this.sessao, required this.aoSair});
+
+  final Sessao sessao;
+  final VoidCallback aoSair;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 17,
+          backgroundColor: Paleta.ardosia,
+          child: Text(
+            sessao.nome.characters.first.toUpperCase(),
+            style: const TextStyle(
+              color: Paleta.pessego,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                sessao.nome,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                sessao.perfil,
+                style: tema.textTheme.bodySmall?.copyWith(
+                  color: cores.textoSuave,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Sair',
+          onPressed: aoSair,
+          icon: Icon(Icons.logout, size: 20, color: cores.textoSuave),
+        ),
+      ],
     );
   }
 }

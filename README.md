@@ -48,8 +48,10 @@ na porta `127.0.0.1:3307` (a 3307 evita conflito com um MariaDB já instalado).
 - Conexão com o banco: http://localhost:8080/health/ready
 - Swagger: http://localhost:8080/swagger (só com `ASPNETCORE_ENVIRONMENT=Development` no `.env`)
 
-A API também só aceita conexões deste computador (`127.0.0.1:8080`): ela ainda
-não tem login (Fase 5). Não abra a porta para a rede antes disso.
+A API também só aceita conexões deste computador (`127.0.0.1:8080`). Ela serve
+só HTTP, então a senha do login viajaria aberta pela rede. Coloque HTTPS na frente
+(um proxy com certificado) antes de abrir a porta. O `JWT_CHAVE` de exemplo é curto
+de propósito: a API não sobe até você trocar por uma chave de verdade.
 
 ### Sem Docker (desenvolvimento)
 
@@ -107,6 +109,42 @@ flutter build linux --no-tree-shake-icons     # no Windows: flutter build window
 No Flutter 3.47.9, essa otimização troca os desenhos de alguns ícones (a lua
 do modo escuro vira uma cruz, os ícones do botão Vidro/Comum somem). No
 `flutter run` não acontece, porque ele não otimiza.
+
+### Login
+
+Todas as rotas da API exigem login, menos `/api/autenticacao/*` e os health checks.
+O login devolve um token JWT, que o app manda no cabeçalho `Authorization`.
+
+A API precisa de uma chave para assinar os tokens (32 caracteres ou mais):
+
+```bash
+dotnet user-secrets set "Jwt:Chave" "$(openssl rand -base64 48)" --project src/Mercadinho.Api
+```
+
+Em desenvolvimento, o primeiro administrador é criado quando a API sobe, a partir
+do user-secrets. Se ele já existir, nada muda (a senha trocada pelo app continua valendo):
+
+```bash
+dotnet user-secrets set "AdminInicial:Nome" "SeuNome" --project src/Mercadinho.Api
+dotnet user-secrets set "AdminInicial:Email" "voce@exemplo.com" --project src/Mercadinho.Api
+dotnet user-secrets set "AdminInicial:Senha" "uma-senha-forte" --project src/Mercadinho.Api
+```
+
+O login aceita o e-mail ou o nome (o nome só funciona se for único).
+Cinco senhas erradas bloqueiam a conta por 15 minutos, e cada tentativa
+fica registrada na tabela `log_acesso`.
+
+**Esqueci minha senha:** o app pede um código de 6 dígitos, que vai para o e-mail
+cadastrado. Ele vale 15 minutos e só pode ser usado uma vez. Sem SMTP configurado,
+o e-mail é salvo como arquivo em `~/.local/share/GerentAll/emails/`. Para mandar
+de verdade pelo Gmail, crie uma senha de app na conta Google (precisa da
+verificação em duas etapas ligada) e configure:
+
+```bash
+dotnet user-secrets set "Email:Host" "smtp.gmail.com" --project src/Mercadinho.Api
+dotnet user-secrets set "Email:Usuario" "voce@gmail.com" --project src/Mercadinho.Api
+dotnet user-secrets set "Email:Senha" "senha-de-app-do-google" --project src/Mercadinho.Api
+```
 
 ### Testes
 

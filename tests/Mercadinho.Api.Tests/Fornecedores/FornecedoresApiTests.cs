@@ -18,10 +18,10 @@ public class FornecedoresApiTests : IDisposable
     public FornecedoresApiTests()
     {
         // Cada teste ganha uma API nova com o repositório em memória vazio.
-        _client = _factory
-            .WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-                s.AddSingleton<IFornecedorRepositorio, FornecedorRepositorioEmMemoria>()))
-            .CreateClient();
+        var app = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.AddSingleton<IFornecedorRepositorio, FornecedorRepositorioEmMemoria>()));
+        _client = app.CreateClient();
+        _client.DefaultRequestHeaders.Authorization = ApiFactory.CabecalhoDeAdmin(app.Services);
     }
 
     public void Dispose()

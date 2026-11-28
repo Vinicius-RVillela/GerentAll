@@ -6,6 +6,8 @@ import 'package:gerentall_app/widgets/relogio.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'apoio/sessoes.dart';
+
 Future<void> _abrirApp(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1440, 900);
   tester.view.devicePixelRatio = 1;
@@ -15,6 +17,7 @@ Future<void> _abrirApp(WidgetTester tester) async {
   await tester.pumpWidget(GerentAllApp(
     api: ApiCliente(cliente: falso, baseUrl: 'http://api.teste'),
     relogioAoVivo: false,
+    sessaoInicial: sessaoAdmin,
   ));
   await tester.pumpAndSettle();
 }

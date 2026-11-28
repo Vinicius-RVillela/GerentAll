@@ -10,9 +10,12 @@ import '../widgets/fundo.dart';
 /// Lista de fornecedores em cartões, no estilo do quadro do Jira,
 /// com busca por nome ou CNPJ e filtro de inativos.
 class FornecedoresTela extends StatefulWidget {
-  const FornecedoresTela({super.key, required this.api});
+  const FornecedoresTela({super.key, required this.api, this.aoSessaoExpirar});
 
   final ApiCliente api;
+
+  /// Chamado quando a API recusa o token (401): o app volta para o login.
+  final VoidCallback? aoSessaoExpirar;
 
   @override
   State<FornecedoresTela> createState() => _FornecedoresTelaState();
@@ -54,6 +57,10 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
       setState(() => _fornecedores = lista);
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.sessaoExpirada && widget.aoSessaoExpirar != null) {
+        widget.aoSessaoExpirar!();
+        return;
+      }
       setState(() => _erro = e.mensagem);
     } finally {
       if (mounted) setState(() => _carregando = false);

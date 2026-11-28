@@ -17,10 +17,10 @@ public class CategoriasApiTests : IDisposable
     public CategoriasApiTests()
     {
         // Cada teste ganha uma API nova com o repositório em memória vazio.
-        _client = _factory
-            .WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-                s.AddSingleton<ICategoriaRepositorio, CategoriaRepositorioEmMemoria>()))
-            .CreateClient();
+        var app = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.AddSingleton<ICategoriaRepositorio, CategoriaRepositorioEmMemoria>()));
+        _client = app.CreateClient();
+        _client.DefaultRequestHeaders.Authorization = ApiFactory.CabecalhoDeAdmin(app.Services);
     }
 
     public void Dispose()

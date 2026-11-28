@@ -1,0 +1,129 @@
+using Mercadinho.Application.Comum;
+using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.Enums;
+
+namespace Mercadinho.Application.Autenticacao;
+
+public class AutenticacaoService(
+    IUsuarioRepositorio repositorio,
+    IHasherDeSenha hasher,
+    IGeradorDeToken gerador,
+    IEnviadorDeEmail email,
+    CodigosDeRedefinicao codigos,
+    TimeProvider relogio)
+{
+    public const int TamanhoMinimoSenha = 8;
+    public const int TamanhoMaximoSenha = 128;
+
+    private const string LoginInvalido = "Usuário ou senha inválidos.";
+    private const string CodigoInvalido = "Código inválido ou expirado.";
+
+    // Hash de uma senha qualquer, conferido quando o usuário não existe.
+    // Assim a resposta leva o mesmo tempo e não entrega quais logins existem.
+    private readonly Lazy<string> _hashFalso = new(() => hasher.Gerar(Guid.NewGuid().ToString()));
+
+    private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
+
+    public async Task<SessaoDto> EntrarAsync(EntrarRequest dados, string? ip, CancellationToken ct)
+    {
+        var login = dados.Login ?? "";
+        var senha = dados.Senha ?? "";
+        var usuario = await repositorio.BuscarPorLoginAsync(login, ct);
+
+        if (usuario is null)
+        {
+            hasher.Conferir(senha, _hashFalso.Value);
+            await Registrar(login, null, sucesso: false, ip, ct);
+            throw new NaoAutorizadoException(LoginInvalido);
+        }
+
+        if (usuario.EstaBloqueado(Agora))
+        {
+            await Registrar(login, usuario.Id, sucesso: false, ip, ct);
+            var ate = usuario.BloqueadoAte!.Value;
+            var minutos = Math.Max(1, (int)Math.Ceiling((ate - Agora).TotalMinutes));
+            throw new NaoAutorizadoException(
+                $"Muitas senhas erradas. Tente de novo em {minutos} minuto(s).");
+        }
+
+        if (!usuario.Ativo || !hasher.Conferir(senha, usuario.SenhaHash))
+        {
+            if (usuario.Ativo)
+                usuario.RegistrarFalhaDeLogin(Agora);
+            await Registrar(login, usuario.Id, sucesso: false, ip, ct);
+            throw new NaoAutorizadoException(LoginInvalido);
+        }
+
+        usuario.RegistrarLoginComSucesso(Agora);
+        await Registrar(login, usuario.Id, sucesso: true, ip, ct);
+
+        var token = gerador.Gerar(usuario);
+        return new SessaoDto(token.Token, token.ExpiraEmUtc, usuario.Nome, usuario.Perfil.ToString());
+    }
+
+    /// <summary>
+    /// Manda o código por e-mail se o login existir. Quem chama não fica
+    /// sabendo se existe: a resposta é sempre a mesma.
+    /// </summary>
+    public async Task SolicitarCodigoAsync(EsqueciSenhaRequest dados, CancellationToken ct)
+    {
+        var usuario = await repositorio.BuscarPorLoginAsync(dados.Login ?? "", ct);
+        if (usuario is null || !usuario.Ativo)
+            return;
+
+        var codigo = codigos.Gerar(usuario.Id);
+        var minutos = (int)CodigosDeRedefinicao.Validade.TotalMinutes;
+        await email.EnviarAsync(
+            usuario.Email,
+            "GerentAll: código para trocar a senha",
+            $"""
+            Olá, {usuario.Nome}.
+
+            Seu código para trocar a senha do GerentAll é: {codigo}
+
+            Ele vale por {minutos} minutos e só pode ser usado uma vez.
+            Se não foi você que pediu, ignore este e-mail. A senha atual continua valendo.
+            """,
+            ct);
+    }
+
+    public async Task RedefinirSenhaAsync(RedefinirSenhaRequest dados, CancellationToken ct)
+    {
+        ValidarSenhaNova(dados.NovaSenha);
+
+        var usuario = await repositorio.BuscarPorLoginAsync(dados.Login ?? "", ct);
+        if (usuario is null || !usuario.Ativo || !codigos.Usar(usuario.Id, dados.Codigo))
+            throw new ArgumentException(CodigoInvalido);
+
+        // Trocar o hash também zera o bloqueio e invalida os logins abertos.
+        usuario.DefinirSenhaHash(hasher.Gerar(dados.NovaSenha));
+        await repositorio.SalvarAsync(ct);
+    }
+
+    /// <summary>Cria o administrador inicial se ainda não existir. Não mexe na senha de quem já existe.</summary>
+    public async Task<bool> CriarAdministradorAsync(string nome, string emailAdmin, string senha,
+                                                    CancellationToken ct)
+    {
+        if (await repositorio.BuscarPorLoginAsync(emailAdmin, ct) is not null)
+            return false;
+
+        ValidarSenhaNova(senha);
+        repositorio.Adicionar(new Usuario(nome, emailAdmin, hasher.Gerar(senha), Perfil.Admin));
+        await repositorio.SalvarAsync(ct);
+        return true;
+    }
+
+    private static void ValidarSenhaNova(string? senha)
+    {
+        if (string.IsNullOrWhiteSpace(senha) || senha.Length < TamanhoMinimoSenha)
+            throw new ArgumentException($"A senha precisa ter pelo menos {TamanhoMinimoSenha} caracteres.");
+        if (senha.Length > TamanhoMaximoSenha)
+            throw new ArgumentException($"A senha pode ter no máximo {TamanhoMaximoSenha} caracteres.");
+    }
+
+    private async Task Registrar(string login, Guid? usuarioId, bool sucesso, string? ip, CancellationToken ct)
+    {
+        repositorio.RegistrarAcesso(new RegistroDeAcesso(login, usuarioId, sucesso, ip, Agora));
+        await repositorio.SalvarAsync(ct);
+    }
+}

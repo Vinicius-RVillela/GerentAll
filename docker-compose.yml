@@ -33,8 +33,12 @@ services:
       # Development (Swagger ligado) só pelo .env, para depurar.
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Default: Server=db;Port=3306;Database=gerentall;Uid=${MARIADB_USER:-gerentall_app};Pwd=${MARIADB_PASSWORD}
+      Jwt__Chave: ${JWT_CHAVE:?defina JWT_CHAVE no arquivo .env}
+      Email__Host: ${EMAIL_HOST:-}
+      Email__Usuario: ${EMAIL_USUARIO:-}
+      Email__Senha: ${EMAIL_SENHA:-}
     ports:
-      # Só localhost enquanto a API não tiver login (Fase 5).
+      # Só localhost até ter HTTPS na frente: sem TLS, a senha do login passa em texto puro.
       - "127.0.0.1:8080:8080"
 
 volumes:

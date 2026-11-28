@@ -8,3 +8,6 @@ public class RecursoNaoEncontradoException(string mensagem) : Exception(mensagem
 /// repetido (a API responde 409).
 /// </summary>
 public class ConflitoException(string mensagem) : Exception(mensagem);
+
+/// <summary>Login recusado: senha errada, conta bloqueada ou inativa (401).</summary>
+public class NaoAutorizadoException(string mensagem) : Exception(mensagem);

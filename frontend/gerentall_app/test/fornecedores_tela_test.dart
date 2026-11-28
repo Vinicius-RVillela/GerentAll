@@ -7,6 +7,8 @@ import 'package:gerentall_app/app.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'apoio/sessoes.dart';
+
 const _distribuidora = {
   'id': '33e6bc52-e2dd-11f1-8ea1-d71e12fec3d8',
   'cnpj': '11222333000181',
@@ -48,6 +50,7 @@ Future<List<Uri>> _abrirApp(
     GerentAllApp(
       api: ApiCliente(cliente: falso, baseUrl: 'http://api.teste'),
       relogioAoVivo: false,
+      sessaoInicial: sessaoAdmin,
     ),
   );
   await tester.pumpAndSettle();

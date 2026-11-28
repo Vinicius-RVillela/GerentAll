@@ -1,9 +1,15 @@
 using Mercadinho.Api;
+using Mercadinho.Api.Autenticacao;
+using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Infrastructure;
+using Mercadinho.Infrastructure.Email;
 using Mercadinho.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,18 +21,48 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
         "dotnet user-secrets set \"ConnectionStrings:Default\" \"Server=localhost;Port=3306;Database=gerentall;...\" --project src/Mercadinho.Api " +
         "(veja o README). No Docker, ela vem do docker-compose.yml.");
 
-builder.Services.AddInfrastructure(connectionString);
+var opcoesJwt = builder.Configuration.GetSection("Jwt").Get<OpcoesJwt>() ?? new OpcoesJwt();
+var chaveJwt = opcoesJwt.ChaveDeAssinatura();   // falha cedo se a chave não estiver configurada
+var opcoesEmail = builder.Configuration.GetSection("Email").Get<OpcoesEmail>() ?? new OpcoesEmail();
+
+builder.Services.AddInfrastructure(connectionString, opcoesEmail);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(opcoesJwt);
+builder.Services.AddSingleton<IGeradorDeToken, GeradorDeTokenJwt>();
+builder.Services.AddSingleton<CodigosDeRedefinicao>();
+builder.Services.AddScoped<AutenticacaoService>();
 builder.Services.AddScoped<FornecedorService>();
 builder.Services.AddScoped<CategoriaService>();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<TratadorDeErros>();
+builder.Services.AddLimiteDeTentativas();
 builder.Services.AddOpenApi(opcoes => opcoes.AddDocumentTransformer((documento, _, _) =>
 {
     documento.Info.Title = "GerentAll API";
     documento.Info.Description = "Controle de estoque para mercadinhos.";
     return Task.CompletedTask;
 }));
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = OpcoesJwt.Emissor,
+            ValidAudience = OpcoesJwt.Publico,
+            IssuerSigningKey = chaveJwt,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            NameClaimType = "name",
+            RoleClaimType = "perfil",
+        };
+    });
+
+// Toda rota exige login, a não ser que diga [AllowAnonymous].
+// Assim uma rota nova já nasce protegida.
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("banco", tags: ["ready"]);
@@ -37,19 +73,48 @@ app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();                       // /openapi/v1.json
+    app.MapOpenApi().AllowAnonymous();      // /openapi/v1.json
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "GerentAll API v1"));
+    await CriarAdministradorInicial(app);
 }
 
-// /health/live: a API está de pé (não consulta o banco).
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-// /health/ready: a API consegue falar com o MariaDB.
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
-
+app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
+
+// /health/live: a API está de pé (não consulta o banco).
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
+    .AllowAnonymous();
+// /health/ready: a API consegue falar com o MariaDB.
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") })
+    .AllowAnonymous();
+
 app.MapControllers();
 
 app.Run();
+
+// Em desenvolvimento, cria o primeiro Admin a partir do user-secrets
+// (AdminInicial:Nome, AdminInicial:Email, AdminInicial:Senha).
+// Se ele já existe, nada muda: a senha trocada pelo app continua valendo.
+static async Task CriarAdministradorInicial(WebApplication app)
+{
+    var config = app.Configuration.GetSection("AdminInicial");
+    string? nome = config["Nome"], email = config["Email"], senha = config["Senha"];
+    if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(senha))
+        return;
+
+    try
+    {
+        using var escopo = app.Services.CreateScope();
+        var servico = escopo.ServiceProvider.GetRequiredService<AutenticacaoService>();
+        if (await servico.CriarAdministradorAsync(nome, email, senha, CancellationToken.None))
+            app.Logger.LogInformation("Administrador inicial {Nome} criado.", nome);
+    }
+    catch (Exception e)
+    {
+        app.Logger.LogError(e, "Não deu para criar o administrador inicial.");
+    }
+}
 
 // Permite que os testes de integração usem WebApplicationFactory<Program>.
 public partial class Program;
