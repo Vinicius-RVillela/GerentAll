@@ -1,33 +1,79 @@
 import 'package:flutter/material.dart';
 
 import 'api/api_cliente.dart';
+import 'aparencia.dart';
 import 'tema.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
+import 'widgets/fundo.dart';
+import 'widgets/relogio.dart';
 
-class GerentAllApp extends StatelessWidget {
-  const GerentAllApp({super.key, required this.api});
+class GerentAllApp extends StatefulWidget {
+  const GerentAllApp({super.key, required this.api, this.relogioAoVivo = true});
 
   final ApiCliente api;
 
+  /// false nos testes, para o relógio não ficar redesenhando a tela.
+  final bool relogioAoVivo;
+
+  @override
+  State<GerentAllApp> createState() => _GerentAllAppState();
+}
+
+class _GerentAllAppState extends State<GerentAllApp> {
+  final _aparencia = AparenciaController();
+
+  @override
+  void dispose() {
+    _aparencia.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'GerentAll',
-      debugShowCheckedModeBanner: false,
-      theme: temaClaro(),
-      darkTheme: temaEscuro(),
-      themeMode: ThemeMode.system,
-      home: ShellPrincipal(api: api),
+    // ListenableBuilder reconstrói o MaterialApp quando o modo escuro muda.
+    return ListenableBuilder(
+      listenable: _aparencia,
+      builder: (context, _) => Aparencia(
+        controller: _aparencia,
+        child: MaterialApp(
+          title: 'GerentAll',
+          debugShowCheckedModeBanner: false,
+          theme: temaClaro(),
+          darkTheme: temaEscuro(),
+          themeMode: _aparencia.modoEscuro ? ThemeMode.dark : ThemeMode.light,
+          home: ShellPrincipal(
+            api: widget.api,
+            relogioAoVivo: widget.relogioAoVivo,
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// A moldura do app: menu lateral à esquerda e a tela escolhida à direita.
+/// Uma entrada do menu lateral.
+class _Destino {
+  const _Destino(this.titulo, this.icone, this.iconeSelecionado);
+
+  final String titulo;
+  final IconData icone;
+  final IconData iconeSelecionado;
+}
+
+const _destinos = [
+  _Destino('Fornecedores', Icons.local_shipping_outlined, Icons.local_shipping),
+  _Destino('Categorias', Icons.category_outlined, Icons.category),
+  _Destino('Produtos', Icons.inventory_2_outlined, Icons.inventory_2),
+];
+
+/// A moldura do app, no estilo do quadro do Jira: menu lateral à
+/// esquerda, barra superior com os controles e o relógio, e o conteúdo.
 class ShellPrincipal extends StatefulWidget {
-  const ShellPrincipal({super.key, required this.api});
+  const ShellPrincipal({super.key, required this.api, this.relogioAoVivo = true});
 
   final ApiCliente api;
+  final bool relogioAoVivo;
 
   @override
   State<ShellPrincipal> createState() => _ShellPrincipalState();
@@ -36,73 +82,275 @@ class ShellPrincipal extends StatefulWidget {
 class _ShellPrincipalState extends State<ShellPrincipal> {
   int _selecionado = 0;
 
+  Widget _tela() => switch (_selecionado) {
+        0 => FornecedoresTela(api: widget.api),
+        _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
+      };
+
   @override
   Widget build(BuildContext context) {
-    final telas = <Widget>[
-      FornecedoresTela(api: widget.api),
-      const EmConstrucaoTela(titulo: 'Categorias'),
-      const EmConstrucaoTela(titulo: 'Produtos'),
-    ];
-
     return Scaffold(
-      body: Row(
+      body: Stack(
         children: [
-          NavigationRail(
-            selectedIndex: _selecionado,
-            onDestinationSelected: (i) => setState(() => _selecionado = i),
-            labelType: NavigationRailLabelType.all,
-            leading: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: _Logo(),
+          const Positioned.fill(child: Fundo()),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _MenuLateral(
+                  selecionado: _selecionado,
+                  aoSelecionar: (i) => setState(() => _selecionado = i),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _BarraSuperior(
+                        secao: _destinos[_selecionado].titulo,
+                        relogioAoVivo: widget.relogioAoVivo,
+                      ),
+                      const SizedBox(height: 14),
+                      Expanded(child: Painel(child: _tela())),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            destinations: const [
-              NavigationRailDestination(
-                icon: Icon(Icons.local_shipping_outlined),
-                selectedIcon: Icon(Icons.local_shipping),
-                label: Text('Fornecedores'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.category_outlined),
-                selectedIcon: Icon(Icons.category),
-                label: Text('Categorias'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.inventory_2_outlined),
-                selectedIcon: Icon(Icons.inventory_2),
-                label: Text('Produtos'),
-              ),
-            ],
           ),
-          const VerticalDivider(width: 1),
-          Expanded(child: telas[_selecionado]),
         ],
       ),
     );
   }
 }
 
-class _Logo extends StatelessWidget {
-  const _Logo();
+class _MenuLateral extends StatelessWidget {
+  const _MenuLateral({required this.selecionado, required this.aoSelecionar});
+
+  final int selecionado;
+  final ValueChanged<int> aoSelecionar;
 
   @override
   Widget build(BuildContext context) {
-    final cores = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: cores.primary,
-          child: Icon(Icons.storefront, color: cores.onPrimary),
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+
+    return SizedBox(
+      width: 236,
+      child: Painel(
+        padding: const EdgeInsets.fromLTRB(12, 18, 12, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Cabeçalho: logo + nome do sistema, como o "Beyond Gravity" do Jira.
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Paleta.laranja, Paleta.pessego],
+                    ),
+                  ),
+                  child: const Icon(Icons.storefront, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('GerentAll',
+                          style: tema.textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800)),
+                      Text('Mercadinho',
+                          style: tema.textTheme.bodySmall
+                              ?.copyWith(color: cores.textoSuave)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 26),
+            Padding(
+              padding: const EdgeInsets.only(left: 10, bottom: 8),
+              child: Text(
+                'Cadastros',
+                style: tema.textTheme.labelMedium?.copyWith(
+                  color: cores.textoSuave,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            for (var i = 0; i < _destinos.length; i++)
+              _ItemMenu(
+                destino: _destinos[i],
+                selecionado: i == selecionado,
+                aoTocar: () => aoSelecionar(i),
+              ),
+            const Spacer(),
+            Text(
+              'Fase 1 · cadastros',
+              textAlign: TextAlign.center,
+              style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+            ),
+          ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          'GerentAll',
-          style: Theme.of(context)
-              .textTheme
-              .labelMedium
-              ?.copyWith(fontWeight: FontWeight.w800, color: cores.primary),
+      ),
+    );
+  }
+}
+
+class _ItemMenu extends StatelessWidget {
+  const _ItemMenu({
+    required this.destino,
+    required this.selecionado,
+    required this.aoTocar,
+  });
+
+  final _Destino destino;
+  final bool selecionado;
+  final VoidCallback aoTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    final corTexto = selecionado ? tema.colorScheme.onSurface : cores.textoSuave;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: selecionado
+            ? Paleta.laranja.withValues(alpha: 0.18)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: aoTocar,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              // A barrinha laranja à esquerda marca o item atual, como no Jira.
+              border: Border(
+                left: BorderSide(
+                  color: selecionado ? Paleta.laranja : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  selecionado ? destino.iconeSelecionado : destino.icone,
+                  size: 20,
+                  color: selecionado ? Paleta.laranja : cores.textoSuave,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    destino.titulo,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.bodyMedium?.copyWith(
+                      color: corTexto,
+                      fontWeight: selecionado ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _BarraSuperior extends StatelessWidget {
+  const _BarraSuperior({required this.secao, required this.relogioAoVivo});
+
+  final String secao;
+  final bool relogioAoVivo;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    final aparencia = Aparencia.of(context);
+
+    return Painel(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, limites) {
+          // Em janelas estreitas, os botões mostram só o ícone.
+          final compacto = limites.maxWidth < 760;
+          return Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                      text: 'Cadastros  /  ',
+                      style: TextStyle(color: cores.textoSuave),
+                    ),
+                    TextSpan(
+                      text: secao,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ]),
+                  overflow: TextOverflow.ellipsis,
+                  style: tema.textTheme.bodyMedium,
+                ),
+              ),
+              Tooltip(
+                message: 'Estilo das janelas',
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: true,
+                      icon: const Icon(Icons.blur_on, size: 18),
+                      label: compacto ? null : const Text('Vidro'),
+                      tooltip: compacto ? 'Vidro' : null,
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      icon: const Icon(Icons.crop_square, size: 18),
+                      label: compacto ? null : const Text('Comum'),
+                      tooltip: compacto ? 'Comum' : null,
+                    ),
+                  ],
+                  selected: {aparencia.vidro},
+                  onSelectionChanged: (s) => aparencia.vidro = s.first,
+                ),
+              ),
+              const SizedBox(width: 18),
+              Icon(
+                aparencia.modoEscuro ? Icons.dark_mode : Icons.light_mode,
+                size: 20,
+                color: aparencia.modoEscuro ? Paleta.lavanda : Paleta.laranja,
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Modo escuro',
+                child: Switch(
+                  value: aparencia.modoEscuro,
+                  onChanged: (v) => aparencia.modoEscuro = v,
+                ),
+              ),
+              const SizedBox(width: 18),
+              Container(width: 1, height: 34, color: cores.controleBorda),
+              const SizedBox(width: 18),
+              Relogio(aoVivo: relogioAoVivo),
+            ],
+          );
+        },
+      ),
     );
   }
 }

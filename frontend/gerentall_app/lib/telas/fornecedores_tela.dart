@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/fornecedor.dart';
+import '../tema.dart';
+import '../widgets/fundo.dart';
 
-/// Lista de fornecedores com busca por nome ou CNPJ.
+/// Lista de fornecedores em cartões, no estilo do quadro do Jira,
+/// com busca por nome ou CNPJ e filtro de inativos.
 class FornecedoresTela extends StatefulWidget {
   const FornecedoresTela({super.key, required this.api});
 
@@ -67,33 +70,41 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 24, 28, 0),
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Fornecedores', style: tema.textTheme.headlineMedium),
-          const SizedBox(height: 4),
-          Text(
-            'Quem vende para o mercadinho',
-            style: tema.textTheme.bodyMedium
-                ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 20),
           Row(
             children: [
-              Expanded(
+              Text('Fornecedores',
+                  style: tema.textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(width: 10),
+              if (!_carregando && _erro == null)
+                _Contador(quantidade: _fornecedores.length),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text('Quem vende para o mercadinho',
+              style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave)),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              SizedBox(
+                width: 320,
                 child: TextField(
                   controller: _busca,
                   onChanged: _aoDigitar,
                   decoration: const InputDecoration(
-                    hintText: 'Buscar por nome ou CNPJ',
-                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Buscar por nome ou CNPJ…',
+                    prefixIcon: Icon(Icons.search, size: 20),
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               FilterChip(
                 label: const Text('Mostrar inativos'),
                 selected: _incluirInativos,
@@ -104,16 +115,18 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Expanded(child: _conteudo(tema)),
+          const SizedBox(height: 18),
+          Expanded(child: _conteudo()),
         ],
       ),
     );
   }
 
-  Widget _conteudo(ThemeData tema) {
+  Widget _conteudo() {
     if (_carregando) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: Paleta.laranja),
+      );
     }
     if (_erro != null) {
       return _Aviso(
@@ -134,11 +147,38 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
         texto: 'Tente outra busca ou cadastre um fornecedor.',
       );
     }
-    return ListView.separated(
+    // Cartões em grade: quantas colunas couberem, cada uma com até 380 px.
+    return GridView.builder(
       padding: const EdgeInsets.only(bottom: 24),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 380,
+        mainAxisExtent: 142,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      ),
       itemCount: _fornecedores.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (_, i) => _CartaoFornecedor(fornecedor: _fornecedores[i]),
+    );
+  }
+}
+
+class _Contador extends StatelessWidget {
+  const _Contador({required this.quantidade});
+
+  final int quantidade;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = CoresGerentAll.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+      decoration: BoxDecoration(
+        color: cores.controleFundo,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: cores.controleBorda),
+      ),
+      child: Text('$quantidade',
+          style: TextStyle(color: cores.textoSuave, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -151,78 +191,101 @@ class _CartaoFornecedor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final cores = tema.colorScheme;
+    final cores = CoresGerentAll.of(context);
     final f = fornecedor;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: cores.primaryContainer,
-              child: Text(
-                f.nomeExibicao.characters.first.toUpperCase(),
-                style: TextStyle(
-                  color: cores.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 18,
+    return Cartao(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            f.nomeExibicao,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tema.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          if (f.nomeFantasia != null)
+            Text(
+              f.razaoSocial,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _Etiqueta(ativo: f.ativo),
+              if (f.telefone != null) ...[
+                const SizedBox(width: 12),
+                Icon(Icons.phone_outlined, size: 15, color: cores.textoSuave),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    f.telefone!,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const Spacer(),
+          Row(
+            children: [
+              Icon(Icons.badge_outlined, size: 16, color: Paleta.laranja),
+              const SizedBox(width: 5),
+              Text(
+                f.cnpjFormatado,
+                style: tema.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(f.nomeExibicao, style: tema.textTheme.titleMedium),
-                  if (f.nomeFantasia != null)
-                    Text(f.razaoSocial, style: tema.textTheme.bodySmall),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 4,
-                    children: [
-                      _Info(icone: Icons.badge_outlined, texto: f.cnpjFormatado),
-                      if (f.telefone != null)
-                        _Info(icone: Icons.phone_outlined, texto: f.telefone!),
-                      if (f.email != null)
-                        _Info(icone: Icons.mail_outline, texto: f.email!),
-                    ],
+              const Spacer(),
+              // A "foto" do fornecedor: a inicial do nome, como os avatares do Jira.
+              CircleAvatar(
+                radius: 14,
+                backgroundColor: Paleta.ardosia,
+                child: Text(
+                  f.nomeExibicao.characters.first.toUpperCase(),
+                  style: const TextStyle(
+                    color: Paleta.pessego,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
                   ),
-                ],
+                ),
               ),
-            ),
-            Chip(
-              label: Text(f.ativo ? 'Ativo' : 'Inativo'),
-              backgroundColor:
-                  f.ativo ? cores.secondaryContainer : cores.errorContainer,
-              side: BorderSide.none,
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-class _Info extends StatelessWidget {
-  const _Info({required this.icone, required this.texto});
+/// A etiqueta colorida do cartão, como as "ACCOUNTS"/"BILLING" do Jira.
+class _Etiqueta extends StatelessWidget {
+  const _Etiqueta({required this.ativo});
 
-  final IconData icone;
-  final String texto;
+  final bool ativo;
 
   @override
   Widget build(BuildContext context) {
-    final cor = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icone, size: 16, color: cor),
-        const SizedBox(width: 4),
-        Text(texto, style: TextStyle(color: cor)),
-      ],
+    final cores = CoresGerentAll.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: ativo ? cores.etiquetaAtivo : cores.etiquetaInativo,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        ativo ? 'Ativo' : 'Inativo',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: ativo ? cores.etiquetaAtivoTexto : cores.etiquetaInativoTexto,
+        ),
+      ),
     );
   }
 }
@@ -243,15 +306,18 @@ class _Aviso extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icone, size: 56, color: tema.colorScheme.outline),
+          Icon(icone, size: 52, color: cores.textoSuave),
           const SizedBox(height: 12),
           Text(titulo, style: tema.textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text(texto, textAlign: TextAlign.center),
+          Text(texto,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: cores.textoSuave)),
           if (acao != null) ...[const SizedBox(height: 16), acao!],
         ],
       ),

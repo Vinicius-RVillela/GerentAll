@@ -95,6 +95,16 @@ flutter run -d linux        # no Windows: -d windows
 O app procura a API em `http://localhost:5272`. Para usar outro endereço,
 passe `--dart-define=API_URL=http://endereco:porta`.
 
+Para gerar o executável (release), desligue a otimização da fonte de ícones:
+
+```bash
+flutter build linux --no-tree-shake-icons     # no Windows: flutter build windows ...
+```
+
+No Flutter 3.47.9, essa otimização troca os desenhos de alguns ícones (a lua
+do modo escuro vira uma cruz, os ícones do botão Vidro/Comum somem). No
+`flutter run` não acontece, porque ele não otimiza.
+
 ### Testes
 
 ```bash

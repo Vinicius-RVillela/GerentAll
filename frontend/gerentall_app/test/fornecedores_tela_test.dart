@@ -34,13 +34,21 @@ Future<List<Uri>> _abrirApp(
   WidgetTester tester,
   http.Response Function(Uri uri) responder,
 ) async {
+  // Janela do tamanho de um notebook (o padrão dos testes é 800x600).
+  tester.view.physicalSize = const Size(1440, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
   final pedidas = <Uri>[];
   final falso = MockClient((req) async {
     pedidas.add(req.url);
     return responder(req.url);
   });
   await tester.pumpWidget(
-    GerentAllApp(api: ApiCliente(cliente: falso, baseUrl: 'http://api.teste')),
+    GerentAllApp(
+      api: ApiCliente(cliente: falso, baseUrl: 'http://api.teste'),
+      relogioAoVivo: false,
+    ),
   );
   await tester.pumpAndSettle();
   return pedidas;
