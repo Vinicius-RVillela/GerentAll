@@ -64,7 +64,10 @@ iniciar_api() {
   (
     set -a; [ -f "$CONFIG/api.env" ] && . "$CONFIG/api.env"; set +a
     cd "$BASE/api" || exit 1
-    setsid dotnet Mercadinho.Api.dll >>"$BASE/atualizacao/api.log" 2>&1 </dev/null &
+    # Aberto pelo programa, sem o ~/.bashrc: o dotnet pode estar só em ~/.dotnet.
+    local dotnet; dotnet="$(command -v dotnet || echo "$HOME/.dotnet/dotnet")"
+    export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$dotnet")")}"
+    setsid "$dotnet" Mercadinho.Api.dll >>"$BASE/atualizacao/api.log" 2>&1 </dev/null &
     echo $! >"$BASE/api.pid"
   )
 }

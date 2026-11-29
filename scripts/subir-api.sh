@@ -28,4 +28,13 @@ fi
 URL="http://localhost:5272"
 if no_ar "$URL"; then avisar "GerentAll" "A API já está no ar ($URL)."; exit 0; fi
 avisar "GerentAll" "Subindo a API… a janela do terminal mostra o que ela está fazendo."
-exec gnome-terminal --title="GerentAll API" -- bash -c "cd '$RAIZ' && dotnet run --project src/Mercadinho.Api; echo; read -rp 'A API parou. Enter para fechar.'"
+# O atalho não carrega o ~/.bashrc, onde costuma estar o PATH do dotnet
+# instalado pelo script da Microsoft (~/.dotnet): procura nos dois lugares.
+DOTNET="$(command -v dotnet || true)"
+[ -z "$DOTNET" ] && [ -x "$HOME/.dotnet/dotnet" ] && DOTNET="$HOME/.dotnet/dotnet"
+if [ -z "$DOTNET" ]; then
+  avisar "GerentAll" "Não achei o dotnet. Instale o .NET 10 SDK ou ponha ele no PATH." dialog-error
+  exit 1
+fi
+export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$DOTNET")")}"
+exec gnome-terminal --title="GerentAll API" -- bash -c "cd '$RAIZ' && '$DOTNET' run --project src/Mercadinho.Api; echo; read -rp 'A API parou. Enter para fechar.'"
