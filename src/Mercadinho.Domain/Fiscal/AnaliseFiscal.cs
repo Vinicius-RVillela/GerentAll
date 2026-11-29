@@ -15,11 +15,7 @@ public sealed record PerfilDoFornecedor(
     TipoDeFornecedor Tipo,
     SituacaoCadastral? Situacao,
     DateOnly? SituacaoConsultadaEm,
-    DadosFiscais Fiscal)
-{
-    public static PerfilDoFornecedor De(Fornecedor f) =>
-        new(f.Tipo, f.Situacao, f.SituacaoConsultadaEm, f.Fiscal);
-}
+    DadosFiscais Fiscal);
 
 /// <summary>
 /// Monta o resumo fiscal de um fornecedor do ponto de vista da loja que

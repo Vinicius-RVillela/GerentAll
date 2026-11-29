@@ -48,6 +48,7 @@ class GerentAllApp extends StatefulWidget {
 class _GerentAllAppState extends State<GerentAllApp> {
   final _aparencia = AparenciaController();
   final _mensagens = GlobalKey<ScaffoldMessengerState>();
+  final _navegador = GlobalKey<NavigatorState>();
   late final _servidor = widget.servidor ?? PreferenciasDeServidor();
   Sessao? _sessao;
 
@@ -56,6 +57,8 @@ class _GerentAllAppState extends State<GerentAllApp> {
     super.initState();
     _sessao = widget.sessaoInicial;
     widget.api.token = _sessao?.token;
+    widget.api.sessao = _sessao;
+    widget.api.aoSessaoExpirar = _sessaoExpirou;
     if (widget.avisoInicial case final aviso?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _mensagens.currentState?.showSnackBar(
             SnackBar(content: Text(aviso), duration: const Duration(seconds: 8)),
@@ -66,6 +69,16 @@ class _GerentAllAppState extends State<GerentAllApp> {
   void _sair() {
     widget.api.sair();
     setState(() => _sessao = null);
+  }
+
+  // A API recusou o token no meio do uso: fecha diálogos abertos e volta ao login.
+  void _sessaoExpirou() {
+    if (_sessao == null) return;
+    _navegador.currentState?.popUntil((rota) => rota.isFirst);
+    _sair();
+    _mensagens.currentState?.showSnackBar(
+      const SnackBar(content: Text('Sua sessão expirou ou a senha foi trocada. Entre de novo.')),
+    );
   }
 
   @override
@@ -83,6 +96,7 @@ class _GerentAllAppState extends State<GerentAllApp> {
         controller: _aparencia,
         child: MaterialApp(
           scaffoldMessengerKey: _mensagens,
+          navigatorKey: _navegador,
           title: 'GerentAll',
           debugShowCheckedModeBanner: false,
           theme: temaClaro(cores: _aparencia.branco ? CoresGerentAll.branco : CoresGerentAll.claro),

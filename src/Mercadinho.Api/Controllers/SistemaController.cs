@@ -1,3 +1,4 @@
+using Mercadinho.Api.Autenticacao;
 using System.Reflection;
 using Mercadinho.Api.Atualizacao;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +25,7 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
 
     /// <summary>Procura versão nova (programa e API). Só o Admin.</summary>
     [HttpGet("atualizacao")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = Perfis.Admin)]
     public Task<AtualizacaoDto> ProcurarAtualizacao([FromQuery] string? versaoDoApp, CancellationToken ct) =>
         atualizacao.VerificarAsync(versaoDoApp, ct);
 
@@ -33,7 +34,7 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
     /// que o programa chama em seguida. Só o Admin.
     /// </summary>
     [HttpPost("atualizacao/preparar")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = Perfis.Admin)]
     public Task<PreparoDto> PrepararAtualizacao(PrepararAtualizacaoRequest dados, CancellationToken ct) =>
         atualizacao.PrepararAsync(dados.VersaoDoApp, ct);
 }

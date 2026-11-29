@@ -124,6 +124,6 @@ public sealed record CalculoDePreco
         return divisor <= 0 ? null : Dinheiro(Custo / (1 - PerdaPercentual / 100) / divisor);
     }
 
-    private static decimal Dinheiro(decimal v) => decimal.Round(v, 2, MidpointRounding.AwayFromZero);
+    private static decimal Dinheiro(decimal v) => Arredondar.Centavos(v);
     private static decimal Percentual(decimal fracao) => decimal.Round(fracao * 100, 2, MidpointRounding.AwayFromZero);
 }

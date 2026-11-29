@@ -45,7 +45,8 @@ class _Api {
   });
 }
 
-Future<(_Api, List<AtualizacaoPreparada>)> _abrirDialogo(WidgetTester tester, {bool existe = true}) async {
+Future<(_Api, List<AtualizacaoPreparada>)> _abrirDialogo(WidgetTester tester,
+    {bool existe = true, String local = '/base/atualizador.sh'}) async {
   final api = _Api();
   final iniciados = <AtualizacaoPreparada>[];
   await tester.pumpWidget(Aparencia(
@@ -58,7 +59,7 @@ Future<(_Api, List<AtualizacaoPreparada>)> _abrirDialogo(WidgetTester tester, {b
           builder: (_) => AtualizacaoDialogo(
             api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
             iniciar: (p) async => iniciados.add(p),
-            arquivoExiste: (_) => existe,
+            atualizadorLocal: () => existe ? local : null,
           ),
         ),
         child: const Text('abrir'),
@@ -120,6 +121,17 @@ void main() {
 
   testWidgets('API em outra máquina: não chama o atualizador', (tester) async {
     final (_, iniciados) = await _abrirDialogo(tester, existe: false);
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('instalarAtualizacao')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('outra máquina'), findsOneWidget);
+    expect(iniciados, isEmpty);
+  });
+
+  testWidgets('caminho do atualizador vindo da API que não é o da instalação: não chama', (tester) async {
+    final (_, iniciados) = await _abrirDialogo(tester, local: '/outra/base/atualizador.sh');
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('instalarAtualizacao')));

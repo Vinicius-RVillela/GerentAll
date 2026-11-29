@@ -78,7 +78,8 @@ public interface IEstoqueRepositorio
     /// <summary>Lotes com o saldo de cada um. Sem produto, traz os de todos.</summary>
     Task<List<LoteComSaldo>> LotesAsync(Guid? produtoId, bool soComSaldo, CancellationToken ct);
 
-    Task<Lote?> BuscarLoteAsync(Guid id, CancellationToken ct);
+    /// <summary>Validade dos lotes com saldo de cada produto pedido (lote sem validade fica de fora).</summary>
+    Task<Dictionary<Guid, List<DateOnly>>> ValidadesComSaldoAsync(IReadOnlyCollection<Guid> produtos, CancellationToken ct);
 
     /// <summary>O lote deste produto com o mesmo código e validade, se já existir.</summary>
     Task<Lote?> AcharLoteAsync(Guid produtoId, string? codigo, DateOnly? validade, CancellationToken ct);
@@ -89,6 +90,33 @@ public interface IEstoqueRepositorio
     void Adicionar(MovimentacaoDeEstoque movimentacao);
     void Adicionar(Lote lote);
 
+    /// <summary>
+    /// Roda a ação numa transação com a linha do produto travada: quem for
+    /// mexer no estoque dele ao mesmo tempo espera, e o saldo lido não muda
+    /// até a ação gravar.
+    /// </summary>
+    Task<T> ComProdutoTravadoAsync<T>(Guid produtoId, Func<Task<T>> acao, CancellationToken ct);
+
     /// <summary>Grava; se o banco recusar por regra (trigger), lança RegraDoBancoException.</summary>
     Task SalvarAsync(CancellationToken ct);
+}
+
+public static class LotesDaEntrada
+{
+    /// <summary>
+    /// O lote com o mesmo código e validade (já gravado ou criado nesta
+    /// mesma requisição) ou um novo. Sem código nem validade: entrada sem lote.
+    /// </summary>
+    public static async Task<Lote?> LoteParaEntradaAsync(this IEstoqueRepositorio estoque, Guid produtoId,
+        string? codigo, DateOnly? validade, CancellationToken ct)
+    {
+        var limpo = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim();
+        if (limpo is null && validade is null)
+            return null;
+        if (await estoque.AcharLoteAsync(produtoId, limpo, validade, ct) is { } existente)
+            return existente;
+        var novo = new Lote(produtoId, limpo, validade);
+        estoque.Adicionar(novo);
+        return novo;
+    }
 }

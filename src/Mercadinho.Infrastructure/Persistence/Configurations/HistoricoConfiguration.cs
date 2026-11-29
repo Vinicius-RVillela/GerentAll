@@ -27,6 +27,6 @@ internal class HistoricoConfiguration : IEntityTypeConfiguration<LinhaDoHistoric
         builder.Property(h => h.ValorAntigo).HasColumnName("valor_antigo");
         builder.Property(h => h.ValorNovo).HasColumnName("valor_novo");
         builder.Property(h => h.UsuarioId).HasColumnName("usuario_id");
-        builder.Property(h => h.AlteradoEm).HasColumnName("alterado_em");
+        builder.Property(h => h.AlteradoEm).HasColumnName("alterado_em").HasConversion(Configurations.Datas.Utc);
     }
 }

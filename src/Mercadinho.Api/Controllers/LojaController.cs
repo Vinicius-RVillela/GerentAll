@@ -1,4 +1,6 @@
+using Mercadinho.Api.Autenticacao;
 using Mercadinho.Application.Lojas;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Mercadinho.Api.Controllers;
@@ -16,6 +18,7 @@ public class LojaController(LojaService servico) : ControllerBase
         await servico.BuscarAsync(ct) is { } loja ? Ok(loja) : NoContent();
 
     [HttpPut]
+    [Authorize(Roles = Perfis.Admin)]
     public Task<LojaDto> Salvar(LojaDto dados, CancellationToken ct) =>
         servico.SalvarAsync(dados, ct);
 }

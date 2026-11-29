@@ -1,4 +1,6 @@
+using Mercadinho.Api.Autenticacao;
 using Mercadinho.Application.Produtos;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Mercadinho.Api.Controllers;
@@ -36,10 +38,12 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
 
     /// <summary>Põe o produto na tabela de um fornecedor; fornecedorId null tira.</summary>
     [HttpPut("{id:guid}/fornecedor")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<ProdutoDto> TrocarFornecedor(Guid id, TrocarFornecedorRequest dados, CancellationToken ct) =>
         servico.TrocarFornecedorAsync(id, dados.FornecedorId, ct);
 
     [HttpPost]
+    [Authorize(Roles = Perfis.Gestao)]
     [ProducesResponseType<ProdutoDto>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Criar(SalvarProdutoRequest dados, CancellationToken ct)
     {
@@ -48,10 +52,12 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<ProdutoDto> Atualizar(Guid id, SalvarProdutoRequest dados, CancellationToken ct) =>
         servico.AtualizarAsync(id, dados, ct);
 
     [HttpPost("{id:guid}/desativar")]
+    [Authorize(Roles = Perfis.Gestao)]
     public async Task<IActionResult> Desativar(Guid id, CancellationToken ct)
     {
         await servico.DesativarAsync(id, ct);
@@ -59,6 +65,7 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
     }
 
     [HttpPost("{id:guid}/ativar")]
+    [Authorize(Roles = Perfis.Gestao)]
     public async Task<IActionResult> Ativar(Guid id, CancellationToken ct)
     {
         await servico.AtivarAsync(id, ct);

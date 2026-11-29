@@ -34,7 +34,8 @@ public class ProdutoRepositorio(AppDbContext db) : IProdutoRepositorio
                                                || (p.Descricao != null && EF.Functions.Like(p.Descricao, Busca.Contendo(termo))));
         }
 
-        return await consulta.OrderBy(p => p.Nome).ToListAsync(ct);
+        // Lista só para mostrar: sem rastrear as entidades (quem altera usa BuscarAsync).
+        return await consulta.AsNoTracking().OrderBy(p => p.Nome).ToListAsync(ct);
     }
 
     public Task<Produto?> BuscarAsync(Guid id, CancellationToken ct) =>
@@ -49,8 +50,7 @@ public class ProdutoRepositorio(AppDbContext db) : IProdutoRepositorio
                             orderby h.AlteradoEm descending, h.Id descending
                             select new { h.Campo, h.ValorAntigo, h.ValorNovo, Usuario = u == null ? null : u.Nome, h.AlteradoEm })
                            .Take(limite).ToListAsync(ct);
-        return linhas.Select(l => new AlteracaoLida(l.Campo, l.ValorAntigo, l.ValorNovo, l.Usuario,
-            DateTime.SpecifyKind(l.AlteradoEm, DateTimeKind.Utc))).ToList();
+        return linhas.Select(l => new AlteracaoLida(l.Campo, l.ValorAntigo, l.ValorNovo, l.Usuario, l.AlteradoEm)).ToList();
     }
 
     public Task<Produto?> BuscarPorCodigoAsync(int codigo, CancellationToken ct) =>
@@ -58,6 +58,9 @@ public class ProdutoRepositorio(AppDbContext db) : IProdutoRepositorio
 
     public Task<bool> CodigoBarrasEmUsoAsync(CodigoBarras codigo, Guid? ignorarId, CancellationToken ct) =>
         db.Produtos.AnyAsync(p => p.CodigoBarras == codigo && (ignorarId == null || p.Id != ignorarId), ct);
+
+    public Task<Produto?> BuscarPorCodigoBarrasAsync(CodigoBarras codigo, CancellationToken ct) =>
+        ComVinculos.FirstOrDefaultAsync(p => p.CodigoBarras == codigo, ct);
 
     public void Adicionar(Produto produto) => db.Produtos.Add(produto);
 

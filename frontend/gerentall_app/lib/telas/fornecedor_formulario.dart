@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/fiscal.dart';
+import '../modelos/produto.dart' show lerNumeroBr, numeroBr;
 import '../modelos/fornecedor.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
@@ -129,12 +130,8 @@ class _FornecedorFormularioState extends State<FornecedorFormulario> {
 
   // ------------------------------------------------------------- dados
 
-  static String _numero(double? v) =>
-      v == null ? '' : v.toString().replaceAll('.', ',');
-
-  static double? _lerNumero(String texto) => texto.trim().isEmpty
-      ? null
-      : double.tryParse(texto.trim().replaceAll(',', '.'));
+  // Alíquota tem até 4 casas (1,2500% de crédito do Simples).
+  static String _numero(double? v) => v == null ? '' : numeroBr(v, casas: 4);
 
   static String? _texto(TextEditingController c) =>
       c.text.trim().isEmpty ? null : c.text.trim();
@@ -157,13 +154,13 @@ class _FornecedorFormularioState extends State<FornecedorFormulario> {
     codigoMunicipio: _texto(_codigoMunicipio),
     fornecimento: _fornecimento,
     aliquotaCreditoIcms: _fornecimento.vendeMercadorias && _simples
-        ? _lerNumero(_creditoIcms.text)
+        ? lerNumeroBr(_creditoIcms.text)
         : null,
     ibsCbsRegimeRegular:
         _fornecimento.vendeMercadorias && _simples && _ibsCbsRegular,
     codigoServico: _fornecimento.prestaServicos ? _texto(_codigoServico) : null,
     aliquotaIss: _fornecimento.prestaServicos && !_mei
-        ? _lerNumero(_aliquotaIss.text)
+        ? lerNumeroBr(_aliquotaIss.text)
         : null,
     retemIr: _fornecimento.prestaServicos && _podeReterIrCsrf && _retemIr,
     retemCsrf:
@@ -273,6 +270,36 @@ class _FornecedorFormularioState extends State<FornecedorFormulario> {
       } else {
         await widget.api.ativarFornecedor(f.id);
       }
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _erroSalvar = e.mensagem);
+    }
+  }
+
+  /// Pedido do titular para apagar os dados (LGPD). A API recusa se houver nota importada.
+  Future<void> _apagar() async {
+    final f = widget.fornecedor!;
+    final confirmou = await showDialog<bool>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Apagar o fornecedor?'),
+        content: Text(
+          'Os dados de ${f.nomeFantasia ?? f.razaoSocial} saem do cadastro e não voltam. '
+          'Use quando o próprio fornecedor pedir. Com nota importada não dá: aí, desative.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(contexto).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            key: const Key('confirmarApagar'),
+            onPressed: () => Navigator.of(contexto).pop(true),
+            child: const Text('Apagar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmou != true) return;
+    try {
+      await widget.api.apagarFornecedor(f.id);
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _erroSalvar = e.mensagem);
@@ -398,6 +425,13 @@ class _FornecedorFormularioState extends State<FornecedorFormulario> {
                         label: Text(
                           widget.fornecedor!.ativo ? 'Desativar' : 'Reativar',
                         ),
+                      ),
+                    if (_editando && widget.api.sessao?.ehAdministrador == true)
+                      TextButton.icon(
+                        key: const Key('apagarFornecedor'),
+                        onPressed: _apagar,
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Apagar'),
                       ),
                     const SizedBox(width: 8),
                     Expanded(

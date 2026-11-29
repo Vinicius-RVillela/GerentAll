@@ -28,7 +28,12 @@ public class EstoqueRepositorioEmMemoria : IEstoqueRepositorio
             .Where(l => !soComSaldo || l.Saldo > 0)
             .ToList());
 
-    public Task<Lote?> BuscarLoteAsync(Guid id, CancellationToken ct) => Task.FromResult(Lotes.FirstOrDefault(l => l.Id == id));
+    public async Task<Dictionary<Guid, List<DateOnly>>> ValidadesComSaldoAsync(IReadOnlyCollection<Guid> produtos,
+        CancellationToken ct) =>
+        (await LotesAsync(null, soComSaldo: true, ct))
+            .Where(l => l.Lote.Validade is not null && produtos.Contains(l.Lote.ProdutoId))
+            .GroupBy(l => l.Lote.ProdutoId)
+            .ToDictionary(g => g.Key, g => g.Select(l => l.Lote.Validade!.Value).ToList());
 
     public Task<Lote?> AcharLoteAsync(Guid produtoId, string? codigo, DateOnly? validade, CancellationToken ct) =>
         Task.FromResult(Lotes.FirstOrDefault(l => l.ProdutoId == produtoId && l.Codigo == codigo && l.Validade == validade));
@@ -55,4 +60,6 @@ public class EstoqueRepositorioEmMemoria : IEstoqueRepositorio
         }
         return Task.CompletedTask;
     }
+
+    public Task<T> ComProdutoTravadoAsync<T>(Guid produtoId, Func<Task<T>> acao, CancellationToken ct) => acao();
 }

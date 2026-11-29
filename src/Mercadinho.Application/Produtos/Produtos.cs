@@ -102,6 +102,8 @@ public interface IProdutoRepositorio
 
     Task<bool> CodigoBarrasEmUsoAsync(CodigoBarras codigo, Guid? ignorarId, CancellationToken ct);
 
+    Task<Produto?> BuscarPorCodigoBarrasAsync(CodigoBarras codigo, CancellationToken ct);
+
     void Adicionar(Produto produto);
 
     Task SalvarAsync(CancellationToken ct);

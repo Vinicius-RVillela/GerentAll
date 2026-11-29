@@ -151,12 +151,15 @@ public class EstoqueApiTests : IDisposable
     {
         var leite = await Produto();
         var operador = new Usuario("Operador", "op@teste.local", "hash", Perfil.Operador);
-        var token = _app.Services.GetRequiredService<IGeradorDeToken>().Gerar(operador).Token;
         using var cliente = _app.CreateClient();
-        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        cliente.DefaultRequestHeaders.Authorization = ApiFactory.Cabecalho(_app.Services, operador);
 
         var r = await cliente.PostAsJsonAsync($"/api/estoque/{leite.Id}/ajuste", new AjusteRequest(3, "x"));
-
         Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+
+        // Entrada sem nota e cadastro também são do gerente; consultar o estoque, não.
+        var entrada = await cliente.PostAsJsonAsync($"/api/estoque/{leite.Id}/entrada", new EntradaRequest(5));
+        Assert.Equal(HttpStatusCode.Forbidden, entrada.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/api/estoque")).StatusCode);
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.Estoque;
 using Mercadinho.Domain.ValueObjects;
 
 namespace Mercadinho.Domain.Notas;
@@ -86,8 +87,11 @@ public class NotaDeEntrada
 /// </summary>
 public class ItemDaNota
 {
+    private readonly List<RastroDoItem> _rastros = [];
+
     public const int TamanhoMaximoCodigo = 60;
     public const int TamanhoMaximoDescricao = 200;
+    public const int TamanhoMaximoUnidade = 6;
 
     public long Id { get; private set; }
     public Guid NotaEntradaId { get; private set; }
@@ -104,8 +108,20 @@ public class ItemDaNota
     public string? LoteCodigo { get; private set; }
     public DateOnly? Validade { get; private set; }
 
+    /// <summary>
+    /// Os lotes do item quando ele veio em mais de um (grupo rastro da NF-e).
+    /// Vazio quando é um lote só: aí vale <see cref="LoteCodigo"/> e <see cref="Validade"/>.
+    /// </summary>
+    public IReadOnlyList<RastroDoItem> Rastros => _rastros;
+
     /// <summary>Quanto entra no estoque, na unidade da loja.</summary>
-    public decimal QuantidadeNaLoja => decimal.Round(Quantidade * FatorConversao, 3);
+    public decimal QuantidadeNaLoja => NaLoja(Quantidade);
+
+    /// <summary>Uma quantidade do fornecedor (o item todo ou um lote dele) na unidade da loja.</summary>
+    public decimal NaLoja(decimal quantidadeDoFornecedor) => decimal.Round(quantidadeDoFornecedor * FatorConversao, 3);
+
+    /// <summary>A unidade como fica gravada (cortada no tamanho da coluna), para comparar com a de outra nota.</summary>
+    public static string? CortarUnidade(string? unidade) => Cortar(unidade, TamanhoMaximoUnidade);
 
     private ItemDaNota() { }
 
@@ -123,20 +139,36 @@ public class ItemDaNota
         CodigoFornecedor = Cortar(codigoFornecedor, TamanhoMaximoCodigo) ?? "?";
         Descricao = Cortar(descricao, TamanhoMaximoDescricao) ?? "(sem descrição)";
         Gtin = gtin is { Length: >= 8 and <= 14 } g && g.All(char.IsAsciiDigit) ? g : null;
-        UnidadeComercial = Cortar(unidadeComercial, 6);
+        UnidadeComercial = CortarUnidade(unidadeComercial);
         Quantidade = decimal.Round(quantidade, 3);
         ValorUnitario = decimal.Round(valorUnitario, 4);
-        LoteCodigo = Cortar(loteCodigo, 40);
+        LoteCodigo = Cortar(loteCodigo, Lote.TamanhoMaximoCodigo);
         Validade = validade;
     }
 
     internal void LigarANota(Guid notaId) => NotaEntradaId = notaId;
+
+    /// <summary>
+    /// Guarda os lotes do item para a entrada no estoque, hoje ou quando a
+    /// mercadoria chegar. Só divide quando os lotes somam a quantidade do item;
+    /// se não somam, a nota está estranha e tudo entra no primeiro lote.
+    /// </summary>
+    public void DefinirRastros(IEnumerable<(string? Lote, decimal? Quantidade, DateOnly? Validade)> rastros)
+    {
+        var lista = rastros.ToList();
+        _rastros.Clear();
+        if (lista.Count < 2 || lista.Any(r => r.Quantidade is not > 0) || lista.Sum(r => r.Quantidade!.Value) != Quantidade)
+            return;
+        _rastros.AddRange(lista.Select(r => new RastroDoItem(Cortar(r.Lote, Lote.TamanhoMaximoCodigo), r.Quantidade!.Value, r.Validade)));
+    }
 
     /// <summary>Liga ao produto da loja, com o fator de conversão e o custo de cada unidade da loja.</summary>
     public void Vincular(Produto produto, decimal fator, decimal custoTotalDoItem)
     {
         if (fator <= 0)
             throw new ArgumentException($"O fator do item {NumeroItem} tem que ser maior que zero.", nameof(fator));
+        if (decimal.Round(Quantidade * decimal.Round(fator, 4), 3) == 0)
+            throw new ArgumentException($"Com esse fator, o item {NumeroItem} não daria nada no estoque.", nameof(fator));
         ProdutoId = produto.Id;
         FatorConversao = decimal.Round(fator, 4);
         CustoUnitarioLoja = decimal.Round(custoTotalDoItem / QuantidadeNaLoja, 4);
@@ -148,6 +180,23 @@ public class ItemDaNota
             return null;
         var limpo = texto.Trim();
         return limpo.Length <= maximo ? limpo : limpo[..maximo];
+    }
+}
+
+/// <summary>Um dos lotes de um item da nota, na quantidade do fornecedor.</summary>
+public class RastroDoItem
+{
+    public string? Lote { get; private set; }
+    public decimal Quantidade { get; private set; }
+    public DateOnly? Validade { get; private set; }
+
+    private RastroDoItem() { }
+
+    internal RastroDoItem(string? lote, decimal quantidade, DateOnly? validade)
+    {
+        Lote = lote;
+        Quantidade = decimal.Round(quantidade, 3);
+        Validade = validade;
     }
 }
 

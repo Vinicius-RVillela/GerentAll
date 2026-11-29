@@ -1,7 +1,7 @@
 // RASCUNHO. Os dados entre colchetes precisam ser preenchidos, e os textos
 // devem passar por revisão jurídica antes de o GerentAll ser vendido.
 
-const String dataDosTextos = '28/11/2026';
+const String dataDosTextos = '29/11/2026';
 
 /// Um trecho dos textos: título e parágrafos.
 class Secao {
@@ -23,7 +23,11 @@ const List<Secao> politicaDePrivacidade = [
       'e se deu certo.\n'
       '• Cadastros do mercadinho: fornecedores (CNPJ ou, se for pessoa física, CPF; '
       'razão social ou nome; nome fantasia; telefone e e-mail comerciais; endereço '
-      'fiscal e dados de tributação) e categorias de produtos.'),
+      'fiscal e dados de tributação) e categorias de produtos.\n'
+      '• Notas fiscais de compra: número, chave de acesso, emitente e itens. '
+      'O arquivo XML não é guardado, só esses dados.\n'
+      '• Histórico: quem mudou o preço ou o cadastro de cada produto e quem fez cada '
+      'movimentação de estoque.'),
   Secao('Para que usamos',
       '• Identificar quem entra no sistema e o que pode fazer (execução do contrato, art. 7º, V).\n'
       '• Proteger as contas contra tentativas de invasão, bloqueando após várias '
@@ -41,12 +45,18 @@ const List<Secao> politicaDePrivacidade = [
   Secao('Por quanto tempo',
       '• Dados de usuários: enquanto a conta existir. Usuários desativados ficam '
       'guardados para manter o histórico de quem fez cada movimentação.\n'
-      '• Registro de acesso: 6 meses, como exige o Marco Civil da Internet (art. 15).\n'
-      '• Código de troca de senha: 15 minutos, e só na memória do servidor.'),
+      '• Registro de acesso: 6 meses, como exige o Marco Civil da Internet (art. 15). '
+      'Depois disso o sistema apaga sozinho.\n'
+      '• Código de troca de senha: vale 15 minutos. Quando o e-mail é gravado em '
+      'arquivo no servidor (sem serviço de e-mail), o arquivo é apagado em 7 dias.\n'
+      '• Fornecedores e notas fiscais: enquanto o mercadinho precisar guardar as notas '
+      '(obrigação fiscal de 5 anos). Fornecedor sem nota importada pode ser apagado '
+      'a pedido dele.'),
   Secao('Como protegemos',
       'Senhas com hash PBKDF2, acesso só com login, bloqueio após 5 senhas erradas, '
-      'limite de tentativas por minuto e registro de cada acesso. O servidor só '
-      'aceita conexões protegidas.'),
+      'limite de tentativas por minuto e registro de cada acesso. Trocar a senha '
+      'encerra os logins abertos em todos os computadores. Quando o servidor fica '
+      'em outra máquina, a conexão passa por uma rede privada criptografada ou por HTTPS.'),
   Secao('Seus direitos (art. 18 da LGPD)',
       'Você pode pedir: confirmação de que tratamos seus dados, acesso a eles, '
       'correção, anonimização ou eliminação do que for desnecessário, portabilidade, '

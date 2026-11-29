@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -22,16 +23,23 @@ class AtualizacaoDialogo extends StatefulWidget {
     super.key,
     required this.api,
     this.iniciar = _iniciarNoComputador,
-    this.arquivoExiste = _existe,
+    this.atualizadorLocal = _atualizadorDaInstalacao,
   });
 
   final ApiCliente api;
   final IniciarAtualizador iniciar;
 
-  /// O atualizador precisa estar nesta máquina (a API roda aqui).
-  final bool Function(String caminho) arquivoExiste;
+  /// O atualizador.sh da instalação deste programa, ou null se não houver
+  /// (rodando pelo código-fonte). Só ele pode ser chamado: o caminho que a
+  /// API devolve é conferido contra este, nunca usado direto.
+  final String? Function() atualizadorLocal;
 
-  static bool _existe(String caminho) => File(caminho).existsSync();
+  // Instalado: <base>/app/gerentall_app e <base>/atualizador.sh.
+  static String? _atualizadorDaInstalacao() {
+    final base = File(Platform.resolvedExecutable).parent.parent.path;
+    final caminho = '$base/atualizador.sh';
+    return File(caminho).existsSync() ? caminho : null;
+  }
 
   @override
   State<AtualizacaoDialogo> createState() => _AtualizacaoDialogoState();
@@ -69,9 +77,14 @@ class _AtualizacaoDialogoState extends State<AtualizacaoDialogo> {
     setState(() => _etapa = _Etapa.baixando);
     try {
       final p = await widget.api.prepararAtualizacao(versaoDoApp);
-      if (!widget.arquivoExiste(p.atualizador)) {
-        _falhou('A atualização foi baixada no servidor, mas a API roda em outra máquina: '
-            'termine a instalação por lá.');
+      final local = widget.atualizadorLocal();
+      final daMesmaInstalacao = local != null &&
+          p.atualizador == local &&
+          p.pasta.startsWith('${File(local).parent.path}/atualizacao/') &&
+          !p.pasta.contains('..');
+      if (!daMesmaInstalacao) {
+        _falhou('A atualização foi baixada no servidor, mas a API roda em outra máquina '
+            '(ou este programa não é o instalado junto com ela): termine a instalação por lá.');
         return;
       }
       if (mounted) setState(() => _etapa = _Etapa.reiniciando);
@@ -202,8 +215,8 @@ String? lerResultadoDaUltimaAtualizacao() {
     if (!arquivo.existsSync()) return null;
     final texto = arquivo.readAsStringSync();
     arquivo.renameSync('${arquivo.path}.lido');
-    final mensagem = RegExp(r'"mensagem":\s*"([^"]*)"').firstMatch(texto)?.group(1);
-    return mensagem;
+    final json = jsonDecode(texto);
+    return json is Map && json['mensagem'] is String ? json['mensagem'] as String : null;
   } on Object {
     return null;
   }

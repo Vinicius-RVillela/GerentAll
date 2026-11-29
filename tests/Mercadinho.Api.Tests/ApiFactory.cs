@@ -2,8 +2,10 @@ using System.Net.Http.Headers;
 using Mercadinho.Application.Autenticacao;
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Enums;
+using Mercadinho.Api.Tests.Autenticacao;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mercadinho.Api.Tests;
@@ -25,13 +27,21 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Email:Provedor", "Arquivo");
         // Sem as raízes da ICP-Brasil: o resultado não depende do que está instalado na máquina.
         builder.UseSetting("Nfe:CertificadosIcpBrasil", Path.Combine(Path.GetTempPath(), "gerentall-sem-icp"));
+        // Cada requisição confere o carimbo do token no cadastro de usuários:
+        // os usuários de mentira dos testes ficam aqui.
+        builder.ConfigureTestServices(s => s.AddSingleton<IUsuarioRepositorio, UsuarioRepositorioEmMemoria>());
     }
 
     /// <summary>Cabeçalho Authorization com um token válido de um Admin de mentira.</summary>
-    public static AuthenticationHeaderValue CabecalhoDeAdmin(IServiceProvider servicos)
+    public static AuthenticationHeaderValue CabecalhoDeAdmin(IServiceProvider servicos) =>
+        Cabecalho(servicos, new Usuario("Admin de teste", "admin@teste.local", "hash-qualquer", Perfil.Admin));
+
+    /// <summary>Cadastra o usuário no repositório de mentira e devolve o cabeçalho com o token dele.</summary>
+    public static AuthenticationHeaderValue Cabecalho(IServiceProvider servicos, Usuario usuario)
     {
-        var admin = new Usuario("Admin de teste", "admin@teste.local", "hash-qualquer", Perfil.Admin);
-        var token = servicos.GetRequiredService<IGeradorDeToken>().Gerar(admin);
+        if (servicos.GetRequiredService<IUsuarioRepositorio>() is UsuarioRepositorioEmMemoria repositorio)
+            repositorio.Adicionar(usuario);
+        var token = servicos.GetRequiredService<IGeradorDeToken>().Gerar(usuario);
         return new AuthenticationHeaderValue("Bearer", token.Token);
     }
 }

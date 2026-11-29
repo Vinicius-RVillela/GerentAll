@@ -131,6 +131,23 @@ public class AutenticacaoApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Token_antigo_cai_quando_a_senha_muda_ou_o_usuario_e_desativado()
+    {
+        var sessao = await (await Login("Villela", SenhaDoAdmin)).Content.ReadFromJsonAsync<SessaoDto>();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sessao!.Token);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/fornecedores")).StatusCode);
+
+        var villela = _usuarios.Usuarios.Single(u => u.Nome == "Villela");
+        villela.DefinirSenhaHash(villela.SenhaHash + "x");   // senha nova: carimbo novo
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/fornecedores")).StatusCode);
+
+        var nova = await (await Login("Ana Souza", "senha-da-ana-1")).Content.ReadFromJsonAsync<SessaoDto>();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", nova!.Token);
+        _usuarios.Usuarios.Single(u => u.Nome == "Ana Souza").Desativar();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/fornecedores")).StatusCode);
+    }
+
+    [Fact]
     public async Task Token_falso_e_recusado()
     {
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "abc.def.ghi");

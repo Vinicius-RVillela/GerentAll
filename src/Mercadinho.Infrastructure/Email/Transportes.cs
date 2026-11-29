@@ -59,12 +59,35 @@ public class TransporteEmArquivo(ILogger<TransporteEmArquivo> log) : ITransporte
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "GerentAll", "emails");
 
+    /// <summary>Os e-mails têm código de redefinição de senha: não ficam guardados para sempre.</summary>
+    public static readonly TimeSpan TempoGuardado = TimeSpan.FromDays(7);
+
     public async Task EnviarAsync(MensagemDeEmail m, CancellationToken ct)
     {
-        Directory.CreateDirectory(Pasta);
+        PrepararPasta();
         var nome = Path.Combine(Pasta, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"[..24]);
         await File.WriteAllTextAsync(nome + ".txt", $"Para: {m.Para}\nAssunto: {m.Assunto}\n\n{m.Texto}", ct);
         await File.WriteAllTextAsync(nome + ".html", m.Html, ct);
         log.LogInformation("E-mail salvo em {Arquivo}.txt (e .html)", nome);
+    }
+
+    // Pasta só do usuário que roda a API, e sem os e-mails mais velhos que TempoGuardado.
+    private static void PrepararPasta()
+    {
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(Pasta);
+        else
+        {
+            const UnixFileMode SoODono = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            Directory.CreateDirectory(Pasta, SoODono);
+            File.SetUnixFileMode(Pasta, SoODono);
+        }
+
+        var limite = DateTime.UtcNow - TempoGuardado;
+        foreach (var antigo in new DirectoryInfo(Pasta).EnumerateFiles().Where(f => f.LastWriteTimeUtc < limite))
+        {
+            try { antigo.Delete(); }
+            catch (IOException) { /* outro processo usando: fica para a próxima */ }
+        }
     }
 }

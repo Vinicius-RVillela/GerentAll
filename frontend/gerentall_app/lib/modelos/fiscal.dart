@@ -321,6 +321,12 @@ class Loja {
 String dataBr(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
+/// "28/11/2026 15:04", na hora deste computador.
+String dataHoraBr(DateTime d) {
+  final l = d.toLocal();
+  return '${dataBr(l)} ${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+}
+
 /// "2026-11-28", como o DateOnly do C#.
 String dataIso(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

@@ -9,6 +9,7 @@ using Mercadinho.Domain.Enums;
 using Mercadinho.Domain.Estoque;
 using Mercadinho.Domain.Fiscal;
 using Mercadinho.Domain.Notas;
+using Mercadinho.Domain.Precos;
 using Mercadinho.Domain.ValueObjects;
 
 namespace Mercadinho.Application.Notas;
@@ -46,7 +47,7 @@ public class NotaFiscalService(
             var rastro = item.Rastros.FirstOrDefault();
             itens.Add(new ItemDaPreviaDto(
                 item.NumeroItem, item.CodigoFornecedor, item.Descricao, item.Gtin, item.Ncm, item.Cfop,
-                item.UnidadeComercial, item.QuantidadeComercial, item.ValorUnitario, decimal.Round(item.CustoTotal, 2),
+                item.UnidadeComercial, item.QuantidadeComercial, item.ValorUnitario, Arredondar.Centavos(item.CustoTotal),
                 fator, rastro?.Lote, rastro?.Validade, item.CreditoIcmsSimples, item.IcmsSt, sugerido));
         }
 
@@ -74,8 +75,11 @@ public class NotaFiscalService(
         var fornecedor = await AcharFornecedor(nfe.Emitente, ct) ?? CriarFornecedor(nfe.Emitente);
         var nota = new NotaDeEntrada(nfe.Chave, fornecedor, nfe.Numero, nfe.Serie, nfe.Emissao, nfe.ValorTotal, usuarioId, agora);
 
+        if (pedido.Itens.GroupBy(i => i.NumeroItem).FirstOrDefault(g => g.Count() > 1) is { } repetido)
+            throw new ArgumentException($"O item {repetido.Key} veio mais de uma vez no pedido.", "itens");
         var decisoes = pedido.Itens.ToDictionary(i => i.NumeroItem);
         var produtosDaNota = new Dictionary<int, Produto>();
+        var eansNovos = new HashSet<CodigoBarras>();
         foreach (var lido in nfe.Itens)
         {
             if (!decisoes.TryGetValue(lido.NumeroItem, out var decisao))
@@ -84,13 +88,15 @@ public class NotaFiscalService(
             var rastro = lido.Rastros.FirstOrDefault();
             var item = nota.AdicionarItem(new ItemDaNota(lido.NumeroItem, lido.CodigoFornecedor, lido.Descricao, lido.Gtin,
                 lido.UnidadeComercial, lido.QuantidadeComercial, lido.ValorUnitario, rastro?.Lote, rastro?.Validade));
+            item.DefinirRastros(lido.Rastros.Select(r => (r.Lote, r.Quantidade, r.Validade)));
             if (decisao.Ignorar)
                 continue;
 
-            var produto = await ProdutoDoItem(decisao, lido, fornecedor, ct);
+            var (produto, novo) = await ProdutoDoItem(decisao, lido, fornecedor, eansNovos, ct);
             item.Vincular(produto, decisao.Fator, lido.CustoTotal);
-            if (decisao.AtualizarCusto && item.CustoUnitarioLoja is { } custo)
-                produto.DefinirPrecos(Centavos(custo), produto.PrecoVenda);
+            // Produto novo nasce com o custo da nota; o que já existia, só se pediram.
+            if ((novo || decisao.AtualizarCusto) && item.CustoUnitarioLoja is { } custo)
+                produto.DefinirPrecos(Arredondar.Centavos(custo), produto.PrecoVenda);
             if (produto.FornecedorId is null)
                 produto.DefinirFornecedor(fornecedor);
             produtosDaNota[lido.NumeroItem] = produto;
@@ -98,7 +104,7 @@ public class NotaFiscalService(
 
         notas.Adicionar(nota);
         if (pedido.DarEntrada)
-            await DarEntrada(nota, nfe, produtosDaNota, usuarioId, agora, ct);
+            await DarEntrada(nota, produtosDaNota, usuarioId, agora, ct);
 
         await notas.SalvarAsync(ct);
         return Dto(nota, fornecedor, produtosDaNota.Values, comItens: true);
@@ -114,13 +120,14 @@ public class NotaFiscalService(
             vinculados[item.NumeroItem] = await produtos.BuscarAsync(item.ProdutoId!.Value, ct)
                 ?? throw new ArgumentException($"O produto do item {item.NumeroItem} não existe mais.");
 
-        await DarEntrada(nota, null, vinculados, usuarioId, agora, ct);
+        await DarEntrada(nota, vinculados, usuarioId, agora, ct);
         await notas.SalvarAsync(ct);
         return Dto(nota, nota.Fornecedor, vinculados.Values, comItens: true);
     }
 
     public async Task<List<NotaDto>> ListarAsync(StatusDaNota? status, CancellationToken ct) =>
-        (await notas.ListarAsync(status, ct)).Select(n => Dto(n, n.Fornecedor, [], comItens: false)).ToList();
+        (await notas.ListarAsync(status, ct))
+            .Select(r => Dto(r.Nota, r.Nota.Fornecedor, [], comItens: false, quantidadeDeItens: r.QuantidadeDeItens)).ToList();
 
     public async Task<NotaDto> BuscarAsync(Guid id, CancellationToken ct)
     {
@@ -134,7 +141,7 @@ public class NotaFiscalService(
 
     // -----------------------------------------------------------------
 
-    private async Task DarEntrada(NotaDeEntrada nota, NfeLida? nfe, Dictionary<int, Produto> produtosDaNota,
+    private async Task DarEntrada(NotaDeEntrada nota, Dictionary<int, Produto> produtosDaNota,
         Guid usuarioId, DateTime agora, CancellationToken ct)
     {
         nota.Receber(usuarioId, agora);
@@ -142,57 +149,48 @@ public class NotaFiscalService(
         {
             var produto = produtosDaNota[item.NumeroItem];
             // Vários lotes no mesmo item (rastro): uma entrada para cada um.
-            var rastros = nfe?.Itens.First(i => i.NumeroItem == item.NumeroItem).Rastros ?? [];
-            var somaDosLotes = rastros.Sum(r => r.Quantidade ?? 0);
-            if (rastros.Count > 1 && somaDosLotes == item.Quantidade)
+            foreach (var r in item.Rastros)
             {
-                foreach (var r in rastros)
-                {
-                    var lote = await Lote(produto, r.Lote, r.Validade, ct);
-                    estoque.Adicionar(MovimentacaoDeEstoque.Entrada(produto,
-                        decimal.Round(r.Quantidade!.Value * item.FatorConversao, 3), item.CustoUnitarioLoja,
-                        usuarioId, agora, lote, nota.Id));
-                }
-                continue;
+                var lote = await estoque.LoteParaEntradaAsync(produto.Id, r.Lote, r.Validade, ct);
+                estoque.Adicionar(MovimentacaoDeEstoque.Entrada(produto, item.NaLoja(r.Quantidade), item.CustoUnitarioLoja,
+                    usuarioId, agora, lote, nota.Id));
             }
-            var unico = await Lote(produto, item.LoteCodigo, item.Validade, ct);
+            if (item.Rastros.Count > 0)
+                continue;
+            var unico = await estoque.LoteParaEntradaAsync(produto.Id, item.LoteCodigo, item.Validade, ct);
             estoque.Adicionar(MovimentacaoDeEstoque.Entrada(produto, item.QuantidadeNaLoja, item.CustoUnitarioLoja,
                 usuarioId, agora, unico, nota.Id));
         }
     }
 
-    private async Task<Lote?> Lote(Produto produto, string? codigo, DateOnly? validade, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(codigo) && validade is null)
-            return null;
-        var limpo = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim();
-        if (await estoque.AcharLoteAsync(produto.Id, limpo, validade, ct) is { } existente)
-            return existente;
-        var novo = new Lote(produto.Id, limpo, validade);
-        estoque.Adicionar(novo);
-        return novo;
-    }
-
-    private async Task<Produto> ProdutoDoItem(ItemParaImportar decisao, ItemLido lido, Fornecedor fornecedor, CancellationToken ct)
+    /// <param name="eansNovos">
+    /// Códigos de barras dos produtos novos desta nota: o banco ainda não os
+    /// vê, e o mesmo EAN em duas linhas fica só no primeiro produto.
+    /// </param>
+    private async Task<(Produto Produto, bool Novo)> ProdutoDoItem(ItemParaImportar decisao, ItemLido lido,
+        Fornecedor fornecedor, HashSet<CodigoBarras> eansNovos, CancellationToken ct)
     {
         if (decisao.ProdutoId is { } id)
-            return await produtos.BuscarAsync(id, ct)
-                ?? throw new ArgumentException($"O produto escolhido para o item {lido.NumeroItem} não existe.", "itens");
+            return (await produtos.BuscarAsync(id, ct)
+                ?? throw new ArgumentException($"O produto escolhido para o item {lido.NumeroItem} não existe.", "itens"), false);
 
         if (decisao.NovoProduto is not { } novo)
             throw new ArgumentException($"Escolha um produto para o item {lido.NumeroItem} ou marque para ignorar.", "itens");
 
         CodigoBarras? ean = null;
         if (novo.UsarCodigoDeBarras && CodigoBarras.TentarCriar(lido.Gtin, out var lidoEan)
+            && !eansNovos.Contains(lidoEan)
             && !await produtos.CodigoBarrasEmUsoAsync(lidoEan, null, ct))
+        {
             ean = lidoEan;
+            eansNovos.Add(lidoEan);
+        }
 
-        var quantidadeNaLoja = lido.QuantidadeComercial * decisao.Fator;
-        var custo = quantidadeNaLoja > 0 ? Centavos(lido.CustoTotal / quantidadeNaLoja) : 0;
-        var produto = new Produto(novo.Nome, novo.Unidade, custo, novo.PrecoVenda, ean);
+        // O custo vem do item da nota, depois de ligar (ImportarAsync).
+        var produto = new Produto(novo.Nome, novo.Unidade, 0, novo.PrecoVenda, ean);
         produto.DefinirFornecedor(fornecedor);
         produtos.Adicionar(produto);
-        return produto;
+        return (produto, true);
     }
 
     private async Task<(ProdutoSugeridoDto?, decimal)> Sugerir(ItemLido item, Fornecedor? fornecedor, CancellationToken ct)
@@ -204,20 +202,15 @@ public class NotaFiscalService(
             && await produtos.BuscarAsync(anterior.ProdutoId, ct) is { } jaUsado)
         {
             // O fator da última nota só vale se ele vendeu na mesma unidade (CX, FD...).
-            var mesmaUnidade = string.Equals(anterior.UnidadeComercial, item.UnidadeComercial, StringComparison.OrdinalIgnoreCase);
+            var mesmaUnidade = string.Equals(anterior.UnidadeComercial, ItemDaNota.CortarUnidade(item.UnidadeComercial),
+                StringComparison.OrdinalIgnoreCase);
             return (Sugerido(jaUsado, "Nota anterior deste fornecedor"), mesmaUnidade ? anterior.Fator : fator);
         }
 
-        if (CodigoBarras.TentarCriar(item.Gtin, out var ean))
-        {
-            var achados = await produtos.ListarAsync(new FiltroDeProdutos(ean.Valor, IncluirInativos: true), ct);
-            if (achados.FirstOrDefault() is { } pelaBarra)
-                return (Sugerido(pelaBarra, "Código de barras"), fator);
-        }
+        if (CodigoBarras.TentarCriar(item.Gtin, out var ean) && await produtos.BuscarPorCodigoBarrasAsync(ean, ct) is { } pelaBarra)
+            return (Sugerido(pelaBarra, "Código de barras"), fator);
         return (null, fator);
     }
-
-    private static decimal Centavos(decimal valor) => decimal.Round(valor, 2, MidpointRounding.AwayFromZero);
 
     // Caixa com 12: uCom "CX", qCom 2, uTrib "UN", qTrib 24 → fator 12.
     private static decimal FatorPelaUnidadeTributavel(ItemLido item) =>
@@ -239,10 +232,7 @@ public class NotaFiscalService(
     private async Task<Fornecedor?> AcharFornecedor(EmitenteLido e, CancellationToken ct)
     {
         var documento = e.Cnpj ?? e.Cpf;
-        if (documento is null)
-            return null;
-        var achados = await fornecedores.ListarAsync(documento, incluirInativos: true, ct);
-        return achados.FirstOrDefault(f => f.Documento == documento);
+        return documento is null ? null : await fornecedores.BuscarPorDocumentoAsync(documento, ct);
     }
 
     private Fornecedor CriarFornecedor(EmitenteLido e)
@@ -319,11 +309,12 @@ public class NotaFiscalService(
         return avisos;
     }
 
-    private static NotaDto Dto(NotaDeEntrada n, Fornecedor? f, IEnumerable<Produto> produtosDaNota, bool comItens)
+    private static NotaDto Dto(NotaDeEntrada n, Fornecedor? f, IEnumerable<Produto> produtosDaNota, bool comItens,
+        int? quantidadeDeItens = null)
     {
         var porId = produtosDaNota.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
         return new NotaDto(n.Id, n.ChaveAcesso.Valor, n.Numero, n.Serie, n.DataEmissao, n.ValorTotal, n.Status,
-            n.FornecedorId, f?.Codigo, f?.NomeFantasia ?? f?.RazaoSocial, n.ImportadaEm, n.RecebidaEm, n.Itens.Count,
+            n.FornecedorId, f?.Codigo, f?.NomeFantasia ?? f?.RazaoSocial, n.ImportadaEm, n.RecebidaEm, quantidadeDeItens ?? n.Itens.Count,
             comItens
                 ? n.Itens.OrderBy(i => i.NumeroItem).Select(i =>
                 {

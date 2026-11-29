@@ -38,12 +38,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
             await Database.OpenConnectionAsync(ct);
         try
         {
-            var quem = new MySql.Data.MySqlClient.MySqlParameter("quem", MySql.Data.MySqlClient.MySqlDbType.VarChar)
-            {
-                Value = (object?)usuario?.Id?.ToString() ?? DBNull.Value,
-            };
-            await Database.ExecuteSqlRawAsync("SET @usuario_id = @quem", [quem], ct);
+            await Database.ExecuteSqlRawAsync("SET @usuario_id = @quem", [ParametroDoUsuario()], ct);
             return await base.SaveChangesAsync(aceitarTudo, ct);
+        }
+        catch (DbUpdateException e) when (Traduzir(e) is { } traduzida)
+        {
+            throw traduzida;
         }
         finally
         {
@@ -51,6 +51,62 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
                 await Database.CloseConnectionAsync();
         }
     }
+
+    // O mesmo para quem gravar sem async: sem o SET, o histórico pegaria o
+    // usuário que ficou na conexão do pool.
+    public override int SaveChanges(bool aceitarTudo)
+    {
+        if (!Database.IsRelational())
+            return base.SaveChanges(aceitarTudo);
+
+        var abriuAqui = Database.GetDbConnection().State != ConnectionState.Open;
+        if (abriuAqui)
+            Database.OpenConnection();
+        try
+        {
+            Database.ExecuteSqlRaw("SET @usuario_id = @quem", [ParametroDoUsuario()]);
+            return base.SaveChanges(aceitarTudo);
+        }
+        catch (DbUpdateException e) when (Traduzir(e) is { } traduzida)
+        {
+            throw traduzida;
+        }
+        finally
+        {
+            if (abriuAqui)
+                Database.CloseConnection();
+        }
+    }
+
+    // Nome do índice único → o que dizer para quem usa. O serviço já confere
+    // antes; isto cobre duas gravações ao mesmo tempo.
+    private static readonly Dictionary<string, string> Repetidos = new()
+    {
+        ["uq_nota_chave"] = "Esta nota já foi importada.",
+        ["uq_produto_codigo_barras"] = "Já existe um produto com este código de barras.",
+        ["uq_produto_codigo"] = "Outro produto acabou de pegar este código. Tente salvar de novo.",
+        ["uq_fornecedor_cnpj"] = "Já existe um fornecedor com este CNPJ.",
+        ["uq_fornecedor_cpf"] = "Já existe um fornecedor com este CPF.",
+        ["uq_fornecedor_codigo"] = "Outro fornecedor acabou de pegar este código. Tente salvar de novo.",
+        ["uq_categoria_nome"] = "Já existe uma categoria com este nome.",
+        ["uq_usuario_email"] = "Já existe um usuário com este e-mail.",
+    };
+
+    /// <summary>
+    /// Erros do banco que têm resposta para o usuário: SIGNAL dos triggers
+    /// (a mensagem já é escrita para gente) e índice único repetido.
+    /// </summary>
+    private static Exception? Traduzir(DbUpdateException e) => e.InnerException switch
+    {
+        MySql.Data.MySqlClient.MySqlException { SqlState: "45000" } regra => new RegraDoBancoException(regra.Message),
+        MySql.Data.MySqlClient.MySqlException { Number: 1062 } repetido =>
+            new ConflitoException(Repetidos.FirstOrDefault(r => repetido.Message.Contains(r.Key)).Value
+                                  ?? "Já existe um registro com este valor."),
+        _ => null,
+    };
+
+    private MySql.Data.MySqlClient.MySqlParameter ParametroDoUsuario() =>
+        new("quem", MySql.Data.MySqlClient.MySqlDbType.VarChar) { Value = (object?)usuario?.Id?.ToString() ?? DBNull.Value };
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

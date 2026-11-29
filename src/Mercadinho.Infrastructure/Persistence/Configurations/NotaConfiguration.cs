@@ -1,4 +1,5 @@
 using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.Estoque;
 using Mercadinho.Domain.Notas;
 using Mercadinho.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -31,9 +32,9 @@ public class NotaDeEntradaConfiguration : IEntityTypeConfiguration<NotaDeEntrada
         builder.Property(n => n.ValorTotal).HasColumnName("valor_total").HasPrecision(12, 2);
         builder.Property(n => n.Status).HasColumnName("status").HasConversion(
             s => NoBanco[s], t => NoBanco.First(p => p.Value == t).Key);
-        builder.Property(n => n.ImportadaEm).HasColumnName("importada_em");
+        builder.Property(n => n.ImportadaEm).HasColumnName("importada_em").HasConversion(Datas.Utc);
         builder.Property(n => n.ImportadaPor).HasColumnName("importada_por");
-        builder.Property(n => n.RecebidaEm).HasColumnName("recebida_em");
+        builder.Property(n => n.RecebidaEm).HasColumnName("recebida_em").HasConversion(Datas.UtcOpcional);
         builder.Property(n => n.RecebidaPor).HasColumnName("recebida_por");
         builder.HasMany(n => n.Itens).WithOne().HasForeignKey(i => i.NotaEntradaId);
         builder.Navigation(n => n.Itens).HasField("_itens").UsePropertyAccessMode(PropertyAccessMode.Field);
@@ -52,7 +53,7 @@ public class ItemDaNotaConfiguration : IEntityTypeConfiguration<ItemDaNota>
         builder.Property(i => i.CodigoFornecedor).HasColumnName("codigo_fornecedor").HasMaxLength(ItemDaNota.TamanhoMaximoCodigo);
         builder.Property(i => i.Descricao).HasColumnName("descricao").HasMaxLength(ItemDaNota.TamanhoMaximoDescricao);
         builder.Property(i => i.Gtin).HasColumnName("gtin").HasMaxLength(14);
-        builder.Property(i => i.UnidadeComercial).HasColumnName("unidade_comercial").HasMaxLength(6);
+        builder.Property(i => i.UnidadeComercial).HasColumnName("unidade_comercial").HasMaxLength(ItemDaNota.TamanhoMaximoUnidade);
         builder.Property(i => i.Quantidade).HasColumnName("quantidade").HasPrecision(12, 3);
         builder.Property(i => i.ValorUnitario).HasColumnName("valor_unitario").HasPrecision(14, 4);
         builder.Property(i => i.FatorConversao).HasColumnName("fator_conversao").HasPrecision(12, 4);
@@ -62,5 +63,18 @@ public class ItemDaNotaConfiguration : IEntityTypeConfiguration<ItemDaNota>
         builder.Property(i => i.LoteCodigo).HasColumnName("lote_codigo").HasMaxLength(40);
         builder.Property(i => i.Validade).HasColumnName("validade").HasColumnType("date").HasConversion(Datas.Converter);
         builder.Ignore(i => i.QuantidadeNaLoja);
+
+        builder.OwnsMany(i => i.Rastros, r =>
+        {
+            r.ToTable("nota_entrada_item_lote");
+            r.WithOwner().HasForeignKey("ItemId");
+            r.Property<long>("ItemId").HasColumnName("nota_entrada_item_id");
+            r.Property<long>("Id").HasColumnName("id").ValueGeneratedOnAdd();
+            r.HasKey("Id");
+            r.Property(x => x.Lote).HasColumnName("lote_codigo").HasMaxLength(Lote.TamanhoMaximoCodigo);
+            r.Property(x => x.Quantidade).HasColumnName("quantidade").HasPrecision(12, 3);
+            r.Property(x => x.Validade).HasColumnName("validade").HasColumnType("date").HasConversion(Datas.Converter);
+        });
+        builder.Navigation(i => i.Rastros).HasField("_rastros").UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

@@ -22,6 +22,11 @@ public class UsuarioRepositorioEmMemoria : IUsuarioRepositorio
         return Task.FromResult(porNome.Count == 1 ? porNome[0] : null);
     }
 
+    public Task<(Guid Carimbo, bool Ativo)?> SituacaoDoLoginAsync(Guid usuarioId, CancellationToken ct) =>
+        Task.FromResult(Usuarios.FirstOrDefault(u => u.Id == usuarioId) is { } u
+            ? ((Guid, bool)?)(u.CarimboSeguranca, u.Ativo)
+            : null);
+
     public void Adicionar(Usuario usuario) => Usuarios.Add(usuario);
 
     public void RegistrarAcesso(RegistroDeAcesso registro) => Acessos.Add(registro);

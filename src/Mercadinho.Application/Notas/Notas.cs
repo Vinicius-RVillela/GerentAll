@@ -114,7 +114,8 @@ public interface INotaRepositorio
     /// <summary>A nota com os itens e o fornecedor.</summary>
     Task<NotaDeEntrada?> BuscarAsync(Guid id, CancellationToken ct);
 
-    Task<List<NotaDeEntrada>> ListarAsync(StatusDaNota? status, CancellationToken ct);
+    /// <summary>As notas mais recentes, sem os itens (só quantos são).</summary>
+    Task<List<NotaResumida>> ListarAsync(StatusDaNota? status, CancellationToken ct);
 
     /// <summary>
     /// Como este código do fornecedor foi ligado da última vez: o produto
@@ -126,3 +127,6 @@ public interface INotaRepositorio
 
     Task SalvarAsync(CancellationToken ct);
 }
+
+/// <summary>Uma nota da lista: o cabeçalho, com o fornecedor, e quantos itens ela tem.</summary>
+public record NotaResumida(NotaDeEntrada Nota, int QuantidadeDeItens);

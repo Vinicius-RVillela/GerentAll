@@ -22,6 +22,13 @@ public class UsuarioRepositorio(AppDbContext db) : IUsuarioRepositorio
         return porNome.Count == 1 ? porNome[0] : null;
     }
 
+    public async Task<(Guid Carimbo, bool Ativo)?> SituacaoDoLoginAsync(Guid usuarioId, CancellationToken ct)
+    {
+        var u = await db.Usuarios.AsNoTracking().Where(x => x.Id == usuarioId)
+            .Select(x => new { x.CarimboSeguranca, x.Ativo }).FirstOrDefaultAsync(ct);
+        return u is null ? null : (u.CarimboSeguranca, u.Ativo);
+    }
+
     public void Adicionar(Usuario usuario) => db.Usuarios.Add(usuario);
 
     public void RegistrarAcesso(RegistroDeAcesso registro) => db.RegistrosDeAcesso.Add(registro);

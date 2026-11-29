@@ -4,10 +4,11 @@
 #
 # Uso: atualizador.sh <pasta-da-atualizacao> [pid-do-programa]
 #
-# Passos: espera o programa fechar; se a API mudou, para a API, roda os
-# scripts novos do banco, troca a pasta da API e sobe de novo; se ela não
-# responder em 60 s, volta a versão anterior. Depois troca o programa e
-# abre de novo. Tudo fica em atualizacao/atualizador.log.
+# Passos: espera o programa fechar; se a API mudou, para a API, faz um
+# backup do banco, roda os scripts novos do banco, troca a pasta da API e
+# sobe de novo; se ela não responder em 60 s, volta a versão anterior (pasta
+# e banco). Depois troca o programa e abre de novo. Tudo fica em
+# atualizacao/atualizador.log.
 set -uo pipefail
 
 BASE="$(cd "$(dirname "$0")" && pwd)"
@@ -20,7 +21,8 @@ mkdir -p "$BASE/atualizacao"
 exec >>"$LOG" 2>&1
 echo "=== $(date '+%F %T') atualização a partir de $PASTA"
 
-plano() { python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$PASTA/plano.json" "$1"; }
+# json.dumps: true/false e textos saem como no JSON, não como no Python.
+plano() { python3 -I -c "import json,sys; v=json.load(open(sys.argv[1]))[sys.argv[2]]; print(v if isinstance(v,str) else json.dumps(v))" "$PASTA/plano.json" "$1"; }
 VERSAO="$(plano versao)"
 ATUALIZA_API="$(plano atualizaApi)"
 ATUALIZA_APP="$(plano atualizaApp)"
@@ -38,8 +40,10 @@ abrir_programa() {
 }
 
 # ------------------------------------------------------------------ API
-# No api.env os valores ficam entre aspas simples: elas não entram no endereço.
-URL_API="$(grep -oP "^ASPNETCORE_URLS='?\K[^';[:space:]]+" "$CONFIG/api.env" 2>/dev/null | head -1)"
+# Lê o api.env do mesmo jeito que a API (bash, num subshell). Se tiver
+# mais de um endereço (separados por ;), usa o primeiro.
+URL_API="$( set -a; [ -f "$CONFIG/api.env" ] && . "$CONFIG/api.env"; echo "${ASPNETCORE_URLS:-}" )"
+URL_API="${URL_API%%;*}"
 URL_API="${URL_API:-http://localhost:5280}"
 
 usa_systemd() { [ -z "${GERENTALL_SEM_SYSTEMD:-}" ] && systemctl --user cat gerentall-api.service >/dev/null 2>&1; }
@@ -73,6 +77,30 @@ api_respondendo() {
   return 1
 }
 
+BACKUP=""
+fazer_backup() {
+  # Antes de mexer no banco: se a API nova não subir, o banco volta junto com ela.
+  [ -f "$CONFIG/migracao.cnf" ] || return 0
+  BACKUP="$BASE/atualizacao/banco-antes-$VERSAO.sql"
+  # Views ficam de fora: não guardam dados, continuam valendo quando as
+  # tabelas voltam, e o mysqldump não consegue recriar as que usam UUID.
+  local views
+  views="$(mysql --defaults-extra-file="$CONFIG/migracao.cnf" -N -e \
+    "SELECT CONCAT('--ignore-table=gerentall.', table_name) FROM information_schema.views WHERE table_schema = 'gerentall'")" \
+    || { BACKUP=""; return 1; }
+  # shellcheck disable=SC2086  # uma opção --ignore-table por view
+  ( umask 077; mysqldump --defaults-extra-file="$CONFIG/migracao.cnf" --single-transaction \
+      --routines --triggers $views gerentall >"$BACKUP" ) || { BACKUP=""; return 1; }
+  # Fica só o backup das 3 últimas atualizações.
+  ls -1t "$BASE"/atualizacao/banco-antes-*.sql 2>/dev/null | tail -n +4 | xargs -r rm -f
+}
+
+restaurar_backup() {
+  [ -n "$BACKUP" ] && [ -f "$BACKUP" ] || return 0
+  echo "Banco: voltando o backup $BACKUP"
+  mysql --defaults-extra-file="$CONFIG/migracao.cnf" gerentall <"$BACKUP"
+}
+
 migrar_banco() {
   # Ordem dos bytes: "2026-11-28_x" vem antes de "2026-11-28b_y" (o sort do pt_BR ignora o "_").
   local scripts=("$PASTA"/sistema/banco/*.sql)
@@ -99,7 +127,7 @@ if [ -n "$PID_PROGRAMA" ]; then
   for _ in $(seq 1 30); do kill -0 "$PID_PROGRAMA" 2>/dev/null || break; sleep 1; done
 fi
 
-if [ "$ATUALIZA_API" = "True" ]; then
+if [ "$ATUALIZA_API" = "true" ]; then
   parar_api
   # Se ainda responde, alguém mais mantém a API no ar: trocar agora derrubaria a nova.
   if [ "$(curl -s -m 2 "$URL_API/health/live" 2>/dev/null)" = "Healthy" ]; then
@@ -107,7 +135,14 @@ if [ "$ATUALIZA_API" = "True" ]; then
     abrir_programa
     exit 1
   fi
+  if ! fazer_backup; then
+    iniciar_api
+    resultado false "Não deu para fazer o backup do banco. Nada foi trocado; a versão anterior continua."
+    abrir_programa
+    exit 1
+  fi
   if ! migrar_banco; then
+    restaurar_backup
     iniciar_api
     resultado false "Não deu para atualizar o banco. Nada foi trocado; a versão anterior continua."
     abrir_programa
@@ -120,6 +155,7 @@ if [ "$ATUALIZA_API" = "True" ]; then
     echo "A API nova não respondeu: voltando a anterior."
     parar_api
     rm -rf "$BASE/api" && mv "$BASE/api.anterior" "$BASE/api"
+    restaurar_backup || echo "Não deu para voltar o backup do banco: $BACKUP"
     iniciar_api
     api_respondendo || echo "A API anterior também não respondeu."
     resultado false "A API $VERSAO não subiu; a versão anterior foi restaurada."
@@ -128,12 +164,16 @@ if [ "$ATUALIZA_API" = "True" ]; then
   fi
 fi
 
-if [ "$ATUALIZA_APP" = "True" ]; then
+if [ "$ATUALIZA_APP" = "true" ]; then
   rm -rf "$BASE/app.anterior"
   mv "$BASE/app" "$BASE/app.anterior" && mv "$PASTA/app" "$BASE/app"
 fi
 
-cp "$PASTA/sistema/atualizador.sh" "$BASE/atualizador.sh" && chmod +x "$BASE/atualizador.sh"
+# Este script está rodando: o bash lê o arquivo aos pedaços. Copiar por cima
+# mudaria as linhas que ainda faltam ler; o mv troca o arquivo inteiro e o
+# bash continua lendo o antigo até o fim.
+install -m 755 "$PASTA/sistema/atualizador.sh" "$BASE/atualizador.sh.novo" \
+  && mv -f "$BASE/atualizador.sh.novo" "$BASE/atualizador.sh"
 resultado true "Atualizado para a versão $VERSAO."
 rm -rf "$PASTA"
 abrir_programa

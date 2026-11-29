@@ -40,6 +40,9 @@ public class ProdutoRepositorioEmMemoria : IProdutoRepositorio
     public Task<bool> CodigoBarrasEmUsoAsync(CodigoBarras codigo, Guid? ignorarId, CancellationToken ct) =>
         Task.FromResult(_dados.Any(p => p.CodigoBarras == codigo && p.Id != ignorarId));
 
+    public Task<Produto?> BuscarPorCodigoBarrasAsync(CodigoBarras codigo, CancellationToken ct) =>
+        Task.FromResult(_dados.FirstOrDefault(p => p.CodigoBarras == codigo));
+
     public void Adicionar(Produto produto)
     {
         Sequencia.Dar(produto, _dados.Count + 1);

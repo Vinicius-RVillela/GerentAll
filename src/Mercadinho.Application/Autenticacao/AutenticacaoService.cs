@@ -20,7 +20,10 @@ public class AutenticacaoService(
 
     // Hash de uma senha qualquer, conferido quando o usuário não existe.
     // Assim a resposta leva o mesmo tempo e não entrega quais logins existem.
-    private readonly Lazy<string> _hashFalso = new(() => hasher.Gerar(Guid.NewGuid().ToString()));
+    // Estático: o serviço é criado a cada requisição, e gerar o hash custa
+    // tanto quanto conferir (calcular de novo deixaria o login falso mais lento).
+    private static string? _hashFalso;
+    private string HashFalso => _hashFalso ??= hasher.Gerar(Guid.NewGuid().ToString());
 
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
 
@@ -32,7 +35,7 @@ public class AutenticacaoService(
 
         if (usuario is null)
         {
-            hasher.Conferir(senha, _hashFalso.Value);
+            hasher.Conferir(senha, HashFalso);
             await Registrar(login, null, sucesso: false, ip, ct);
             throw new NaoAutorizadoException(LoginInvalido);
         }

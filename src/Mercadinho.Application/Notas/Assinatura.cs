@@ -37,8 +37,7 @@ public record AssinaturaDaNota(
     DateTime? ValidoAte,
     string Mensagem)
 {
-    /// <summary>XML mexido, de outro CNPJ ou com certificado vencido não entra.</summary>
-    [JsonIgnore]
+    /// <summary>XML mexido, de outro CNPJ ou com certificado vencido não entra. Vai no JSON: o programa não repete a regra.</summary>
     public bool Bloqueia => Situacao is SituacaoDaAssinatura.Alterada or SituacaoDaAssinatura.DeOutroCnpj
         or SituacaoDaAssinatura.ForaDaValidade;
 }

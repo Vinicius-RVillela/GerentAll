@@ -1,4 +1,5 @@
-using System.IdentityModel.Tokens.Jwt;
+using Mercadinho.Api.Autenticacao;
+using Mercadinho.Application.Comum;
 using Mercadinho.Application.Estoque;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ namespace Mercadinho.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/estoque")]
-public class EstoqueController(EstoqueService servico) : ControllerBase
+public class EstoqueController(EstoqueService servico, IUsuarioAtual usuario) : ControllerBase
 {
     [HttpGet]
     public Task<List<SaldoDto>> Listar(
@@ -27,17 +28,16 @@ public class EstoqueController(EstoqueService servico) : ControllerBase
     public Task<List<LoteDto>> Lotes(Guid produtoId, CancellationToken ct) => servico.LotesAsync(produtoId, ct);
 
     [HttpPost("{produtoId:guid}/entrada")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<MovimentacaoDto> Entrada(Guid produtoId, EntradaRequest dados, CancellationToken ct) =>
-        servico.EntradaAsync(produtoId, dados, UsuarioId(), ct);
+        servico.EntradaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 
     [HttpPost("{produtoId:guid}/avaria")]
     public Task<MovimentacaoDto> Avaria(Guid produtoId, AvariaRequest dados, CancellationToken ct) =>
-        servico.AvariaAsync(produtoId, dados, UsuarioId(), ct);
+        servico.AvariaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 
     [HttpPost("{produtoId:guid}/ajuste")]
-    [Authorize(Roles = "Admin,Gerente")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<MovimentacaoDto> Ajuste(Guid produtoId, AjusteRequest dados, CancellationToken ct) =>
-        servico.AjusteAsync(produtoId, dados, UsuarioId(), ct);
-
-    private Guid UsuarioId() => Guid.Parse(User.FindFirst(JwtRegisteredClaimNames.Sub)!.Value);
+        servico.AjusteAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 }

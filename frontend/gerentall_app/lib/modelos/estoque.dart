@@ -135,7 +135,7 @@ class Movimentacao {
     notaEntradaId: j['notaEntradaId'] as String?,
     usuario: j['usuario'] as String?,
     // A API grava em UTC; na tela vai a hora local.
-    ocorridoEm: DateTime.parse('${(j['ocorridoEm'] as String).replaceAll('Z', '')}Z').toLocal(),
+    ocorridoEm: DateTime.parse(j['ocorridoEm'] as String).toLocal(),
   );
 }
 

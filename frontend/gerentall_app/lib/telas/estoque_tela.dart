@@ -73,13 +73,15 @@ class _EstoqueTelaState extends State<EstoqueTela> {
       _erro = null;
     });
     try {
-      final lista = await widget.api.listarEstoque(
+      // Com filtro, os totais do topo vêm da lista inteira: as duas ao mesmo tempo.
+      final filtrada = widget.api.listarEstoque(
         busca: _busca.text,
         categoriaId: _categoriaId,
         fornecedorId: _fornecedorId,
         situacao: _situacao,
       );
-      final todos = _temFiltro ? await widget.api.listarEstoque() : lista;
+      final inteira = _temFiltro ? widget.api.listarEstoque() : filtrada;
+      final (lista, todos) = await (filtrada, inteira).wait;
       if (!mounted) return;
       setState(() {
         _saldos = lista;

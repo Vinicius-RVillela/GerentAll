@@ -4,8 +4,8 @@
 -- - unidade, fator de conversão e custo na unidade da loja em cada item
 --
 -- Para bancos criados ANTES desta versão (rode depois da 2026-11-28c).
--- Banco novo já nasce assim. Precisa de root:
---   mysql -h 127.0.0.1 -u root -p gerentall < /home/villela/projetos/My_Gerent_App/database/mariadb/atualizacoes/2026-11-28d_notas_de_entrada.sql
+-- Banco novo já nasce assim. Como root, a partir da pasta do projeto:
+--   mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28d_notas_de_entrada.sql
 -- Pode rodar de novo sem estragar nada.
 -- =====================================================================
 

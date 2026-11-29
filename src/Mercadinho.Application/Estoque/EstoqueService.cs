@@ -3,6 +3,7 @@ using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Produtos;
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Estoque;
+using Mercadinho.Domain.Precos;
 
 namespace Mercadinho.Application.Estoque;
 
@@ -25,10 +26,7 @@ public class EstoqueService(
             new FiltroDeProdutos(filtro.Busca, filtro.CategoriaId, filtro.FornecedorId, filtro.IncluirInativos), ct);
         var ids = lista.Select(p => p.Id).ToList();
         var saldos = await estoque.SaldosAsync(ids, ct);
-        var lotes = (await estoque.LotesAsync(null, soComSaldo: true, ct))
-            .Where(l => l.Lote.Validade is not null)
-            .GroupBy(l => l.Lote.ProdutoId)
-            .ToDictionary(g => g.Key, g => g.Select(l => l.Lote.Validade!.Value).ToList());
+        var lotes = await estoque.ValidadesComSaldoAsync(ids, ct);
 
         var hoje = Hoje();
         var dias = (await lojas.BuscarAsync(ct))?.DiasAlertaValidade ?? 7;
@@ -42,7 +40,7 @@ public class EstoqueService(
                 p.Id, p.Codigo, p.Nome, p.Unidade, p.Categoria?.Nome,
                 p.Fornecedor?.Codigo, p.Fornecedor?.NomeFantasia ?? p.Fornecedor?.RazaoSocial,
                 saldo, p.EstoqueMinimo, Situacao(saldo, p.EstoqueMinimo), p.PrecoCusto,
-                saldo > 0 ? decimal.Round(saldo * p.PrecoCusto, 2) : 0,
+                saldo > 0 ? Arredondar.Centavos(saldo * p.PrecoCusto) : 0,
                 proxima, proxima is { } d ? d.DayNumber - hoje.DayNumber : null,
                 validades.Count(v => v.DayNumber - hoje.DayNumber <= dias),
                 p.Ativo);
@@ -86,11 +84,11 @@ public class EstoqueService(
     public async Task<MovimentacaoDto> EntradaAsync(Guid produtoId, EntradaRequest dados, Guid usuarioId, CancellationToken ct)
     {
         var produto = await Carregar(produtoId, ct);
-        var lote = await LoteDaEntrada(produto, dados.LoteCodigo, dados.Validade, ct);
+        var lote = await estoque.LoteParaEntradaAsync(produto.Id, dados.LoteCodigo, dados.Validade, ct);
         var mov = MovimentacaoDeEstoque.Entrada(produto, dados.Quantidade, dados.CustoUnitario, usuarioId, Agora(),
             lote, motivo: dados.Motivo);
         if (dados.AtualizarCusto && dados.CustoUnitario is { } custo)
-            produto.DefinirPrecos(decimal.Round(custo, 2, MidpointRounding.AwayFromZero), produto.PrecoVenda);
+            produto.DefinirPrecos(Arredondar.Centavos(custo), produto.PrecoVenda);
 
         estoque.Adicionar(mov);
         await estoque.SalvarAsync(ct);
@@ -100,44 +98,38 @@ public class EstoqueService(
     public async Task<MovimentacaoDto> AvariaAsync(Guid produtoId, AvariaRequest dados, Guid usuarioId, CancellationToken ct)
     {
         var produto = await Carregar(produtoId, ct);
-        Lote? lote = null;
-        decimal? saldoDoLote = null;
-        if (dados.LoteId is { } loteId)
+        var mov = await estoque.ComProdutoTravadoAsync(produtoId, async () =>
         {
-            lote = await estoque.BuscarLoteAsync(loteId, ct)
-                ?? throw new ArgumentException("Lote não encontrado.", "loteId");
-            saldoDoLote = (await estoque.LotesAsync(produtoId, false, ct)).FirstOrDefault(l => l.Lote.Id == loteId)?.Saldo ?? 0;
-        }
-        var mov = MovimentacaoDeEstoque.Avaria(produto, dados.Quantidade, dados.Motivo,
-            await estoque.SaldoAsync(produtoId, ct), usuarioId, Agora(), lote, saldoDoLote);
-
-        estoque.Adicionar(mov);
-        await estoque.SalvarAsync(ct);
+            Lote? lote = null;
+            decimal? saldoDoLote = null;
+            if (dados.LoteId is { } loteId)
+            {
+                var doLote = (await estoque.LotesAsync(produtoId, false, ct)).FirstOrDefault(l => l.Lote.Id == loteId)
+                    ?? throw new ArgumentException("Lote não encontrado neste produto.", "loteId");
+                (lote, saldoDoLote) = (doLote.Lote, doLote.Saldo);
+            }
+            var m = MovimentacaoDeEstoque.Avaria(produto, dados.Quantidade, dados.Motivo,
+                await estoque.SaldoAsync(produtoId, ct), usuarioId, Agora(), lote, saldoDoLote);
+            estoque.Adicionar(m);
+            await estoque.SalvarAsync(ct);
+            return m;
+        }, ct);
         return await Depois(mov, ct);
     }
 
     public async Task<MovimentacaoDto> AjusteAsync(Guid produtoId, AjusteRequest dados, Guid usuarioId, CancellationToken ct)
     {
         var produto = await Carregar(produtoId, ct);
-        var mov = MovimentacaoDeEstoque.Ajuste(produto, dados.SaldoContado,
-            await estoque.SaldoAsync(produtoId, ct), dados.Motivo, usuarioId, Agora());
-
-        estoque.Adicionar(mov);
-        await estoque.SalvarAsync(ct);
+        // Travado: dois inventários ao mesmo tempo não calculam a diferença sobre o mesmo saldo antigo.
+        var mov = await estoque.ComProdutoTravadoAsync(produtoId, async () =>
+        {
+            var m = MovimentacaoDeEstoque.Ajuste(produto, dados.SaldoContado,
+                await estoque.SaldoAsync(produtoId, ct), dados.Motivo, usuarioId, Agora());
+            estoque.Adicionar(m);
+            await estoque.SalvarAsync(ct);
+            return m;
+        }, ct);
         return await Depois(mov, ct);
-    }
-
-    /// <summary>Usa o lote que já existe (mesmo código e validade) ou cria um.</summary>
-    public async Task<Lote?> LoteDaEntrada(Produto produto, string? codigo, DateOnly? validade, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(codigo) && validade is null)
-            return null;
-        var existente = await estoque.AcharLoteAsync(produto.Id, codigo?.Trim(), validade, ct);
-        if (existente is not null)
-            return existente;
-        var novo = new Lote(produto.Id, codigo, validade);
-        estoque.Adicionar(novo);
-        return novo;
     }
 
     private async Task<MovimentacaoDto> Depois(MovimentacaoDeEstoque m, CancellationToken ct) =>

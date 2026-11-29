@@ -26,3 +26,10 @@ public interface IUsuarioAtual
 {
     Guid? Id { get; }
 }
+
+public static class UsuarioAtualExtensions
+{
+    /// <summary>O id de quem está logado. Rota com login sempre tem; sem ele, 401.</summary>
+    public static Guid IdObrigatorio(this IUsuarioAtual usuario) =>
+        usuario.Id ?? throw new NaoAutorizadoException("Entre de novo para continuar.");
+}

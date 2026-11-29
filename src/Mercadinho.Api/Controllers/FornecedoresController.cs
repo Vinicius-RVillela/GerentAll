@@ -1,5 +1,7 @@
+using Mercadinho.Api.Autenticacao;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Domain.Fiscal;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Mercadinho.Api.Controllers;
@@ -24,6 +26,7 @@ public class FornecedoresController(FornecedorService servico) : ControllerBase
         servico.BuscarAsync(id, ct);
 
     [HttpPost]
+    [Authorize(Roles = Perfis.Gestao)]
     [ProducesResponseType<FornecedorDto>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Criar(
         SalvarFornecedorRequest dados, CancellationToken ct)
@@ -33,18 +36,30 @@ public class FornecedoresController(FornecedorService servico) : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<FornecedorDto> Atualizar(
         Guid id, SalvarFornecedorRequest dados, CancellationToken ct) =>
         servico.AtualizarAsync(id, dados, ct);
 
     [HttpPost("{id:guid}/desativar")]
+    [Authorize(Roles = Perfis.Gestao)]
     public async Task<IActionResult> Desativar(Guid id, CancellationToken ct)
     {
         await servico.DesativarAsync(id, ct);
         return NoContent();
     }
 
+    /// <summary>Apaga de vez (pedido do titular). Só o Admin, e só sem notas importadas.</summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = Perfis.Admin)]
+    public async Task<IActionResult> Apagar(Guid id, CancellationToken ct)
+    {
+        await servico.ApagarAsync(id, ct);
+        return NoContent();
+    }
+
     [HttpPost("{id:guid}/ativar")]
+    [Authorize(Roles = Perfis.Gestao)]
     public async Task<IActionResult> Ativar(Guid id, CancellationToken ct)
     {
         await servico.AtivarAsync(id, ct);

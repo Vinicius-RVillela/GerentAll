@@ -232,7 +232,7 @@ class _Extrato extends StatelessWidget {
                               Text(m.tipo.rotulo, style: const TextStyle(fontWeight: FontWeight.w700)),
                               Text(
                                 [
-                                  '${dataBr(h)} ${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}',
+                                  dataHoraBr(h),
                                   ?m.usuario,
                                   if (m.lote != null) 'lote ${m.lote}',
                                   if (m.custoUnitario != null) 'custo ${dinheiro(m.custoUnitario!)}',

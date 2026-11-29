@@ -142,14 +142,22 @@ dotnet user-secrets set "AdminInicial:Senha" "uma-senha-forte" --project src/Mer
 
 O login aceita o e-mail ou o nome (o nome só funciona se for único).
 Cinco senhas erradas bloqueiam a conta por 15 minutos, e cada tentativa
-fica registrada na tabela `log_acesso`.
+fica registrada na tabela `log_acesso` por 180 dias (`Seguranca:DiasDoRegistroDeAcesso`).
+
+Cada requisição confere o carimbo de segurança do token: trocar a senha ou o
+perfil, ou desativar o usuário, derruba na hora os logins abertos.
+
+**Perfis:** o Operador consulta, vende e registra avaria. Cadastros, notas,
+entrada e ajuste de estoque são do Gerente (e do Admin). Os dados da loja e a
+atualização do sistema, só do Admin.
 
 **Esqueci minha senha:** o app pede um código de 6 dígitos, que vai para o e-mail
 cadastrado. Ele vale 15 minutos e só pode ser usado uma vez. O envio vai para uma
 fila em segundo plano, com até 3 tentativas.
 
 Em desenvolvimento, sem SMTP, o e-mail é salvo em `~/.local/share/GerentAll/emails/`
-(um `.txt` e um `.html` para ver como ele chega). Fora do desenvolvimento, a API não
+(um `.txt` e um `.html` para ver como ele chega). A pasta só abre para o usuário
+que roda a API, e os e-mails com mais de 7 dias são apagados. Fora do desenvolvimento, a API não
 sobe sem e-mail configurado, a não ser com `Email:Provedor = Arquivo`.
 
 **E-mail em produção (Brevo):** crie a conta em brevo.com, verifique o domínio
@@ -181,9 +189,11 @@ Depois disso, em **Configurações → Procurar atualizações** (só o Admin), 
 programa procura a versão nova no GitHub e, se você confirmar:
 
 1. a API baixa os pacotes e confere a assinatura do manifesto e o SHA-256 de cada pacote;
-2. o programa fecha e o `atualizador.sh` para a API, roda os scripts novos do
-   banco, troca a API e o programa (só o que mudou) e sobe tudo de novo;
-3. se a API nova não responder em 60 s, a anterior volta sozinha.
+2. o programa fecha e o `atualizador.sh` para a API, faz um backup do banco,
+   roda os scripts novos do banco, troca a API e o programa (só o que mudou) e
+   sobe tudo de novo;
+3. se a API nova não responder em 60 s, a anterior volta sozinha, e o banco
+   volta para o backup (ficam os 3 últimos em `atualizacao/banco-antes-*.sql`).
 
 O que aconteceu fica em `~/.local/share/gerentall/atualizacao/atualizador.log`.
 Para os scripts do banco, o atualizador usa um usuário próprio, gravado em
@@ -196,7 +206,8 @@ Para os scripts do banco, o atualizador usa um usuário próprio, gravado em
 git tag -a v1.1.0 -m "O que mudou nesta versão" && git push origin v1.1.0
 ```
 
-O workflow `Versão` empacota, assina e cria a Release. Ele precisa do segredo
+O workflow `Versão` empacota, assina e cria a Release. O build roda num job
+sem a chave; outro job, que só usa `openssl` e `gh`, assina e publica. Ele precisa do segredo
 `CHAVE_ATUALIZACAO` no GitHub (Settings → Secrets → Actions) com o conteúdo de
 `~/.config/gerentall/chave-atualizacao.pem`. Essa chave nunca vai para o Git:
 sem ela ninguém consegue publicar uma atualização que o programa aceite.
@@ -224,6 +235,28 @@ não foi conferida. A pasta fica fora do Git.
 
 A consulta na SEFAZ (situação da nota, download automático e manifestação)
 precisa do certificado digital A1 da loja e não está feita.
+
+### Privacidade (LGPD)
+
+Dados pessoais que o GerentAll guarda e por quê:
+
+| Dado | Onde | Para quê | Por quanto tempo |
+|---|---|---|---|
+| Nome, e-mail e hash da senha dos usuários | `usuario` | login | enquanto o usuário existir |
+| Login digitado e IP de cada tentativa | `log_acesso` | notar quem chuta senhas | 180 dias |
+| CPF, nome e contato de fornecedor pessoa física ou MEI | `fornecedor` | cadastro e notas de compra | enquanto houver notas dele (obrigação fiscal: 5 anos) |
+| Dados do emitente da NF-e | `nota_entrada`, `fornecedor` | importar a nota | igual ao fornecedor |
+| E-mail com código de redefinição | `~/.local/share/GerentAll/emails/` (só com `Email:Provedor = Arquivo`) | entregar o código | 7 dias |
+
+- O XML da NF-e não é guardado: só os campos que a nota precisa.
+- Nos logs, os e-mails aparecem mascarados (`a***@dominio.com`).
+- A consulta de CNPJ manda só o CNPJ para a BrasilAPI.
+- Fornecedor com notas não é apagado, só desativado, porque a nota fiscal
+  precisa ser guardada (CTN, art. 173). Sem notas, dá para apagar os dados dele
+  a pedido do titular (LGPD, art. 18).
+
+Isto descreve o que o código faz. Política de privacidade, encarregado (ou o
+canal de contato para pequeno porte) e contratos com terceiros ficam com a loja.
 
 ### Servidor de teste (ZimaOS, pelo Tailscale)
 

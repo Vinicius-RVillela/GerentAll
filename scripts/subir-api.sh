@@ -10,7 +10,10 @@ avisar() { notify-send -a GerentAll -i "${3:-network-server}" "$1" "$2" 2>/dev/n
 no_ar() { [ "$(curl -s -m 2 "$1/health/live" 2>/dev/null)" = "Healthy" ]; }
 
 if systemctl --user cat gerentall-api.service >/dev/null 2>&1; then
-  URL="$(grep -oP "^ASPNETCORE_URLS='?\K[^' ]+" "$HOME/.config/gerentall/api.env" 2>/dev/null | head -1)"
+  # Mesma leitura do atualizador.sh: o bash lê o api.env; com vários endereços, vale o primeiro.
+  CONFIG="${GERENTALL_CONFIG:-$HOME/.config/gerentall}"
+  URL="$( set -a; [ -f "$CONFIG/api.env" ] && . "$CONFIG/api.env"; echo "${ASPNETCORE_URLS:-}" )"
+  URL="${URL%%;*}"
   URL="${URL:-http://localhost:5280}"
   if no_ar "$URL"; then avisar "GerentAll" "A API já está no ar."; exit 0; fi
   systemctl --user start gerentall-api.service

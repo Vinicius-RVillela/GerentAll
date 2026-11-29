@@ -68,9 +68,15 @@ public class ConferenciaDeAssinaturaXml : IConferenciaDeAssinatura
         var gerenciador = new XmlNamespaceManager(doc.NameTable);
         gerenciador.AddNamespace("n", NsNfe);
         gerenciador.AddNamespace("ds", NsAssinatura);
-        var inf = doc.SelectSingleNode("//n:NFe/n:infNFe", gerenciador) as XmlElement;
+        // Um infNFe só (o leitor exige o mesmo): assim a assinatura conferida
+        // aqui é a do conteúdo que o leitor importa.
+        var infs = doc.GetElementsByTagName("infNFe", NsNfe);
+        if (infs.Count > 1)
+            return Resultado(SituacaoDaAssinatura.Alterada, CadeiaDoCertificado.NaoConferida, null,
+                "O XML tem mais de uma NF-e dentro: não dá para saber qual foi assinada. Não importe.");
+        var inf = infs.Count == 1 ? infs[0] as XmlElement : null;
         // A assinatura do emitente fica dentro de <NFe>; a do protocolo, se houver, é da SEFAZ.
-        var assinatura = doc.SelectSingleNode("//n:NFe/ds:Signature", gerenciador) as XmlElement;
+        var assinatura = inf?.ParentNode?.SelectSingleNode("ds:Signature", gerenciador) as XmlElement;
         if (inf is null || assinatura is null)
             return Resultado(SituacaoDaAssinatura.SemAssinatura, CadeiaDoCertificado.NaoConferida, null,
                 "O XML não tem assinatura digital: não dá para garantir que é a nota original do fornecedor.");

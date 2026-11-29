@@ -5,9 +5,12 @@
 #   gerentall-sistema-<v>.tar.gz         atualizador.sh e os scripts do banco
 #   manifesto.json + manifesto.json.sig  versões, tamanhos, SHA-256 e a assinatura
 #
-# Uso: scripts/empacotar.sh [--saida DIR] [--chave CHAVE.pem] [--notas "texto"]
+# Uso: scripts/empacotar.sh [--saida DIR] [--chave CHAVE.pem | --sem-assinatura] [--notas "texto"]
 #                           [--versao-api X] [--versao-app Y] [--porta 5280]
 # A chave privada nunca vai para o Git: o padrão é ~/.config/gerentall/chave-atualizacao.pem.
+# --sem-assinatura deixa o manifesto.json sem o .sig, para assinar em outro
+# lugar (no GitHub, num job que não roda o build e não expõe a chave a ele):
+#   openssl dgst -sha256 -sign CHAVE.pem -out manifesto.json.sig manifesto.json
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,6 +18,7 @@ SAIDA="$RAIZ/dist"
 CHAVE="${CHAVE_ATUALIZACAO:-$HOME/.config/gerentall/chave-atualizacao.pem}"
 NOTAS=""
 PORTA=5280
+ASSINAR=1
 VERSAO_API="$(grep -oPm1 '(?<=<Version>)[^<]+' "$RAIZ/src/Mercadinho.Api/Mercadinho.Api.csproj")"
 VERSAO_APP="$(grep -oPm1 '^version:\s*\K[0-9.]+' "$RAIZ/frontend/gerentall_app/pubspec.yaml")"
 
@@ -26,11 +30,14 @@ while [ $# -gt 0 ]; do
     --versao-api) VERSAO_API="$2"; shift 2 ;;
     --versao-app) VERSAO_APP="$2"; shift 2 ;;
     --porta) PORTA="$2"; shift 2 ;;
+    --sem-assinatura) ASSINAR=""; shift ;;
     *) echo "Opção desconhecida: $1" >&2; exit 2 ;;
   esac
 done
 
-[ -f "$CHAVE" ] || { echo "Chave de assinatura não encontrada em $CHAVE" >&2; exit 1; }
+if [ -n "$ASSINAR" ] && [ ! -f "$CHAVE" ]; then
+  echo "Chave de assinatura não encontrada em $CHAVE" >&2; exit 1
+fi
 
 # A versão do pacote é a maior das duas.
 VERSAO="$(printf '%s\n%s\n' "$VERSAO_API" "$VERSAO_APP" | sort -V | tail -1)"
@@ -41,8 +48,8 @@ mkdir -p "$SAIDA"
 echo "== API $VERSAO_API"
 dotnet publish "$RAIZ/src/Mercadinho.Api" -c Release -r linux-x64 --self-contained false \
   -p:Version="$VERSAO_API" -o "$TRABALHO/api" --nologo -v q
-# Pasta de certificados e arquivos de desenvolvimento não vão no pacote.
-rm -rf "$TRABALHO/api/certificados-icp-brasil" "$TRABALHO/api/appsettings.Development.json"
+# A pasta de certificados não vai no pacote (o instalador copia para a instalação).
+rm -rf "$TRABALHO/api/certificados-icp-brasil"
 
 echo "== programa $VERSAO_APP"
 ( cd "$RAIZ/frontend/gerentall_app" && flutter build linux --release --no-tree-shake-icons \
@@ -81,5 +88,10 @@ with open(os.path.join(saida, "manifesto.json"), "w", encoding="utf-8") as f:
     json.dump(manifesto, f, ensure_ascii=False, indent=2)
 PY
 
-openssl dgst -sha256 -sign "$CHAVE" -out "$SAIDA/manifesto.json.sig" "$SAIDA/manifesto.json"
+if [ -n "$ASSINAR" ]; then
+  openssl dgst -sha256 -sign "$CHAVE" -out "$SAIDA/manifesto.json.sig" "$SAIDA/manifesto.json"
+else
+  rm -f "$SAIDA/manifesto.json.sig"
+  echo "Manifesto sem assinatura: assine antes de publicar."
+fi
 echo "Pronto: versão $VERSAO em $SAIDA (API $VERSAO_API, programa $VERSAO_APP)"

@@ -37,6 +37,11 @@ public class FornecedorRepositorio(AppDbContext db) : IFornecedorRepositorio
     public Task<Fornecedor?> BuscarAsync(Guid id, CancellationToken ct) =>
         db.Fornecedores.FirstOrDefaultAsync(f => f.Id == id, ct);
 
+    public Task<Fornecedor?> BuscarPorDocumentoAsync(string documento, CancellationToken ct) =>
+        Cnpj.TentarCriar(documento, out var cnpj) ? db.Fornecedores.FirstOrDefaultAsync(f => f.Cnpj == cnpj, ct)
+        : Cpf.TentarCriar(documento, out var cpf) ? db.Fornecedores.FirstOrDefaultAsync(f => f.Cpf == cpf, ct)
+        : Task.FromResult<Fornecedor?>(null);
+
     public Task<bool> CnpjEmUsoAsync(Cnpj cnpj, Guid? ignorarId, CancellationToken ct) =>
         db.Fornecedores.AnyAsync(
             f => f.Cnpj == cnpj && (ignorarId == null || f.Id != ignorarId), ct);
@@ -46,6 +51,17 @@ public class FornecedorRepositorio(AppDbContext db) : IFornecedorRepositorio
             f => f.Cpf == cpf && (ignorarId == null || f.Id != ignorarId), ct);
 
     public void Adicionar(Fornecedor fornecedor) => db.Fornecedores.Add(fornecedor);
+
+    public Task<bool> TemNotasAsync(Guid id, CancellationToken ct) =>
+        db.Notas.AnyAsync(n => n.FornecedorId == id, ct);
+
+    public async Task ApagarAsync(Fornecedor fornecedor, CancellationToken ct)
+    {
+        // Pelo EF, não pelo ON DELETE: assim o trigger registra no histórico de cada produto.
+        foreach (var produto in await db.Produtos.Where(p => p.FornecedorId == fornecedor.Id).ToListAsync(ct))
+            produto.DefinirFornecedor(null);
+        db.Fornecedores.Remove(fornecedor);
+    }
 
     public Task SalvarAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

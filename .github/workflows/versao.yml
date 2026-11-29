@@ -4,18 +4,20 @@
 # Release no GitHub. O botão "Procurar atualizações" do programa lê daqui.
 # Precisa do segredo CHAVE_ATUALIZACAO (a chave privada de
 # ~/.config/gerentall/chave-atualizacao.pem) em Settings > Secrets > Actions.
+#
+# Dois jobs de propósito: o build roda código de terceiros (pacotes NuGet,
+# plugins do Flutter) e não vê a chave. Quem assina só usa openssl e gh.
 name: Versão
 
 on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
-
 jobs:
-  publicar:
+  empacotar:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -27,17 +29,39 @@ jobs:
           channel: stable
       - name: Dependências do build Linux
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
-      - name: Empacotar e assinar
+      - name: Empacotar (sem assinar)
+        run: |
+          cd frontend/gerentall_app && flutter pub get && cd ../..
+          scripts/empacotar.sh --saida dist --sem-assinatura \
+            --notas "$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacotes
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  assinar-e-publicar:
+    needs: empacotar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacotes
+          path: dist
+      - name: Assinar o manifesto
         env:
           CHAVE: ${{ secrets.CHAVE_ATUALIZACAO }}
         run: |
           umask 077
           printf '%s\n' "$CHAVE" > "$RUNNER_TEMP/chave.pem"
-          cd frontend/gerentall_app && flutter pub get && cd ../..
-          scripts/empacotar.sh --saida dist --chave "$RUNNER_TEMP/chave.pem" \
-            --notas "$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/chave.pem" -out dist/manifesto.json.sig dist/manifesto.json
           rm -f "$RUNNER_TEMP/chave.pem"
       - name: Criar a Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "GerentAll $GITHUB_REF_NAME" --notes-from-tag
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "GerentAll $GITHUB_REF_NAME" --notes-from-tag

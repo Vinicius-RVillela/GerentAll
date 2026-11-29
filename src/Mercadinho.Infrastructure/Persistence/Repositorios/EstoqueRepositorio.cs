@@ -2,7 +2,6 @@ using Mercadinho.Application.Comum;
 using Mercadinho.Application.Estoque;
 using Mercadinho.Domain.Estoque;
 using Microsoft.EntityFrameworkCore;
-using MySql.Data.MySqlClient;
 
 namespace Mercadinho.Infrastructure.Persistence.Repositorios;
 
@@ -38,11 +37,25 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
         return lista.Where(x => !soComSaldo || x.Saldo > 0).Select(x => new LoteComSaldo(x.Lote, x.Saldo)).ToList();
     }
 
-    public Task<Lote?> BuscarLoteAsync(Guid id, CancellationToken ct) =>
-        db.Lotes.FirstOrDefaultAsync(l => l.Id == id, ct);
+    public async Task<Dictionary<Guid, List<DateOnly>>> ValidadesComSaldoAsync(IReadOnlyCollection<Guid> produtos,
+        CancellationToken ct)
+    {
+        var comSaldo = db.Movimentacoes.Where(m => m.LoteId != null && produtos.Contains(m.ProdutoId))
+            .GroupBy(m => m.LoteId!.Value)
+            .Where(g => g.Sum(m => m.Quantidade) > 0)
+            .Select(g => g.Key);
+        var lista = await db.Lotes.AsNoTracking()
+            .Where(l => l.Validade != null && produtos.Contains(l.ProdutoId) && comSaldo.Contains(l.Id))
+            .Select(l => new { l.ProdutoId, l.Validade })
+            .ToListAsync(ct);
+        return lista.GroupBy(x => x.ProdutoId).ToDictionary(g => g.Key, g => g.Select(x => x.Validade!.Value).ToList());
+    }
 
-    public Task<Lote?> AcharLoteAsync(Guid produtoId, string? codigo, DateOnly? validade, CancellationToken ct) =>
-        db.Lotes.FirstOrDefaultAsync(l => l.ProdutoId == produtoId && l.Codigo == codigo && l.Validade == validade, ct);
+    // Olha primeiro os lotes criados nesta mesma requisição (ainda não gravados):
+    // dois itens da nota com o mesmo lote ficam no mesmo lote.
+    public async Task<Lote?> AcharLoteAsync(Guid produtoId, string? codigo, DateOnly? validade, CancellationToken ct) =>
+        db.Lotes.Local.FirstOrDefault(l => l.ProdutoId == produtoId && l.Codigo == codigo && l.Validade == validade)
+        ?? await db.Lotes.FirstOrDefaultAsync(l => l.ProdutoId == produtoId && l.Codigo == codigo && l.Validade == validade, ct);
 
     public async Task<List<MovimentacaoLida>> MovimentacoesAsync(Guid produtoId, int limite, CancellationToken ct)
     {
@@ -59,16 +72,19 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
     public void Adicionar(MovimentacaoDeEstoque movimentacao) => db.Movimentacoes.Add(movimentacao);
     public void Adicionar(Lote lote) => db.Lotes.Add(lote);
 
-    public async Task SalvarAsync(CancellationToken ct)
+    public async Task<T> ComProdutoTravadoAsync<T>(Guid produtoId, Func<Task<T>> acao, CancellationToken ct)
     {
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException e) when (e.InnerException is MySqlException { SqlState: "45000" } regra)
-        {
-            // SIGNAL dos triggers: a mensagem já é escrita para o usuário.
-            throw new RegraDoBancoException(regra.Message);
-        }
+        if (!db.Database.IsRelational())
+            return await acao();
+        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        // UUID como texto: o MariaDB converte, e não depende de como o conector manda Guid.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT id FROM produto WHERE id = {produtoId.ToString()} FOR UPDATE", ct);
+        var resultado = await acao();
+        await transacao.CommitAsync(ct);
+        return resultado;
     }
+
+    // Os erros do banco (trigger, índice único) o AppDbContext já traduz.
+    public Task SalvarAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

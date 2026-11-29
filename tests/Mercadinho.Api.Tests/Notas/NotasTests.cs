@@ -211,7 +211,10 @@ public class NotasApiTests : IDisposable
 
         var recebida = await (await _client.PostAsync($"/api/notas/{nota.Id}/receber", null)).Content.ReadFromJsonAsync<NotaDto>();
         Assert.Equal(StatusDaNota.Recebida, recebida!.Status);
-        Assert.Equal(3, _estoque.Movimentacoes.Count);   // sem o rastro, o leite entra num lote só
+        // Os dois lotes do leite ficaram gravados no item: entram separados, como na importação com entrada.
+        Assert.Equal(4, _estoque.Movimentacoes.Count);
+        Assert.Equal(["L7001", "L7002"], _estoque.Movimentacoes.Where(m => m.ProdutoId == leite.Id)
+            .Select(m => m.Lote!.Codigo).Order().ToArray());
         Assert.All(_estoque.Movimentacoes, m => Assert.Equal(TipoDeMovimentacao.Entrada, m.Tipo));
 
         var deNovo = await _client.PostAsync($"/api/notas/{nota.Id}/receber", null);

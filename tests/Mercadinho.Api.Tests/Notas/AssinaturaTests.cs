@@ -171,6 +171,27 @@ public class AssinaturaTests
 
         Assert.Equal(SituacaoDaAssinatura.Alterada, Conferencia().Conferir(trocada, Cnpj, Emissao).Situacao);
     }
+
+    [Fact]
+    public void Nota_falsa_escondida_ao_lado_da_assinada_e_recusada()
+    {
+        // A NF-e original continua assinada; antes dela vai uma cópia mexida,
+        // fora do <NFe>. O leitor não pode ler a cópia enquanto a assinatura
+        // confere a original.
+        var raiz = AssinadorDeTeste.Raiz();
+        var xml = AssinadorDeTeste.Assinar(LeitorDeNfeTests.Xml(), AssinadorDeTeste.ECnpj(Cnpj, raiz));
+        var inicio = xml.IndexOf("<infNFe ", StringComparison.Ordinal);
+        var fim = xml.IndexOf("</infNFe>", StringComparison.Ordinal) + "</infNFe>".Length;
+        var falsa = xml[inicio..fim]
+            .Replace("<qCom>30.0000</qCom>", "<qCom>300.0000</qCom>")
+            .Replace("Id=\"NFe31261111222333000181550010000043211000043218\"",
+                "Id=\"NFe31261111222333000181550010000099991000099990\"");
+        var comFalsa = xml.Replace("<NFe>", "<extra>" + falsa + "</extra><NFe>");
+
+        var erro = Assert.Throws<ArgumentException>(() => LeitorDeNfe.Ler(comFalsa));
+        Assert.Contains("mais de uma NF-e", erro.Message);
+        Assert.Equal(SituacaoDaAssinatura.Alterada, Conferencia().Conferir(comFalsa, Cnpj, Emissao).Situacao);
+    }
 }
 
 public class AssinaturaNaApiTests : IDisposable

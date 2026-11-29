@@ -298,12 +298,27 @@ CREATE TABLE nota_entrada_item (
     validade           DATE             NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uq_nota_item (nota_entrada_id, numero_item),
+    KEY ix_nota_item_codigo (codigo_fornecedor, produto_id) COMMENT 'Sugestão do produto pela nota anterior',
     CONSTRAINT fk_nota_item_nota    FOREIGN KEY (nota_entrada_id) REFERENCES nota_entrada (id) ON DELETE CASCADE,
     CONSTRAINT fk_nota_item_produto FOREIGN KEY (produto_id)      REFERENCES produto (id),
     CONSTRAINT ck_nota_item_qtd     CHECK (quantidade > 0),
     CONSTRAINT ck_nota_item_valor   CHECK (valor_unitario >= 0),
     CONSTRAINT ck_nota_item_gtin    CHECK (gtin IS NULL OR gtin REGEXP '^[0-9]{8,14}$'),
     CONSTRAINT ck_nota_item_fator   CHECK (fator_conversao > 0)
+) ENGINE=InnoDB;
+
+-- Item que veio em mais de um lote (grupo rastro da NF-e): a quantidade de
+-- cada lote, para a entrada no estoque quando a mercadoria chegar.
+CREATE TABLE nota_entrada_item_lote (
+    id                    BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    nota_entrada_item_id  BIGINT UNSIGNED NOT NULL,
+    lote_codigo           VARCHAR(40)     NULL COMMENT 'nLote do XML',
+    quantidade            DECIMAL(12,3)   NOT NULL COMMENT 'qLote, na unidade do fornecedor',
+    validade              DATE            NULL COMMENT 'dVal do XML',
+    PRIMARY KEY (id),
+    KEY ix_item_lote_item (nota_entrada_item_id),
+    CONSTRAINT fk_item_lote_item FOREIGN KEY (nota_entrada_item_id) REFERENCES nota_entrada_item (id) ON DELETE CASCADE,
+    CONSTRAINT ck_item_lote_qtd  CHECK (quantidade > 0)
 ) ENGINE=InnoDB;
 
 -- =====================================================================
@@ -820,3 +835,20 @@ LEFT JOIN (SELECT venda_id, SUM(valor - troco) AS pago_liquido FROM pagamento GR
        ON pg.venda_id = v.id
 WHERE v.subtotal <> COALESCE(i.soma_itens, 0)
    OR (v.status = 'FINALIZADA' AND v.total <> COALESCE(pg.pago_liquido, 0));
+
+-- =====================================================================
+-- Scripts de atualização (database/mariadb/atualizacoes) que este esquema
+-- já traz: o atualizador.sh não roda de novo num banco criado por aqui.
+-- Ao mudar este arquivo junto com um script novo, ponha o nome dele aqui.
+-- =====================================================================
+CREATE TABLE atualizacao_banco (
+    arquivo      VARCHAR(120) NOT NULL PRIMARY KEY,
+    aplicada_em  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+INSERT INTO atualizacao_banco (arquivo) VALUES
+    ('2026-11-28_fornecedor_fiscal.sql'),
+    ('2026-11-28b_codigos_e_fornecedor_do_produto.sql'),
+    ('2026-11-28c_unidades_perda_e_despesas.sql'),
+    ('2026-11-28d_notas_de_entrada.sql'),
+    ('2026-11-28e_lotes_do_item_da_nota.sql');

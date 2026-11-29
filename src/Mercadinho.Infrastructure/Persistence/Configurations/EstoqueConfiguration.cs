@@ -7,11 +7,21 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Mercadinho.Infrastructure.Persistence.Configurations;
 
-/// <summary>O provedor da Oracle lê DATE como DateTime; não conhece DateOnly.</summary>
 internal static class Datas
 {
+    /// <summary>O provedor da Oracle lê DATE como DateTime; não conhece DateOnly.</summary>
     public static readonly ValueConverter<DateOnly, DateTime> Converter =
         new(d => d.ToDateTime(TimeOnly.MinValue), dt => DateOnly.FromDateTime(dt));
+
+    /// <summary>
+    /// O banco guarda UTC; ao ler, marca o DateTime como UTC. Sem isso ele
+    /// volta "sem fuso" e o JSON sai sem o Z: o programa mostraria a hora errada.
+    /// </summary>
+    public static readonly ValueConverter<DateTime, DateTime> Utc =
+        new(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    public static readonly ValueConverter<DateTime?, DateTime?> UtcOpcional =
+        new(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
 }
 
 public class LoteConfiguration : IEntityTypeConfiguration<Lote>
@@ -58,6 +68,6 @@ public class MovimentacaoDeEstoqueConfiguration : IEntityTypeConfiguration<Movim
         builder.Property(m => m.NotaEntradaId).HasColumnName("nota_entrada_id");
         builder.HasOne<NotaDeEntrada>().WithMany().HasForeignKey(m => m.NotaEntradaId);
         builder.Property(m => m.UsuarioId).HasColumnName("usuario_id");
-        builder.Property(m => m.OcorridoEm).HasColumnName("ocorrido_em");
+        builder.Property(m => m.OcorridoEm).HasColumnName("ocorrido_em").HasConversion(Datas.Utc);
     }
 }

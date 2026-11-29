@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Atualizacao\chave-publica.pem" LogicalName="Mercadinho.Api.Atualizacao.chave-publica.pem" />
+    <!-- Configuração de desenvolvimento não vai na versão publicada. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

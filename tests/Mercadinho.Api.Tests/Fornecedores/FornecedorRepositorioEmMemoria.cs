@@ -29,6 +29,9 @@ public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
     public Task<Fornecedor?> BuscarAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(_dados.FirstOrDefault(f => f.Id == id));
 
+    public Task<Fornecedor?> BuscarPorDocumentoAsync(string documento, CancellationToken ct) =>
+        Task.FromResult(_dados.FirstOrDefault(f => f.Documento == documento));
+
     public Task<bool> CnpjEmUsoAsync(Cnpj cnpj, Guid? ignorarId, CancellationToken ct) =>
         Task.FromResult(_dados.Any(f => f.Cnpj == cnpj && f.Id != ignorarId));
 
@@ -40,6 +43,16 @@ public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
     {
         Sequencia.Dar(fornecedor, _dados.Count + 1);
         _dados.Add(fornecedor);
+    }
+
+    public HashSet<Guid> ComNotas { get; } = [];
+
+    public Task<bool> TemNotasAsync(Guid id, CancellationToken ct) => Task.FromResult(ComNotas.Contains(id));
+
+    public Task ApagarAsync(Fornecedor fornecedor, CancellationToken ct)
+    {
+        _dados.Remove(fornecedor);
+        return Task.CompletedTask;
     }
 
     public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/fornecedor.dart';
+import '../modelos/fiscal.dart' show dataHoraBr;
 import '../modelos/produto.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
@@ -69,6 +70,11 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
   }
 
   Future<void> _carregarListas() async {
+    // A loja vem junto com as listas. A conta funciona sem ela; só não
+    // desconta imposto, cartão e despesas.
+    final despesas = widget.api
+        .buscarLoja()
+        .then<DespesasDaVenda?>(DespesasDaVenda.da, onError: (Object _) => null);
     try {
       final (categorias, fornecedores) =
           await (widget.api.listarCategorias(), widget.api.listarFornecedores()).wait;
@@ -83,13 +89,8 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
         setState(() => _erro = 'Não deu para carregar categorias e fornecedores.');
       }
     }
-    // A conta funciona sem a loja; só não desconta imposto, cartão e despesas.
-    try {
-      final loja = await widget.api.buscarLoja();
-      if (mounted) setState(() => _despesas = DespesasDaVenda.da(loja));
-    } on Object {
-      // fica sem despesas
-    }
+    final daLoja = await despesas;
+    if (daLoja != null && mounted) setState(() => _despesas = daLoja);
   }
 
   double? get _custoLido => lerNumeroBr(_custo.text);
@@ -659,9 +660,7 @@ class _HistoricoDoProdutoState extends State<HistoricoDoProduto> {
                         separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (_, i) {
                           final a = lista[i];
-                          final h = a.alteradoEm;
-                          final quando = '${h.day.toString().padLeft(2, '0')}/${h.month.toString().padLeft(2, '0')}/${h.year} '
-                              '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
+                          final quando = dataHoraBr(a.alteradoEm);
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             child: Row(

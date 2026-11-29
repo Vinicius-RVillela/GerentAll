@@ -20,13 +20,14 @@ public class FornecedoresApiTests : IDisposable
     private readonly HttpClient _client;
     private readonly LojaRepositorioEmMemoria _loja = new();
     private readonly ConsultaCnpjFalsa _receita = new();
+    private readonly FornecedorRepositorioEmMemoria _fornecedores = new();
 
     public FornecedoresApiTests()
     {
         // Cada teste ganha uma API nova com o repositório em memória vazio.
         var app = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
         {
-            s.AddSingleton<IFornecedorRepositorio, FornecedorRepositorioEmMemoria>();
+            s.AddSingleton<IFornecedorRepositorio>(_fornecedores);
             s.AddSingleton<ILojaRepositorio>(_loja);
             s.AddSingleton<IConsultaCnpj>(_receita);
         }));
@@ -107,6 +108,21 @@ public class FornecedoresApiTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
         var problema = await resposta.Content.ReadFromJsonAsync<ProblemDetails>();
         Assert.Equal("A razão social não pode ficar vazia.", problema?.Detail);
+    }
+
+    [Fact]
+    public async Task Apagar_a_pedido_do_titular_so_sem_notas()
+    {
+        var semNotas = await Criar(Novo());
+        var comNotas = await Criar(Novo("04.252.011/0001-10", "Atacado com notas"));
+        _fornecedores.ComNotas.Add(comNotas.Id);
+
+        var recusado = await _client.DeleteAsync($"{Rota}/{comNotas.Id}");
+        Assert.Equal(HttpStatusCode.Conflict, recusado.StatusCode);
+        Assert.Contains("Desative", (await recusado.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"{Rota}/{semNotas.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Rota}/{semNotas.Id}")).StatusCode);
     }
 
     [Fact]

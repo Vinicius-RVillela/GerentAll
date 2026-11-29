@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
 import 'package:gerentall_app/app.dart';
+import 'package:gerentall_app/telas/login_tela.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -45,6 +46,7 @@ const _distribuidora = {
 
 /// API falsa: guarda cada pedido (método, caminho e corpo).
 class _ApiFalsa {
+  http.Response? respostaDoApagar;
   final pedidos = <({String metodo, String caminho, Map<String, dynamic>? corpo})>[];
   http.Response? respostaDoSalvar;
   final tabela = <Map<String, dynamic>>[];
@@ -113,6 +115,8 @@ class _ApiFalsa {
         return _json(novo);
       case ('PUT', '/api/loja'):
         return _json(corpo);
+      case ('DELETE', '/api/fornecedores/0199a1b2-0000-7000-8000-000000000001'):
+        return respostaDoApagar ?? http.Response('', 204);
     }
     return http.Response('', 404);
   });
@@ -260,6 +264,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.corpos('PUT', '/api/fornecedores/0199a1b2-0000-7000-8000-000000000001'), hasLength(2));
     expect(find.text('Editar fornecedor'), findsNothing);
+  });
+
+  testWidgets('apagar (só o Admin): confirma, e com nota importada mostra a recusa da API', (tester) async {
+    final api = await _abrir(tester);
+    await tester.tap(find.text('Distribuidora Exemplo'));
+    await tester.pumpAndSettle();
+
+    api.respostaDoApagar = _json({'detail': 'Este fornecedor tem notas fiscais importadas. Desative o cadastro em vez de apagar.'}, status: 409);
+    await _rolarAte(tester, find.byKey(const Key('apagarFornecedor')));
+    await tester.tap(find.byKey(const Key('apagarFornecedor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmarApagar')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Desative o cadastro'), findsOneWidget);
+    expect(find.text('Editar fornecedor'), findsOneWidget);
+
+    api.respostaDoApagar = null;
+    await tester.tap(find.byKey(const Key('apagarFornecedor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmarApagar')));
+    await tester.pumpAndSettle();
+    expect(api.pedidos.where((p) => p.metodo == 'DELETE'), hasLength(2));
+    expect(find.text('Editar fornecedor'), findsNothing);
+  });
+
+  testWidgets('sessão que cai no meio do formulário fecha o diálogo e volta ao login', (tester) async {
+    final api = await _abrir(tester);
+    await tester.tap(find.text('Distribuidora Exemplo'));
+    await tester.pumpAndSettle();
+
+    api.respostaDoSalvar = _json({'detail': 'Login expirado: entre de novo.'}, status: 401);
+    await tester.tap(find.byKey(const Key('salvarFornecedor')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Editar fornecedor'), findsNothing);
+    expect(find.textContaining('Entre de novo'), findsOneWidget);
+    expect(find.byType(LoginTela), findsOneWidget);
   });
 
   testWidgets('dados da loja nas Configurações', (tester) async {

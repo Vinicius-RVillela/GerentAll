@@ -76,8 +76,7 @@ public static class LeitorDeNfe
             throw new ArgumentException("O arquivo não é um XML válido.", nameof(xml));
         }
 
-        var inf = doc.Descendants(Ns + "infNFe").FirstOrDefault()
-            ?? throw new ArgumentException("O arquivo não é uma NF-e (falta o grupo infNFe).", nameof(xml));
+        var inf = InfNFe(doc);
 
         var id = ((string?)inf.Attribute("Id") ?? "").Replace("NFe", "");
         var chaveTexto = string.IsNullOrEmpty(id) ? Texto(doc.Root, "protNFe", "infProt", "chNFe") : id;
@@ -121,6 +120,26 @@ public static class LeitorDeNfe
             Texto(dest, "CNPJ") ?? Texto(dest, "CPF"),
             status is "100" or "150",
             itens);
+    }
+
+    /// <summary>
+    /// O infNFe tem que ser um só e ficar no lugar de sempre: NFe na raiz, ou
+    /// NFe dentro do nfeProc. Um segundo infNFe escondido em outro canto
+    /// seria lido aqui enquanto a assinatura confere o verdadeiro.
+    /// </summary>
+    private static XElement InfNFe(XDocument doc)
+    {
+        var todos = doc.Descendants(Ns + "infNFe").ToList();
+        if (todos.Count == 0)
+            throw new ArgumentException("O arquivo não é uma NF-e (falta o grupo infNFe).", "xml");
+        if (todos.Count > 1)
+            throw new ArgumentException("O XML tem mais de uma NF-e dentro. Importe uma nota por arquivo.", "xml");
+
+        var inf = todos[0];
+        var nfe = inf.Parent;
+        var noLugar = nfe?.Name == Ns + "NFe"
+                      && (nfe.Parent is null || (nfe.Parent.Name == Ns + "nfeProc" && nfe.Parent.Parent is null));
+        return noLugar ? inf : throw new ArgumentException("O XML não está no formato da NF-e (infNFe fora do lugar).", "xml");
     }
 
     private static ItemLido LerItem(XElement det)

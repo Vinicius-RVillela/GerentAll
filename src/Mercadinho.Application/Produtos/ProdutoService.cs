@@ -98,11 +98,13 @@ public class ProdutoService(
 
     private static string? Ativo(string? v) => v switch { "1" => "Ativo", "0" => "Inativo", _ => v };
 
-    // O trigger grava "Arroz 5kg | venda 27.90".
+    // O trigger grava "Arroz 5kg | venda 27.90" (o último " | venda " é o separador).
+    private const string SeparadorDaVenda = " | venda ";
+
     private static string? Cadastro(string? v)
     {
-        var i = v?.LastIndexOf(" | venda ", StringComparison.Ordinal) ?? -1;
-        return i < 0 ? v : $"{v![..i]} · venda {Reais(v[(i + 9)..])}";
+        var i = v?.LastIndexOf(SeparadorDaVenda, StringComparison.Ordinal) ?? -1;
+        return i < 0 ? v : $"{v![..i]} · venda {Reais(v[(i + SeparadorDaVenda.Length)..])}";
     }
 
     /// <summary>Põe o produto na tabela do fornecedor; null tira de qualquer tabela.</summary>

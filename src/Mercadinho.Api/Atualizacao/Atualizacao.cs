@@ -78,8 +78,9 @@ public class OrigemGitHub(HttpClient http, OpcoesDeAtualizacao opcoes) : IOrigem
         _anexos = versao?.Assets.ToDictionary(a => a.Name, a => a.BrowserDownloadUrl) ?? [];
         if (!_anexos.ContainsKey("manifesto.json") || !_anexos.ContainsKey("manifesto.json.sig"))
             return null;
-        return (await http.GetByteArrayAsync(_anexos["manifesto.json"], ct),
-                await http.GetByteArrayAsync(_anexos["manifesto.json.sig"], ct));
+        var manifesto = http.GetByteArrayAsync(_anexos["manifesto.json"], ct);
+        var assinatura = http.GetByteArrayAsync(_anexos["manifesto.json.sig"], ct);
+        return (await manifesto, await assinatura);
     }
 
     public async Task BaixarAsync(string arquivo, string destino, long tamanhoMaximo, CancellationToken ct)

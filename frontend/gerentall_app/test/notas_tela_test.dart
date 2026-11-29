@@ -184,7 +184,7 @@ void main() {
     final api = await _abrir(tester);
     api.previa = {
       ..._previa,
-      'assinatura': {'situacao': 'Alterada', 'cadeia': 'NaoConferida',
+      'assinatura': {'situacao': 'Alterada', 'cadeia': 'NaoConferida', 'bloqueia': true,
                      'mensagem': 'A assinatura não confere com o conteúdo: o XML foi alterado depois de assinado. Não importe.'},
     };
 

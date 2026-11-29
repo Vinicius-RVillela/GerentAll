@@ -46,6 +46,12 @@ public interface IUsuarioRepositorio
     /// </summary>
     Task<Usuario?> BuscarPorLoginAsync(string login, CancellationToken ct);
 
+    /// <summary>
+    /// O carimbo de segurança atual e se o usuário está ativo (null se não
+    /// existe). Cada requisição confere o carimbo do token contra este.
+    /// </summary>
+    Task<(Guid Carimbo, bool Ativo)?> SituacaoDoLoginAsync(Guid usuarioId, CancellationToken ct);
+
     void Adicionar(Usuario usuario);
 
     void RegistrarAcesso(RegistroDeAcesso registro);

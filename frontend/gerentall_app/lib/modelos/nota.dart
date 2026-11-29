@@ -168,6 +168,7 @@ class AssinaturaDaNota {
     this.emissor,
     this.validoAte,
     required this.mensagem,
+    this.bloqueia = false,
   });
 
   final SituacaoDaAssinatura situacao;
@@ -179,9 +180,8 @@ class AssinaturaDaNota {
   final String mensagem;
 
   /// XML mexido, de outro CNPJ ou com certificado vencido: a API não importa.
-  bool get bloqueia => situacao == SituacaoDaAssinatura.alterada ||
-      situacao == SituacaoDaAssinatura.deOutroCnpj ||
-      situacao == SituacaoDaAssinatura.foraDaValidade;
+  /// Quem decide é a API; o programa só mostra.
+  final bool bloqueia;
 
   factory AssinaturaDaNota.fromJson(Map<String, dynamic> j) => AssinaturaDaNota(
     situacao: switch (j['situacao']) {
@@ -201,6 +201,7 @@ class AssinaturaDaNota {
     emissor: j['emissor'] as String?,
     validoAte: _data(j['validoAte']),
     mensagem: j['mensagem'] as String,
+    bloqueia: j['bloqueia'] as bool? ?? false,
   );
 }
 
@@ -335,8 +336,8 @@ class Nota {
     status: deApi(StatusDaNota.values, j['status']) ?? StatusDaNota.importada,
     fornecedorCodigo: j['fornecedorCodigo'] as int?,
     fornecedorNome: j['fornecedorNome'] as String?,
-    importadaEm: DateTime.parse(j['importadaEm'] as String),
-    recebidaEm: _data(j['recebidaEm']),
+    importadaEm: DateTime.parse(j['importadaEm'] as String).toLocal(),
+    recebidaEm: _data(j['recebidaEm'])?.toLocal(),
     quantidadeDeItens: j['quantidadeDeItens'] as int,
     itens: j['itens'] == null
         ? null

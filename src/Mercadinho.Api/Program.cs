@@ -14,6 +14,7 @@ using Mercadinho.Infrastructure.Email;
 using Mercadinho.Infrastructure.Notas;
 using Mercadinho.Infrastructure.Persistence;
 using Mercadinho.Infrastructure.Receita;
+using Mercadinho.Infrastructure.Seguranca;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -35,6 +36,12 @@ var opcoesEmail = builder.Configuration.GetSection("Email").Get<OpcoesEmail>() ?
 
 builder.Services.AddInfrastructure(connectionString, opcoesEmail, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton(TimeProvider.System);
+// Registro de acesso (login digitado e IP) guardado só pelo prazo; os testes não têm banco.
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    var diasDoRegistro = builder.Configuration.GetValue("Seguranca:DiasDoRegistroDeAcesso", LimpezaDoRegistroDeAcesso.DiasPadrao);
+    builder.Services.AddHostedService(s => ActivatorUtilities.CreateInstance<LimpezaDoRegistroDeAcesso>(s, diasDoRegistro));
+}
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUsuarioAtual, UsuarioAtualHttp>();
 builder.Services.AddSingleton(opcoesJwt);
@@ -96,6 +103,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             NameClaimType = "name",
             RoleClaimType = "perfil",
         };
+        o.Events = new JwtBearerEvents { OnTokenValidated = ConferenciaDoCarimbo.AoValidarToken };
     });
 
 // Toda rota exige login, a não ser que diga [AllowAnonymous].

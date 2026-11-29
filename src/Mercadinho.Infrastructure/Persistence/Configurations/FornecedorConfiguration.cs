@@ -66,13 +66,10 @@ public class FornecedorConfiguration : IEntityTypeConfiguration<Fornecedor>
             .HasConversion<string>()
             .HasMaxLength(10);
 
-        // O provedor da Oracle lê DATE como DateTime; não conhece DateOnly.
         builder.Property(f => f.SituacaoConsultadaEm)
             .HasColumnName("situacao_consultada_em")
             .HasColumnType("date")
-            .HasConversion(
-                data => data!.Value.ToDateTime(TimeOnly.MinValue),
-                dataHora => DateOnly.FromDateTime(dataHora));
+            .HasConversion(Datas.Converter);
 
         // Os dados fiscais ficam nas colunas da própria tabela fornecedor.
         builder.ComplexProperty(f => f.Fiscal, fiscal =>

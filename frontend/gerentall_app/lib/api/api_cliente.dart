@@ -44,7 +44,7 @@ class ApiCliente {
   void usarServidor(String url, {required bool teste}) {
     _base = Uri.parse(url.trim());
     servidorDeTeste = teste;
-    token = null;
+    sair();
   }
 
   /// true se a API responde no endereço (GET /health/live).
@@ -62,6 +62,14 @@ class ApiCliente {
   /// Token da sessão atual; vai no cabeçalho Authorization.
   String? token;
 
+  /// Quem entrou (perfil e nome), para as telas mostrarem só o que ele pode fazer.
+  Sessao? sessao;
+
+  /// Chamado quando a API recusa o token (401) de quem estava logado: senha
+  /// trocada em outro computador, usuário desativado ou login vencido. Vale
+  /// para qualquer tela ou diálogo, não só para as listas.
+  void Function()? aoSessaoExpirar;
+
   // ---------------------------------------------------------------- login
 
   Future<Sessao> entrar(String login, String senha) async {
@@ -70,12 +78,16 @@ class ApiCliente {
       '/api/autenticacao/entrar',
       corpo: {'login': login, 'senha': senha},
     );
-    final sessao = Sessao.fromJson(json as Map<String, dynamic>);
-    token = sessao.token;
-    return sessao;
+    final nova = Sessao.fromJson(json as Map<String, dynamic>);
+    token = nova.token;
+    sessao = nova;
+    return nova;
   }
 
-  void sair() => token = null;
+  void sair() {
+    token = null;
+    sessao = null;
+  }
 
   Future<void> pedirCodigo(String login) => _enviar(
     'POST',
@@ -143,6 +155,9 @@ class ApiCliente {
 
   Future<void> ativarFornecedor(String id) =>
       _enviar('POST', '/api/fornecedores/$id/ativar');
+
+  /// Apaga de vez (pedido do titular dos dados). Só o Admin, e só sem notas importadas.
+  Future<void> apagarFornecedor(String id) => _enviar('DELETE', '/api/fornecedores/$id');
 
   /// Resumo fiscal do cadastro em edição. Não grava nada.
   Future<List<AvisoFiscal>> resumoFiscal(Map<String, Object?> dados) async {
@@ -339,6 +354,7 @@ class ApiCliente {
       final pedido = switch (metodo) {
         'GET' => _http.get(uri, headers: cabecalhos),
         'PUT' => _http.put(uri, headers: cabecalhos, body: corpoJson),
+        'DELETE' => _http.delete(uri, headers: cabecalhos),
         _ => _http.post(uri, headers: cabecalhos, body: corpoJson),
       };
       resposta = await pedido.timeout(tempo);
@@ -352,6 +368,7 @@ class ApiCliente {
     if (resposta.statusCode >= 200 && resposta.statusCode < 300) {
       return texto.isEmpty ? null : jsonDecode(texto);
     }
+    if (resposta.statusCode == 401 && token != null) aoSessaoExpirar?.call();
     throw ApiException(
       _mensagemDeErro(texto, resposta.statusCode),
       status: resposta.statusCode,
@@ -364,9 +381,11 @@ class ApiCliente {
       final json = jsonDecode(corpo) as Map<String, dynamic>;
       return (json['detail'] ?? json['title'] ?? 'Erro na API.') as String;
     } on Object {
-      return status == 401
-          ? 'Sua sessão expirou. Entre de novo.'
-          : 'Erro inesperado na API.';
+      return switch (status) {
+        401 => 'Sua sessão expirou. Entre de novo.',
+        403 => 'Seu perfil não pode fazer isso. Peça a um gerente ou ao administrador.',
+        _ => 'Erro inesperado na API.',
+      };
     }
   }
 }
