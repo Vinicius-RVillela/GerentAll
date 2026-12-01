@@ -458,8 +458,6 @@ CREATE TABLE movimentacao_estoque (
         ELSE TRUE END),                                      -- AJUSTE: pode ser + ou -
     -- Cada tipo exige a sua referência ou o seu motivo.
     CONSTRAINT ck_mov_referencias CHECK (CASE tipo
-        WHEN 'VENDA'                THEN venda_id IS NOT NULL
-        WHEN 'DEVOLUCAO_CLIENTE'    THEN venda_id IS NOT NULL
         WHEN 'DEVOLUCAO_FORNECEDOR' THEN nota_entrada_id IS NOT NULL
         -- COALESCE: sem ele, motivo NULL daria NULL, e CHECK com NULL é ACEITO.
         WHEN 'AVARIA'               THEN COALESCE(CHAR_LENGTH(TRIM(motivo)), 0) > 0
