@@ -89,6 +89,28 @@ public class EstoqueApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Venda_manual_baixa_o_saldo_e_do_lote()
+    {
+        var leite = await Produto();
+        var rota = $"/api/estoque/{leite.Id}";
+        await Post($"{rota}/entrada", new EntradaRequest(10, LoteCodigo: "L1"));
+        await Post($"{rota}/entrada", new EntradaRequest(5));
+        var lote = Assert.Single((await _client.GetFromJsonAsync<List<LoteDto>>($"{rota}/lotes"))!);
+
+        var venda = await Post($"{rota}/venda", new VendaRequest(4, "Venda no fiado", lote.Id));
+
+        Assert.Equal(TipoDeMovimentacao.Venda, venda.Tipo);
+        Assert.Equal(-4, venda.Quantidade);
+        Assert.Equal(11, venda.SaldoDepois);
+        var lotes = await _client.GetFromJsonAsync<List<LoteDto>>($"{rota}/lotes");
+        Assert.Equal(6, Assert.Single(lotes!).Saldo);
+        Assert.Equal("Só há 6 neste lote.",
+            await Detalhe(await _client.PostAsJsonAsync($"{rota}/venda", new VendaRequest(7, LoteId: lote.Id))));
+        Assert.Equal("Só há 11 em estoque.",
+            await Detalhe(await _client.PostAsJsonAsync($"{rota}/venda", new VendaRequest(12))));
+    }
+
+    [Fact]
     public async Task Tabela_mostra_saldo_valor_situacao_e_filtra()
     {
         var leite = await Produto(minimo: 10);

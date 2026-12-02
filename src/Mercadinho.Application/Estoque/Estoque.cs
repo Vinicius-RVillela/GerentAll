@@ -61,6 +61,8 @@ public record EntradaRequest(
 
 public record AvariaRequest(decimal Quantidade, string Motivo, Guid? LoteId = null);
 
+public record VendaRequest(decimal Quantidade, string? Motivo = null, Guid? LoteId = null);
+
 /// <summary>Inventário: quanto foi contado na prateleira.</summary>
 public record AjusteRequest(decimal SaldoContado, string Motivo);
 

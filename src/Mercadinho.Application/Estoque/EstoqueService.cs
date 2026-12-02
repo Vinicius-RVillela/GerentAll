@@ -117,6 +117,28 @@ public class EstoqueService(
         return await Depois(mov, ct);
     }
 
+    public async Task<MovimentacaoDto> VendaAsync(Guid produtoId, VendaRequest dados, Guid usuarioId, CancellationToken ct)
+    {
+        var produto = await Carregar(produtoId, ct);
+        var mov = await estoque.ComProdutoTravadoAsync(produtoId, async () =>
+        {
+            Lote? lote = null;
+            decimal? saldoDoLote = null;
+            if (dados.LoteId is { } loteId)
+            {
+                var doLote = (await estoque.LotesAsync(produtoId, false, ct)).FirstOrDefault(l => l.Lote.Id == loteId)
+                    ?? throw new ArgumentException("Lote não encontrado neste produto.", "loteId");
+                (lote, saldoDoLote) = (doLote.Lote, doLote.Saldo);
+            }
+            var m = MovimentacaoDeEstoque.Venda(produto, dados.Quantidade,
+                await estoque.SaldoAsync(produtoId, ct), usuarioId, Agora(), lote, saldoDoLote, dados.Motivo);
+            estoque.Adicionar(m);
+            await estoque.SalvarAsync(ct);
+            return m;
+        }, ct);
+        return await Depois(mov, ct);
+    }
+
     public async Task<MovimentacaoDto> AjusteAsync(Guid produtoId, AjusteRequest dados, Guid usuarioId, CancellationToken ct)
     {
         var produto = await Carregar(produtoId, ct);

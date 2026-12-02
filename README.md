@@ -72,6 +72,8 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28b_codigos_e_fornecedor_do_produto.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28c_unidades_perda_e_despesas.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28d_notas_de_entrada.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28e_lotes_do_item_da_nota.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-01_venda_lancada_no_estoque.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar

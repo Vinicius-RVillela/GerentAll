@@ -56,6 +56,35 @@ public class EstoqueTests
             MovimentacaoDeEstoque.Avaria(leite, 5, "Venceu", 10, Usuario, Agora, lote, saldoDoLote: 3));
     }
 
+    [Fact]
+    public void Venda_sai_do_estoque_sem_passar_do_saldo()
+    {
+        var leite = Leite();
+
+        var m = MovimentacaoDeEstoque.Venda(leite, 3, saldoAtual: 10, Usuario, Agora, motivo: "Venda no fiado");
+
+        Assert.Equal(TipoDeMovimentacao.Venda, m.Tipo);
+        Assert.Equal(-3, m.Quantidade);
+        Assert.Equal("Venda no fiado", m.Motivo);
+        Assert.Throws<ArgumentException>(() => MovimentacaoDeEstoque.Venda(leite, 0, 10, Usuario, Agora));
+        Assert.Throws<ArgumentException>(() => MovimentacaoDeEstoque.Venda(leite, 11, 10, Usuario, Agora));
+        Assert.Throws<ArgumentException>(() => MovimentacaoDeEstoque.Venda(leite, 1.5m, 10, Usuario, Agora));
+    }
+
+    [Fact]
+    public void Venda_respeita_o_lote_e_nao_vende_produto_desativado()
+    {
+        var leite = Leite();
+        var lote = new Lote(leite.Id, "L1", null);
+
+        Assert.Throws<ArgumentException>(() =>
+            MovimentacaoDeEstoque.Venda(leite, 5, 10, Usuario, Agora, lote, saldoDoLote: 3));
+        Assert.Equal(lote.Id, MovimentacaoDeEstoque.Venda(leite, 3, 10, Usuario, Agora, lote, saldoDoLote: 3).LoteId);
+
+        leite.Desativar();
+        Assert.Throws<ArgumentException>(() => MovimentacaoDeEstoque.Venda(leite, 1, 10, Usuario, Agora));
+    }
+
     [Theory]
     [InlineData(37, 30, 7)]     // contou mais do que o sistema tinha
     [InlineData(25, 30, -5)]    // contou menos

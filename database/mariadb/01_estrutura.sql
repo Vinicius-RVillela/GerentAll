@@ -457,7 +457,9 @@ CREATE TABLE movimentacao_estoque (
         WHEN 'DEVOLUCAO_FORNECEDOR' THEN quantidade < 0
         ELSE TRUE END),                                      -- AJUSTE: pode ser + ou -
     -- Cada tipo exige a sua referência ou o seu motivo.
+    -- VENDA pode vir sem venda_id: é a venda lançada à mão no estoque.
     CONSTRAINT ck_mov_referencias CHECK (CASE tipo
+        WHEN 'DEVOLUCAO_CLIENTE'    THEN venda_id IS NOT NULL
         WHEN 'DEVOLUCAO_FORNECEDOR' THEN nota_entrada_id IS NOT NULL
         -- COALESCE: sem ele, motivo NULL daria NULL, e CHECK com NULL é ACEITO.
         WHEN 'AVARIA'               THEN COALESCE(CHAR_LENGTH(TRIM(motivo)), 0) > 0
@@ -849,4 +851,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-11-28b_codigos_e_fornecedor_do_produto.sql'),
     ('2026-11-28c_unidades_perda_e_despesas.sql'),
     ('2026-11-28d_notas_de_entrada.sql'),
-    ('2026-11-28e_lotes_do_item_da_nota.sql');
+    ('2026-11-28e_lotes_do_item_da_nota.sql'),
+    ('2026-12-01_venda_lancada_no_estoque.sql');

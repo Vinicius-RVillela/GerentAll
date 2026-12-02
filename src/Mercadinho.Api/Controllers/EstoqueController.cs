@@ -36,6 +36,10 @@ public class EstoqueController(EstoqueService servico, IUsuarioAtual usuario) : 
     public Task<MovimentacaoDto> Avaria(Guid produtoId, AvariaRequest dados, CancellationToken ct) =>
         servico.AvariaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 
+    [HttpPost("{produtoId:guid}/venda")]
+    public Task<MovimentacaoDto> Venda(Guid produtoId, VendaRequest dados, CancellationToken ct) =>
+        servico.VendaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
+
     [HttpPost("{produtoId:guid}/ajuste")]
     [Authorize(Roles = Perfis.Gestao)]
     public Task<MovimentacaoDto> Ajuste(Guid produtoId, AjusteRequest dados, CancellationToken ct) =>
