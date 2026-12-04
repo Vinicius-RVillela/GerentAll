@@ -103,6 +103,41 @@ public class ModeloDoEmailTests
     }
 }
 
+[CollectionDefinition(nameof(TransporteEmArquivoTests), DisableParallelization = true)]
+public class ColecaoQueMudaVariavelDeAmbiente;
+
+/// <summary>Muda XDG_DATA_HOME do processo: não roda junto com os outros testes.</summary>
+[Collection(nameof(TransporteEmArquivoTests))]
+public class TransporteEmArquivoTests
+{
+    [Fact]
+    public async Task Cria_a_pasta_de_dados_quando_ela_ainda_nao_existe()
+    {
+        // Como no container novo: ~/.local/share não existe na hora do primeiro e-mail
+        var raiz = Path.Combine(Path.GetTempPath(), "gerentall-teste-" + Guid.NewGuid().ToString("N"));
+        var dados = Path.Combine(raiz, "share-que-nao-existe");
+        var antes = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        Environment.SetEnvironmentVariable("XDG_DATA_HOME", dados);
+        try
+        {
+            var transporte = new TransporteEmArquivo(NullLogger<TransporteEmArquivo>.Instance);
+
+            await transporte.EnviarAsync(
+                ModelosDeEmail.CodigoParaTrocarSenha("ana@teste.local", "Ana", "123456", 15), default);
+
+            var pasta = Path.Combine(dados, "GerentAll", "emails");
+            var texto = Assert.Single(Directory.GetFiles(pasta, "*.txt"));
+            Assert.Contains("123456", await File.ReadAllTextAsync(texto));
+            Assert.Single(Directory.GetFiles(pasta, "*.html"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XDG_DATA_HOME", antes);
+            if (Directory.Exists(raiz)) Directory.Delete(raiz, recursive: true);
+        }
+    }
+}
+
 public class FilaDeEmailTests
 {
     private sealed class TransporteQueFalha(int falhas) : ITransporteDeEmail
