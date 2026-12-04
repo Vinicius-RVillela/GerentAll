@@ -52,6 +52,11 @@ public interface IUsuarioRepositorio
     /// </summary>
     Task<(Guid Carimbo, bool Ativo)?> SituacaoDoLoginAsync(Guid usuarioId, CancellationToken ct);
 
+    /// <summary>Todos os usuários, ativos e inativos (tela de Usuários do Admin).</summary>
+    Task<List<Usuario>> ListarAsync(CancellationToken ct);
+
+    Task<Usuario?> BuscarAsync(Guid id, CancellationToken ct);
+
     void Adicionar(Usuario usuario);
 
     void RegistrarAcesso(RegistroDeAcesso registro);

@@ -150,13 +150,21 @@ class _PainelTelaState extends State<PainelTela> {
                   rodape: '${v.vendasMes} vendas no caixa',
                 ),
               ],
-              Indicador(
-                chave: 'valorEmEstoque',
-                icone: Icons.inventory_2_outlined,
-                titulo: 'Valor em estoque (custo)',
-                valor: dinheiro(p.estoque.valorEmEstoque),
-                rodape: '${p.estoque.produtosAtivos} produtos ativos',
-              ),
+              if (p.estoque.valorEmEstoque case final valor?)
+                Indicador(
+                  chave: 'valorEmEstoque',
+                  icone: Icons.inventory_2_outlined,
+                  titulo: 'Valor em estoque (custo)',
+                  valor: dinheiro(valor),
+                  rodape: '${p.estoque.produtosAtivos} produtos ativos',
+                )
+              else
+                Indicador(
+                  chave: 'produtosAtivos',
+                  icone: Icons.inventory_2_outlined,
+                  titulo: 'Produtos ativos',
+                  valor: '${p.estoque.produtosAtivos}',
+                ),
             ],
           ),
           const SizedBox(height: 14),

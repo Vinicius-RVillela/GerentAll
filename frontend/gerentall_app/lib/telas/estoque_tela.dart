@@ -103,6 +103,8 @@ class _EstoqueTelaState extends State<EstoqueTela> {
     setState(() => _erro = erro.mensagem);
   }
 
+  bool get _gestao => widget.sessao.ehGestao;
+
   bool get _temFiltro =>
       _busca.text.trim().isNotEmpty || _categoriaId != null || _fornecedorId != null || _situacao != FiltroDeSituacao.todos;
 
@@ -136,12 +138,14 @@ class _EstoqueTelaState extends State<EstoqueTela> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              _Total(
-                chave: 'totalValor',
-                icone: Icons.payments_outlined,
-                titulo: 'Valor em estoque (custo)',
-                valor: dinheiro(valorTotal),
-              ),
+              // Custo da mercadoria: a API só manda para Gerente e Admin.
+              if (_gestao)
+                _Total(
+                  chave: 'totalValor',
+                  icone: Icons.payments_outlined,
+                  titulo: 'Valor em estoque (custo)',
+                  valor: dinheiro(valorTotal),
+                ),
               _Total(
                 chave: 'totalAbaixo',
                 icone: Icons.trending_down,
@@ -281,7 +285,7 @@ class _EstoqueTelaState extends State<EstoqueTela> {
                 cab('Fornecedor', 200),
                 cab('Saldo', 100, direita: true),
                 cab('Mínimo', 80, direita: true),
-                cab('Valor', 110, direita: true),
+                if (_gestao) cab('Valor', 110, direita: true),
                 cab('Próxima validade', 150, direita: true),
                 const SizedBox(width: 130),
               ]),
@@ -291,7 +295,8 @@ class _EstoqueTelaState extends State<EstoqueTela> {
               child: ListView.separated(
                 itemCount: _saldos.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (_, i) => _Linha(saldo: _saldos[i], aoClicar: () => _abrir(_saldos[i])),
+                itemBuilder: (_, i) =>
+                    _Linha(saldo: _saldos[i], comValor: _gestao, aoClicar: () => _abrir(_saldos[i])),
               ),
             ),
           ],
@@ -342,9 +347,10 @@ class _Total extends StatelessWidget {
 }
 
 class _Linha extends StatelessWidget {
-  const _Linha({required this.saldo, required this.aoClicar});
+  const _Linha({required this.saldo, required this.aoClicar, this.comValor = true});
 
   final SaldoDeEstoque saldo;
+  final bool comValor;
   final VoidCallback aoClicar;
 
   @override
@@ -396,7 +402,8 @@ class _Linha extends StatelessWidget {
                     )),
               ),
               SizedBox(width: 80, child: Text(quantidade(s.estoqueMinimo), textAlign: TextAlign.right, style: suave)),
-              SizedBox(width: 110, child: Text(dinheiro(s.valorEmEstoque), textAlign: TextAlign.right, style: suave)),
+              if (comValor)
+                SizedBox(width: 110, child: Text(dinheiro(s.valorEmEstoque), textAlign: TextAlign.right, style: suave)),
               SizedBox(
                 width: 150,
                 child: Text(

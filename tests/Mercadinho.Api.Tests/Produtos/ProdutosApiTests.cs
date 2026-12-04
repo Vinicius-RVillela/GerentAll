@@ -208,7 +208,7 @@ public class ProdutosApiTests : IDisposable
         var p = await Criar(new SalvarProdutoRequest("Café", Unidade.UN, PrecoVenda: 15m, PrecoCusto: 10m, PerdaPercentual: 5m));
 
         Assert.Equal(5m, p.PerdaPercentual);
-        Assert.Equal(10.53m, p.Preco.CustoComPerda);
+        Assert.Equal(10.53m, p.Preco!.CustoComPerda);
         Assert.Equal(2.22m, p.Preco.LucroLiquido);
         Assert.Equal(12.38m, p.Preco.PrecoMinimo);
         Assert.Equal(SituacaoDoPreco.Lucro, p.Preco.Situacao);

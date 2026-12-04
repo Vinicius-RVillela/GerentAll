@@ -55,7 +55,8 @@ public record ProdutoVendidoDto(Guid ProdutoId, int Codigo, string Nome, Unidade
     decimal Faturamento);
 
 public record EstoqueDoPainelDto(
-    decimal ValorEmEstoque,
+    /// <summary>null para o Operador (é o custo da mercadoria).</summary>
+    decimal? ValorEmEstoque,
     int ProdutosAtivos,
     int AbaixoDoMinimo,
     int Zerados,

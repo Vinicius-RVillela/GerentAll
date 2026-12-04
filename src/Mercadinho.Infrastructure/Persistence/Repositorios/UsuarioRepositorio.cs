@@ -29,6 +29,12 @@ public class UsuarioRepositorio(AppDbContext db) : IUsuarioRepositorio
         return u is null ? null : (u.CarimboSeguranca, u.Ativo);
     }
 
+    public Task<List<Usuario>> ListarAsync(CancellationToken ct) =>
+        db.Usuarios.OrderByDescending(u => u.Ativo).ThenBy(u => u.Nome).ToListAsync(ct);
+
+    public Task<Usuario?> BuscarAsync(Guid id, CancellationToken ct) =>
+        db.Usuarios.FirstOrDefaultAsync(u => u.Id == id, ct);
+
     public void Adicionar(Usuario usuario) => db.Usuarios.Add(usuario);
 
     public void RegistrarAcesso(RegistroDeAcesso registro) => db.RegistrosDeAcesso.Add(registro);

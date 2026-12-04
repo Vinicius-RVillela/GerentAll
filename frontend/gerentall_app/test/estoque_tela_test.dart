@@ -141,12 +141,18 @@ void main() {
     expect(find.text('Informe o motivo.'), findsOneWidget);
   });
 
-  testWidgets('operador não tem o botão de ajuste', (tester) async {
+  testWidgets('operador só consulta: sem valor em R\$ e sem botões de lançamento', (tester) async {
     await _abrirEstoque(tester, sessao: Sessao(token: 't', nome: 'Ana', perfil: 'Operador', expiraEm: DateTime.utc(2030)));
+
+    expect(find.byKey(const Key('totalValor')), findsNothing);
+    expect(find.text('VALOR'), findsNothing);
+
     await tester.tap(find.text('Leite integral 1L'));
     await tester.pumpAndSettle();
 
-    final ajuste = tester.widget<ButtonStyleButton>(find.byKey(const Key('botaoAjuste')));
-    expect(ajuste.onPressed, isNull);
+    expect(find.byKey(const Key('saldoAtual')), findsOneWidget);
+    for (final botao in ['botaoEntrada', 'botaoAvaria', 'botaoAjuste']) {
+      expect(find.byKey(Key(botao)), findsNothing);
+    }
   });
 }

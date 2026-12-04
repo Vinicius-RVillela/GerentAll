@@ -16,14 +16,20 @@ public class FornecedoresController(FornecedorService servico) : ControllerBase
 {
     /// <summary>Lista os fornecedores, com busca por nome ou CNPJ.</summary>
     [HttpGet]
-    public Task<List<FornecedorDto>> Listar(
+    public async Task<List<FornecedorDto>> Listar(
         [FromQuery] string? busca, [FromQuery] bool incluirInativos,
-        CancellationToken ct) =>
-        servico.ListarAsync(busca, incluirInativos, ct);
+        CancellationToken ct)
+    {
+        var lista = await servico.ListarAsync(busca, incluirInativos, ct);
+        return User.EhGestao() ? lista : lista.Select(f => f.SemFiscal()).ToList();
+    }
 
     [HttpGet("{id:guid}")]
-    public Task<FornecedorDto> Buscar(Guid id, CancellationToken ct) =>
-        servico.BuscarAsync(id, ct);
+    public async Task<FornecedorDto> Buscar(Guid id, CancellationToken ct)
+    {
+        var f = await servico.BuscarAsync(id, ct);
+        return User.EhGestao() ? f : f.SemFiscal();
+    }
 
     [HttpPost]
     [Authorize(Roles = Perfis.Gestao)]
@@ -71,12 +77,14 @@ public class FornecedoresController(FornecedorService servico) : ControllerBase
     /// imposto é devido, quem paga, crédito e retenções.
     /// </summary>
     [HttpPost("resumo-fiscal")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<IReadOnlyList<AvisoFiscal>> ResumoFiscal(
         SalvarFornecedorRequest dados, CancellationToken ct) =>
         servico.ResumoFiscalAsync(dados, ct);
 
     /// <summary>Dados públicos do CNPJ na Receita Federal, para preencher o cadastro.</summary>
     [HttpGet("consulta-cnpj/{cnpj}")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<DadosDaReceita> ConsultarCnpj(string cnpj, CancellationToken ct) =>
         servico.ConsultarCnpjAsync(cnpj, ct);
 }

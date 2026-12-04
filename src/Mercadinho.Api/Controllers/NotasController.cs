@@ -7,9 +7,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Mercadinho.Api.Controllers;
 
-/// <summary>Notas fiscais de compra (NF-e): prévia do XML, importação e recebimento.</summary>
+/// <summary>
+/// Notas fiscais de compra (NF-e): prévia do XML, importação e recebimento.
+/// Só Gerente e Admin, até para consultar: a nota mostra o custo de cada item.
+/// </summary>
 [ApiController]
 [Route("api/notas")]
+[Authorize(Roles = Perfis.Gestao)]
 public class NotasController(NotaFiscalService servico, IUsuarioAtual usuario) : ControllerBase
 {
     // Uma NF-e grande tem poucos MB; 10 MB sobra.

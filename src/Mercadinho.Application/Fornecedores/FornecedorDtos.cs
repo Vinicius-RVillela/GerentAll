@@ -18,8 +18,11 @@ public record FornecedorDto(
     bool Ativo,
     SituacaoCadastral? Situacao,
     DateOnly? SituacaoConsultadaEm,
-    DadosFiscais Fiscal)
+    // Regime, alíquotas e inscrições: vazio (null) para o Operador.
+    DadosFiscais? Fiscal)
 {
+    public FornecedorDto SemFiscal() => this with { Fiscal = null };
+
     public static FornecedorDto De(Fornecedor f) => new(
         f.Id, f.Codigo, f.Tipo, f.Documento, f.DocumentoFormatado, f.RazaoSocial,
         f.NomeFantasia, f.Telefone, f.Email, f.Ativo,

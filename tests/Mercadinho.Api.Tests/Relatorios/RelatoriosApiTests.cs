@@ -197,7 +197,7 @@ public class RelatoriosApiTests : IDisposable
         var lista = await _client.GetFromJsonAsync<List<MargemDoProdutoDto>>("/api/relatorios/margens");
 
         Assert.Equal(["Leite 1L", "Arroz 5kg"], lista!.Select(m => m.Nome));
-        Assert.Equal(SituacaoDoPreco.PrejuizoNasDespesas, lista[0].Situacao);
+        Assert.Equal(SituacaoDoPreco.PrejuizoNasDespesas, lista![0].Situacao);
         Assert.Equal(-0.25m, lista[0].LucroLiquido);
         Assert.Equal(5.50m, lista[1].LucroLiquido);
         Assert.Equal(SituacaoDoPreco.Lucro, lista[1].Situacao);
@@ -226,7 +226,7 @@ public class RelatoriosApiTests : IDisposable
         Assert.Equal(45m, p.Projecao);
         Assert.Equal(35m, p.SugestaoDeCompra);    // 45 + 10 − 20
         Assert.Equal(13, p.DiasDeCobertura);       // 20 ÷ 1,5 por dia
-        Assert.Equal(0m, lista.Single(x => x.ProdutoId == sal.Id).SugestaoDeCompra);
+        Assert.Equal(0m, lista!.Single(x => x.ProdutoId == sal.Id).SugestaoDeCompra);
     }
 
     // ------------------------------------------------------------------ painel

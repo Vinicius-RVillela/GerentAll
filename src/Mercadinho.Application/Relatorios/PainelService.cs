@@ -20,8 +20,8 @@ public class PainelService(
     public const int ItensPorLista = 8;
     public const int MaisVendidos = 5;
 
-    /// <param name="comVendas">false para o Operador: ele vê os alertas, não o faturamento.</param>
-    public async Task<PainelDto> MontarAsync(bool comVendas, CancellationToken ct)
+    /// <param name="ehGestao">false para o Operador: ele vê os alertas, não o faturamento nem o custo.</param>
+    public async Task<PainelDto> MontarAsync(bool ehGestao, CancellationToken ct)
     {
         var hoje = relogio.Hoje();
         var saldos = (await estoque.ListarAsync(new FiltroDeEstoque(), ct)).Where(s => s.Ativo).ToList();
@@ -37,7 +37,7 @@ public class PainelService(
             .ToList();
 
         var resumo = new EstoqueDoPainelDto(
-            saldos.Sum(s => s.ValorEmEstoque),
+            ehGestao ? saldos.Sum(s => s.ValorEmEstoque ?? 0) : null,
             saldos.Count,
             abaixo.Count(s => s.Situacao == SituacaoDoEstoque.AbaixoDoMinimo),
             abaixo.Count(s => s.Situacao == SituacaoDoEstoque.Zerado),
@@ -46,7 +46,7 @@ public class PainelService(
 
         return new PainelDto(
             hoje,
-            comVendas ? await VendasAsync(hoje, ct) : null,
+            ehGestao ? await VendasAsync(hoje, ct) : null,
             resumo,
             abaixo.Take(ItensPorLista)
                 .Select(s => new AlertaDeMinimoDto(s.ProdutoId, s.Codigo, s.Nome, s.Unidade, s.Saldo, s.EstoqueMinimo,

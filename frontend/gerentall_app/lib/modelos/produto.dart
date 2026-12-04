@@ -91,9 +91,10 @@ class Produto {
     fornecedorId: j['fornecedorId'] as String?,
     fornecedorCodigo: j['fornecedorCodigo'] as int?,
     fornecedorNome: j['fornecedorNome'] as String?,
-    precoCusto: (j['precoCusto'] as num).toDouble(),
+    // Custo e margem vêm null para o Operador: a tela dele nem mostra essas colunas.
+    precoCusto: (j['precoCusto'] as num?)?.toDouble() ?? 0,
     precoVenda: (j['precoVenda'] as num).toDouble(),
-    margemPercentual: (j['margemPercentual'] as num).toDouble(),
+    margemPercentual: (j['margemPercentual'] as num?)?.toDouble() ?? 0,
     markupPercentual: (j['markupPercentual'] as num?)?.toDouble(),
     perdaPercentual: (j['perdaPercentual'] as num?)?.toDouble() ?? 0,
     estoqueMinimo: (j['estoqueMinimo'] as num).toDouble(),
