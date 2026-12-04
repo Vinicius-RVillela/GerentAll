@@ -57,6 +57,11 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
     public Task<ProdutoDto> Atualizar(Guid id, SalvarProdutoRequest dados, CancellationToken ct) =>
         servico.AtualizarAsync(id, dados, ct);
 
+    [HttpPut("{id:guid}/preco-venda")]
+    [Authorize(Roles = Perfis.Gestao)]
+    public Task<ProdutoDto> AlterarPrecoDeVenda(Guid id, AlterarPrecoDeVendaRequest dados, CancellationToken ct) =>
+        servico.AlterarPrecoDeVendaAsync(id, dados.PrecoVenda, ct);
+
     [HttpPost("{id:guid}/desativar")]
     [Authorize(Roles = Perfis.Gestao)]
     public async Task<IActionResult> Desativar(Guid id, CancellationToken ct)

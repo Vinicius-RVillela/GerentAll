@@ -58,6 +58,8 @@ builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<NotaFiscalService>();
 builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<PainelService>();
+builder.Services.AddScoped<DesperdicioService>();
+builder.Services.AddScoped<ComprasService>();
 builder.Services.AddScoped<UsuarioService>();
 // Certificados da ICP-Brasil para conferir a assinatura da NF-e (veja o README).
 var pastaIcpBrasil = builder.Configuration["Nfe:CertificadosIcpBrasil"]

@@ -146,6 +146,15 @@ public class ProdutoService(
         return ProdutoDto.De(produto, await Despesas(ct));
     }
 
+    /// <summary>Muda só o preço de venda; o custo continua o mesmo. Fica no histórico do produto.</summary>
+    public async Task<ProdutoDto> AlterarPrecoDeVendaAsync(Guid id, decimal precoVenda, CancellationToken ct)
+    {
+        var produto = await Carregar(id, ct);
+        produto.DefinirPrecos(produto.PrecoCusto, Arredondar.Centavos(precoVenda));
+        await repositorio.SalvarAsync(ct);
+        return ProdutoDto.De(produto, await Despesas(ct));
+    }
+
     public async Task DesativarAsync(Guid id, CancellationToken ct)
     {
         (await Carregar(id, ct)).Desativar();

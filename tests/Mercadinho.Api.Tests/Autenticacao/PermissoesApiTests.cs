@@ -176,11 +176,16 @@ public class PermissoesApiTests : IDisposable
     [InlineData("POST", "/api/fornecedores/resumo-fiscal")]
     [InlineData("GET", "/api/fornecedores/consulta-cnpj/11222333000181")]
     [InlineData("POST", "/api/notas/previa")]
+    [InlineData("GET", "/api/relatorios/validade")]
+    [InlineData("GET", "/api/relatorios/perdas")]
+    [InlineData("GET", "/api/relatorios/alertas-de-margem")]
+    [InlineData("GET", "/api/relatorios/fornecedores")]
+    [InlineData("PUT", "/api/produtos/00000000-0000-0000-0000-000000000001/preco-venda")]
     public async Task Operador_nao_entra_nas_telas_de_gestao(string metodo, string rota)
     {
         var r = await _operador.SendAsync(new HttpRequestMessage(new HttpMethod(metodo), rota)
         {
-            Content = metodo == "POST" ? JsonContent.Create(new { }) : null,
+            Content = metodo is "POST" or "PUT" ? JsonContent.Create(new { }) : null,
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);

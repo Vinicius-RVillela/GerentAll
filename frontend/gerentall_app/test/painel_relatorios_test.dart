@@ -78,6 +78,47 @@ class _ApiFalsa {
            'precoVenda': 30.0, 'lucroBruto': 10.0, 'margemBrutaPercentual': 33.33, 'lucroLiquido': 5.5,
            'margemLiquidaPercentual': 18.33, 'precoMinimo': 23.53, 'situacao': 'Lucro'},
         ]),
+      '/api/relatorios/alertas-de-margem' => _json([
+          {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'custoAnterior': 20.0, 'custoAtual': 24.0,
+           'variacaoPercentual': 20.0, 'precoVenda': 30.0, 'margemAntesPercentual': 18.33, 'margemAgoraPercentual': 5.0,
+           'precoSugerido': 36.0, 'situacao': 'Lucro', 'custoMudouEmUtc': '2026-11-20T13:00:00Z'},
+        ]),
+      '/api/produtos/p1/preco-venda' => _json({
+          'id': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'unidade': 'UN', 'precoCusto': 24.0, 'precoVenda': 36.0,
+          'margemPercentual': 33.3, 'estoqueMinimo': 0, 'ativo': true,
+        }),
+      '/api/relatorios/validade' => _json({
+          'dias': int.parse(req.url.queryParameters['dias'] ?? '15'), 'valorEmRisco': 57.4, 'valorVencido': 8.2,
+          'lotes': [
+            {'loteId': 'l-c', 'produtoId': 'p4', 'codigo': 4, 'nome': 'Leite 1L', 'unidade': 'UN', 'lote': 'C',
+             'validade': '2026-12-01', 'diasParaVencer': -2, 'saldo': 2, 'custoUnitario': 4.1, 'valorEmRisco': 8.2,
+             'precoVenda': 5.99, 'precoMinimo': 4.46, 'precoSugerido': null, 'descontoPercentual': null, 'acao': 'DarBaixa'},
+            {'loteId': 'l-b', 'produtoId': 'p4', 'codigo': 4, 'nome': 'Leite 1L', 'unidade': 'UN', 'lote': 'B',
+             'validade': '2026-12-13', 'diasParaVencer': 10, 'saldo': 4, 'custoUnitario': 4.1, 'valorEmRisco': 16.4,
+             'precoVenda': 5.99, 'precoMinimo': 4.46, 'precoSugerido': 5.09, 'descontoPercentual': 15.0, 'acao': 'Promocao'},
+          ],
+        }),
+      '/api/relatorios/perdas' => _json({
+          'de': '2026-07-01', 'ate': '2026-12-03', 'total': 24.5, 'vencimento': 8.2, 'avaria': 4.0, 'inventario': 12.3,
+          'percentualDoFaturamento': 2.45, 'temValorEstimado': true,
+          'porMes': [{'mes': '2026-11-01', 'vencimento': 8.2, 'avaria': 4.0, 'inventario': 0, 'total': 12.2}],
+          'produtos': [{'produtoId': 'p4', 'codigo': 4, 'nome': 'Leite 1L', 'unidade': 'UN', 'quantidade': 6,
+                        'valor': 24.5, 'ocorrencias': 3}],
+        }),
+      '/api/relatorios/fornecedores' => _json([
+          {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'unidade': 'UN', 'fornecedorDaUltimaCompra': 'Atacadão',
+           'ultimoCusto': 23.0, 'melhorFornecedor': 'Distribuidora', 'melhorCusto': 21.5, 'economiaPercentual': 6.5,
+           'fornecedores': [
+             {'fornecedorId': 'f2', 'nome': 'Distribuidora', 'ultimoCusto': 21.5, 'ultimaCompra': '2026-09-01',
+              'menorCusto': 21.5, 'maiorCusto': 21.5, 'custoMedio': 21.5, 'compras': 1,
+              'historico': [{'data': '2026-09-01', 'custo': 21.5, 'quantidade': 10}]},
+             {'fornecedorId': 'f1', 'nome': 'Atacadão', 'ultimoCusto': 23.0, 'ultimaCompra': '2026-11-01',
+              'menorCusto': 22.0, 'maiorCusto': 23.0, 'custoMedio': 22.75, 'compras': 2,
+              'historico': [{'data': '2026-10-01', 'custo': 22.0, 'quantidade': 10}]},
+           ]},
+        ]),
+      '/api/estoque/p4/avaria' => _json({'id': 9, 'tipo': 'Avaria', 'quantidade': -2, 'saldoDepois': 4,
+          'ocorridoEm': '2026-12-03T15:00:00Z'}),
       '/api/relatorios/projecao' => _json([
           {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'unidade': 'UN', 'mes': '2026-12-01',
            'quantidadeMes1': 60, 'quantidadeMes2': 30, 'quantidadeMes3': 30, 'projecao': 45, 'saldo': 20,
@@ -191,6 +232,8 @@ void main() {
 
       expect(find.text('Prejuízo nas despesas'), findsOneWidget);
       expect(find.byKey(const Key('margem1')), findsOneWidget);
+      expect(find.text('Custo subiu e o preço não acompanhou (1)'), findsOneWidget);
+      expect(find.textContaining('a margem caiu de 18,3% para 5%'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('soPrejuizo')));
       await tester.pumpAndSettle();
@@ -209,6 +252,49 @@ void main() {
       expect(find.text('35 UN'), findsOneWidget);
       expect(find.text('13 dias'), findsOneWidget);
       expect(find.text('Só o que comprar (1)'), findsOneWidget);
+    });
+    testWidgets('margens: "Reajustar" grava o preço sugerido', (tester) async {
+      final api = await abrirRelatorios(tester);
+      await tester.tap(find.byKey(const Key('abaMargens')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('reajustar1')));
+      await tester.pumpAndSettle();
+
+      expect(api.pedidos.where((u) => u.path == '/api/produtos/p1/preco-venda'), hasLength(1));
+      expect(find.text(r'Agora R$ 36,00'), findsOneWidget);
+    });
+
+    testWidgets('validade: promoção sugerida, perdas do semestre e baixa do vencido', (tester) async {
+      final api = await abrirRelatorios(tester);
+      await tester.tap(find.byKey(const Key('abaValidade')));
+      await tester.pumpAndSettle();
+
+      expect(_texto(tester, 'valorEmRisco'), r'R$ 57,40');
+      expect(_texto(tester, 'valorVencido'), r'R$ 8,20');
+      expect(find.textContaining(r'R$ 5,09 (−15%)'), findsOneWidget);
+      expect(_texto(tester, 'perdaTotal'), r'R$ 24,50');
+      expect(find.text('2,45% do faturamento'), findsOneWidget);
+      expect(find.byKey(const Key('perda4')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('darBaixaC')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmarBaixa')));
+      await tester.pumpAndSettle();
+
+      expect(api.pedidos.where((u) => u.path == '/api/estoque/p4/avaria'), hasLength(1));
+    });
+
+    testWidgets('preço por fornecedor: economia e o fornecedor mais barato primeiro', (tester) async {
+      await abrirRelatorios(tester);
+      await tester.tap(find.byKey(const Key('abaFornecedores')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Economize 6,5%'), findsOneWidget);
+      await tester.tap(find.text('00001 · Arroz 5kg'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const Key('fornecedorDe1-0')), matching: find.text('Distribuidora')),
+          findsOneWidget);
     });
   });
 }
