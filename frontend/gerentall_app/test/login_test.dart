@@ -88,9 +88,10 @@ void main() {
 
     expect(find.text('Seja bem-vindo, Administrador'), findsOneWidget);
     expect(find.text('Fornecedores'), findsWidgets);
-    final pedidoFornecedores = api.pedidos.last;
-    expect(pedidoFornecedores.url.path, '/api/fornecedores');
-    expect(pedidoFornecedores.headers['Authorization'], 'Bearer token-villela');
+    // A primeira tela depois do login é o Início, que já pede o painel com o token.
+    final pedidoDoPainel = api.pedidos.last;
+    expect(pedidoDoPainel.url.path, '/api/painel');
+    expect(pedidoDoPainel.headers['Authorization'], 'Bearer token-villela');
   });
 
   testWidgets('outro perfil vê o próprio nome, não "Administrador"', (tester) async {

@@ -8,6 +8,7 @@ import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../modelos/nota.dart';
 import '../modelos/produto.dart';
+import '../modelos/relatorios.dart';
 import '../modelos/sessao.dart';
 import '../servidores.dart';
 
@@ -293,6 +294,31 @@ class ApiCliente {
     final lista = await _enviar('GET', '/api/estoque/$produtoId/lotes') as List<dynamic>;
     return lista.map((l) => LoteDeEstoque.fromJson(l as Map<String, dynamic>)).toList();
   }
+
+  // ------------------------------------------------------ painel e relatórios
+
+  Future<ResumoDoPainel> painel() async =>
+      ResumoDoPainel.fromJson(await _enviar('GET', '/api/painel') as Map<String, dynamic>);
+
+  /// Datas na hora da loja, as duas inclusas.
+  Future<RelatorioDeVendas> relatorioDeVendas({required DateTime de, required DateTime ate}) async =>
+      RelatorioDeVendas.fromJson(await _enviar('GET', '/api/relatorios/vendas', consulta: {
+        'de': _diaIso(de),
+        'ate': _diaIso(ate),
+      }) as Map<String, dynamic>);
+
+  Future<List<MargemDoProduto>> relatorioDeMargens() async {
+    final lista = await _enviar('GET', '/api/relatorios/margens') as List<dynamic>;
+    return lista.map((m) => MargemDoProduto.fromJson(m as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<ProjecaoDoProduto>> relatorioDeProjecao() async {
+    final lista = await _enviar('GET', '/api/relatorios/projecao') as List<dynamic>;
+    return lista.map((p) => ProjecaoDoProduto.fromJson(p as Map<String, dynamic>)).toList();
+  }
+
+  static String _diaIso(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /// tipo: 'entrada', 'avaria' ou 'ajuste'.
   Future<Movimentacao> movimentarEstoque(String produtoId, String tipo, Map<String, Object?> dados) async =>

@@ -32,6 +32,9 @@ services:
     environment:
       # Development (Swagger ligado) só pelo .env, para depurar.
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      # Fuso da loja: "hoje" e "este mês" do painel e dos relatórios. Sem ele o
+      # container fica em UTC e uma venda às 22h de Brasília cai no dia seguinte.
+      TZ: ${TZ:-America/Sao_Paulo}
       ConnectionStrings__Default: Server=db;Port=3306;Database=gerentall;Uid=${MARIADB_USER:-gerentall_app};Pwd=${MARIADB_PASSWORD}
       Jwt__Chave: ${JWT_CHAVE:?defina JWT_CHAVE no arquivo .env}
       Email__Provedor: ${EMAIL_PROVEDOR:-Arquivo}

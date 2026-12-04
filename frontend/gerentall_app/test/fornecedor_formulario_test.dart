@@ -134,6 +134,9 @@ Future<_ApiFalsa> _abrir(WidgetTester tester) async {
     sessaoInicial: sessaoAdmin,
   ));
   await tester.pumpAndSettle();
+  // O app abre no Início; os fornecedores ficam no menu.
+  await tester.tap(find.text('Fornecedores').first);
+  await tester.pumpAndSettle();
   return api;
 }
 
