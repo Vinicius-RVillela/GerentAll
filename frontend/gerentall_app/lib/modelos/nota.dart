@@ -251,6 +251,7 @@ class ItemDaNota {
   const ItemDaNota({
     required this.numeroItem,
     required this.descricao,
+    this.gtin,
     this.unidadeComercial,
     required this.quantidade,
     required this.fator,
@@ -266,6 +267,10 @@ class ItemDaNota {
 
   final int numeroItem;
   final String descricao;
+
+  /// EAN/DUN da unidade comercial da nota (cEAN do XML): numa nota em caixas,
+  /// é o código da caixa. A conferência pelo celular usa para achar o item.
+  final String? gtin;
   final String? unidadeComercial;
   final double quantidade;
   final double fator;
@@ -281,6 +286,7 @@ class ItemDaNota {
   factory ItemDaNota.fromJson(Map<String, dynamic> j) => ItemDaNota(
     numeroItem: j['numeroItem'] as int,
     descricao: j['descricao'] as String,
+    gtin: j['gtin'] as String?,
     unidadeComercial: j['unidadeComercial'] as String?,
     quantidade: _n(j['quantidade']),
     fator: _n(j['fator']),

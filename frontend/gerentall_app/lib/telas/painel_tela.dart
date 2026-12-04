@@ -446,7 +446,8 @@ class _ListaDeAlertas extends StatelessWidget {
               child: Row(children: [
                 const Icon(Icons.check_circle_outline, size: 18, color: corDeAlta),
                 const SizedBox(width: 8),
-                Text(vazio, style: TextStyle(color: cores.textoSuave)),
+                // Expanded: no celular a frase quebra a linha em vez de passar da borda.
+                Expanded(child: Text(vazio, style: TextStyle(color: cores.textoSuave))),
               ]),
             )
           else

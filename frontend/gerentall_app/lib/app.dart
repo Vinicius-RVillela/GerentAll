@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'api/api_cliente.dart';
@@ -15,8 +17,10 @@ import 'telas/notas_tela.dart';
 import 'telas/painel_tela.dart';
 import 'telas/produtos_tela.dart';
 import 'telas/relatorios_tela.dart';
+import 'telas/shell_celular.dart';
 import 'telas/usuarios_tela.dart';
 import 'widgets/fundo.dart';
+import 'widgets/leitor_de_codigo.dart';
 import 'widgets/relogio.dart';
 
 class GerentAllApp extends StatefulWidget {
@@ -27,6 +31,8 @@ class GerentAllApp extends StatefulWidget {
     this.sessaoInicial,
     this.servidor,
     this.avisoInicial,
+    this.celular,
+    this.abrirLeitor = abrirCamera,
   });
 
   final ApiCliente api;
@@ -43,6 +49,14 @@ class GerentAllApp extends StatefulWidget {
 
   /// Mensagem para mostrar ao abrir (ex.: resultado da última atualização).
   final String? avisoInicial;
+
+  /// true: o app de coletor (Início, Estoque, Conferir e Inventário, com a
+  /// câmera). Sem valor, decide pelo aparelho: Android e iPhone são celular;
+  /// Linux e Windows ficam com as telas grandes de sempre.
+  final bool? celular;
+
+  /// A câmera que lê o código de barras; nos testes, códigos prontos.
+  final AbrirLeitor abrirLeitor;
 
   @override
   State<GerentAllApp> createState() => _GerentAllAppState();
@@ -111,18 +125,24 @@ class _GerentAllAppState extends State<GerentAllApp> {
                   servidor: _servidor,
                   aoEntrar: (sessao) => setState(() => _sessao = sessao),
                 )
-              : ShellPrincipal(
-                  api: widget.api,
-                  sessao: _sessao!,
-                  servidor: _servidor,
-                  aoSair: _sair,
-                  relogioAoVivo: widget.relogioAoVivo,
-                ),
+              : (widget.celular ?? _ehCelular)
+                  ? ShellCelular(api: widget.api, sessao: _sessao!, aoSair: _sair, abrirLeitor: widget.abrirLeitor)
+                  : ShellPrincipal(
+                      api: widget.api,
+                      sessao: _sessao!,
+                      servidor: _servidor,
+                      aoSair: _sair,
+                      relogioAoVivo: widget.relogioAoVivo,
+                    ),
         ),
       ),
     );
   }
 }
+
+// Platform (o sistema de verdade), não defaultTargetPlatform: no flutter test
+// ele finge ser Android, e os testes das telas de computador virariam celular.
+bool get _ehCelular => Platform.isAndroid || Platform.isIOS;
 
 enum _Acesso { todos, gestao, admin }
 
