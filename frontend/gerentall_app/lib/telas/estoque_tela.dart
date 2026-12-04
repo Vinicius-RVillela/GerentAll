@@ -124,6 +124,55 @@ class _EstoqueTelaState extends State<EstoqueTela> {
     final cores = CoresGerentAll.of(context);
     final valorTotal = _todos.fold<double>(0, (t, s) => t + s.valorEmEstoque);
 
+    return LayoutBuilder(
+      builder: (context, limites) => limites.maxWidth < _larguraDeCelular ? _compacta() : _completa(tema, cores, valorTotal),
+    );
+  }
+
+  /// Abaixo disto (celular em pé) a tabela não cabe: vira lista.
+  static const _larguraDeCelular = 700.0;
+
+  /// Celular: busca, filtro de situação e uma lista de cartões. Totais,
+  /// categoria e fornecedor ficam no computador.
+  Widget _compacta() {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Estoque', style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('buscaEstoque'),
+            controller: _busca,
+            onChanged: _aoDigitar,
+            decoration: const InputDecoration(
+              hintText: 'Nome, código interno ou de barras…',
+              prefixIcon: Icon(Icons.search, size: 20),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<FiltroDeSituacao>(
+              key: const Key('filtroSituacao'),
+              showSelectedIcon: false,
+              segments: [
+                for (final f in FiltroDeSituacao.values) ButtonSegment(value: f, label: Text(f.rotulo)),
+              ],
+              selected: {_situacao},
+              onSelectionChanged: (s) => _filtrar(s.first),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(child: _conteudo(compacta: true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _completa(ThemeData tema, CoresGerentAll cores, double valorTotal) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
       child: Column(
@@ -249,7 +298,7 @@ class _EstoqueTelaState extends State<EstoqueTela> {
     _carregar();
   }
 
-  Widget _conteudo() {
+  Widget _conteudo({bool compacta = false}) {
     final cores = CoresGerentAll.of(context);
     if (_carregando && _saldos.isEmpty) {
       return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
@@ -265,6 +314,14 @@ class _EstoqueTelaState extends State<EstoqueTela> {
     }
     if (_saldos.isEmpty) {
       return Center(child: Text('Nenhum produto com esse filtro.', style: TextStyle(color: cores.textoSuave)));
+    }
+    if (compacta) {
+      return ListView.separated(
+        padding: const EdgeInsets.only(bottom: 20),
+        itemCount: _saldos.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (_, i) => _LinhaCompacta(saldo: _saldos[i], aoClicar: () => _abrir(_saldos[i])),
+      );
     }
     final estilo = TextStyle(color: cores.textoSuave, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .4);
     Widget cab(String t, double? w, {bool direita = false}) {
@@ -428,6 +485,72 @@ class _Linha extends StatelessWidget {
                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: corEtiqueta)),
                   ),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Uma linha do estoque no celular: nome e código em cima, saldo à direita,
+/// validade embaixo quando houver.
+class _LinhaCompacta extends StatelessWidget {
+  const _LinhaCompacta({required this.saldo, required this.aoClicar});
+
+  final SaldoDeEstoque saldo;
+  final VoidCallback aoClicar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    final s = saldo;
+    const numeros = [FontFeature.tabularFigures()];
+    final suave = TextStyle(color: cores.textoSuave, fontSize: 12.5, fontFeatures: numeros);
+    final erro = tema.colorScheme.error;
+    final corSaldo = switch (s.situacao) {
+      SituacaoDoEstoque.zerado => erro,
+      SituacaoDoEstoque.abaixoDoMinimo => Paleta.laranja,
+      SituacaoDoEstoque.ok => null,
+    };
+    final vencendo = s.lotesVencendo > 0;
+
+    return InkWell(
+      onTap: aoClicar,
+      child: Opacity(
+        opacity: s.ativo ? 1 : .55,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.nome, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        codigoInterno(s.codigo),
+                        if (s.proximaValidade != null)
+                          'val. ${dataBr(s.proximaValidade!)}${s.diasParaVencer! < 0 ? ' (vencido)' : ''}',
+                      ].join(' · '),
+                      style: suave.copyWith(color: vencendo ? erro : null, fontWeight: vencendo ? FontWeight.w700 : null),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('${quantidade(s.saldo)} ${s.unidade.api}',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, fontFeatures: numeros, color: corSaldo)),
+                  Text('mín. ${quantidade(s.estoqueMinimo)}', style: suave),
+                ],
               ),
             ],
           ),
