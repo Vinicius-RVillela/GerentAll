@@ -54,6 +54,10 @@ Future<List<Uri>> _abrirApp(
     ),
   );
   await tester.pumpAndSettle();
+  // O app abre no Início: daqui em diante só contam os pedidos da tela de fornecedores.
+  pedidas.clear();
+  await tester.tap(find.text('Fornecedores').first);
+  await tester.pumpAndSettle();
   return pedidas;
 }
 

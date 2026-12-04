@@ -12,7 +12,9 @@ import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
 import 'telas/estoque_tela.dart';
 import 'telas/notas_tela.dart';
+import 'telas/painel_tela.dart';
 import 'telas/produtos_tela.dart';
+import 'telas/relatorios_tela.dart';
 import 'widgets/fundo.dart';
 import 'widgets/relogio.dart';
 
@@ -123,9 +125,12 @@ class _GerentAllAppState extends State<GerentAllApp> {
 
 /// Uma entrada do menu lateral.
 class _Destino {
-  const _Destino(this.titulo, this.icone, this.iconeSelecionado, {this.area = 'Cadastros'});
+  const _Destino(this.titulo, this.icone, this.iconeSelecionado, {this.area = 'Cadastros', this.soGestao = false});
 
   final String titulo;
+
+  /// Só Gerente e Admin veem no menu (a API também recusa o Operador).
+  final bool soGestao;
 
   /// Grupo do menu ("Cadastros", "Estoque").
   final String area;
@@ -134,12 +139,17 @@ class _Destino {
 }
 
 const _destinos = [
+  _Destino('Início', Icons.space_dashboard_outlined, Icons.space_dashboard, area: 'Visão geral'),
   _Destino('Fornecedores', Icons.local_shipping_outlined, Icons.local_shipping),
   _Destino('Categorias', Icons.category_outlined, Icons.category),
   _Destino('Produtos', Icons.inventory_2_outlined, Icons.inventory_2),
   _Destino('Estoque', Icons.warehouse_outlined, Icons.warehouse, area: 'Estoque'),
   _Destino('Notas de entrada', Icons.receipt_long_outlined, Icons.receipt_long, area: 'Estoque'),
+  _Destino('Relatórios', Icons.insights_outlined, Icons.insights, area: 'Gestão', soGestao: true),
 ];
+
+/// Posição da tela de Estoque no menu (os alertas do Início levam para lá).
+const _estoque = 4;
 
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
@@ -175,11 +185,17 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
       servidor: widget.servidor,
       aoTrocarServidor: widget.aoSair,
     ),
-    0 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    1 => CategoriasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    2 => ProdutosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    3 => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
-    4 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    0 => PainelTela(
+      api: widget.api,
+      aoSessaoExpirar: widget.aoSair,
+      aoAbrirEstoque: () => setState(() => _selecionado = _estoque),
+    ),
+    1 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    2 => CategoriasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    3 => ProdutosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _estoque => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
+    5 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    6 => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 
@@ -334,7 +350,8 @@ class _MenuLateral extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 26),
-            for (var i = 0; i < _destinos.length; i++) ...[
+            for (var i = 0; i < _destinos.length; i++)
+              if (!_destinos[i].soGestao || sessao.podeAjustarEstoque) ...[
               // Título do grupo quando ele começa.
               if (i == 0 || _destinos[i - 1].area != _destinos[i].area)
                 Padding(

@@ -1,0 +1,214 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gerentall_app/api/api_cliente.dart';
+import 'package:gerentall_app/app.dart';
+import 'package:gerentall_app/modelos/sessao.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'apoio/sessoes.dart';
+
+http.Response _json(Object? corpo, {int status = 200}) =>
+    http.Response.bytes(utf8.encode(jsonEncode(corpo)), status, headers: {'content-type': 'application/json'});
+
+final _sessaoOperador = Sessao(token: 'token-op', nome: 'Ana Operadora', perfil: 'Operador', expiraEm: DateTime.utc(2030));
+
+Map<String, Object?> _painel({bool comVendas = true}) => {
+      'hoje': '2026-12-03',
+      'vendas': comVendas
+          ? {
+              'faturamentoHoje': 60.0, 'vendasHoje': 1, 'faturamentoMes': 220.0, 'vendasMes': 2,
+              'ticketMedioMes': 100.0, 'faturamentoMesAnteriorAteHoje': 150.0, 'variacaoPercentual': 46.7,
+              'ultimosDias': [
+                for (var d = 4; d <= 33; d++)
+                  {'dia': d <= 30 ? '2026-11-${d.toString().padLeft(2, '0')}' : '2026-12-0${d - 30}',
+                   'faturamento': d == 33 ? 60.0 : 0.0},
+              ],
+              'maisVendidosMes': [
+                {'produtoId': 'p2', 'codigo': 2, 'nome': 'Café 500g', 'unidade': 'UN', 'quantidade': 8, 'faturamento': 160.0},
+              ],
+              'vendasSemCupomMes': 1, 'temValorEstimado': true,
+            }
+          : null,
+      'estoque': {
+        'valorEmEstoque': 76.0, 'produtosAtivos': 3, 'abaixoDoMinimo': 1, 'zerados': 1,
+        'comLoteVencendo': 1, 'comLoteVencido': 1,
+      },
+      'abaixoDoMinimo': [
+        {'produtoId': 'p9', 'codigo': 9, 'nome': 'Açúcar 1kg', 'unidade': 'UN', 'saldo': 0, 'estoqueMinimo': 5, 'zerado': true},
+      ],
+      'vencendo': [
+        {'produtoId': 'p5', 'codigo': 5, 'nome': 'Queijo', 'validade': '2026-12-01', 'diasParaVencer': -2, 'lotes': 1},
+      ],
+    };
+
+class _ApiFalsa {
+  final pedidos = <Uri>[];
+
+  late final cliente = MockClient((req) async {
+    pedidos.add(req.url);
+    final p = req.url.path;
+    final operador = req.headers['Authorization'] == 'Bearer token-op';
+    return switch (p) {
+      '/api/painel' => _json(_painel(comVendas: !operador)),
+      '/api/relatorios/vendas' => _json({
+          'de': req.url.queryParameters['de'], 'ate': req.url.queryParameters['ate'],
+          'faturamento': 430.0, 'vendas': 2, 'ticketMedio': 200.0, 'lucroBrutoEstimado': 125.0,
+          'porMes': [
+            {'mes': '2026-10-01', 'faturamento': 300.0, 'vendas': 1},
+            {'mes': '2026-11-01', 'faturamento': 130.0, 'vendas': 1},
+          ],
+          'produtos': [
+            {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'unidade': 'UN', 'quantidade': 10,
+             'faturamento': 300.0, 'participacaoPercentual': 69.77, 'acumuladoPercentual': 69.77,
+             'classe': 'A', 'lucroBrutoEstimado': 80.0},
+            {'produtoId': 'p3', 'codigo': 3, 'nome': 'Sal 1kg', 'unidade': 'UN', 'quantidade': 10,
+             'faturamento': 30.0, 'participacaoPercentual': 6.98, 'acumuladoPercentual': 100.0,
+             'classe': 'C', 'lucroBrutoEstimado': 20.0},
+          ],
+          'vendasSemCupom': 1, 'temValorEstimado': true,
+        }),
+      '/api/relatorios/margens' => _json([
+          {'produtoId': 'p4', 'codigo': 4, 'nome': 'Leite 1L', 'categoria': null, 'precoCusto': 4.5, 'precoVenda': 5.0,
+           'lucroBruto': 0.5, 'margemBrutaPercentual': 10.0, 'lucroLiquido': -0.25, 'margemLiquidaPercentual': -5.0,
+           'precoMinimo': 5.29, 'situacao': 'PrejuizoNasDespesas'},
+          {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'categoria': 'Grãos', 'precoCusto': 20.0,
+           'precoVenda': 30.0, 'lucroBruto': 10.0, 'margemBrutaPercentual': 33.33, 'lucroLiquido': 5.5,
+           'margemLiquidaPercentual': 18.33, 'precoMinimo': 23.53, 'situacao': 'Lucro'},
+        ]),
+      '/api/relatorios/projecao' => _json([
+          {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'unidade': 'UN', 'mes': '2026-12-01',
+           'quantidadeMes1': 60, 'quantidadeMes2': 30, 'quantidadeMes3': 30, 'projecao': 45, 'saldo': 20,
+           'estoqueMinimo': 10, 'sugestaoDeCompra': 35, 'diasDeCobertura': 13},
+          {'produtoId': 'p3', 'codigo': 3, 'nome': 'Sal 1kg', 'unidade': 'UN', 'mes': '2026-12-01',
+           'quantidadeMes1': 0, 'quantidadeMes2': 0, 'quantidadeMes3': 0, 'projecao': 0, 'saldo': 50,
+           'estoqueMinimo': 0, 'sugestaoDeCompra': 0, 'diasDeCobertura': null},
+        ]),
+      '/api/estoque' || '/api/categorias' || '/api/fornecedores' => _json([]),
+      _ => http.Response('', 404),
+    };
+  });
+}
+
+Future<_ApiFalsa> _abrir(WidgetTester tester, {Sessao? sessao}) async {
+  tester.view.physicalSize = const Size(1600, 1100);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final api = _ApiFalsa();
+  await tester.pumpWidget(GerentAllApp(
+    api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+    relogioAoVivo: false,
+    sessaoInicial: sessao ?? sessaoAdmin,
+  ));
+  await tester.pumpAndSettle();
+  return api;
+}
+
+String _texto(WidgetTester tester, String chave) => (tester.widget(find.byKey(Key(chave))) as Text).data!;
+
+void main() {
+  group('Início', () {
+    testWidgets('abre primeiro e mostra vendas, comparação, alertas e mais vendidos', (tester) async {
+      final api = await _abrir(tester);
+
+      expect(api.pedidos.first.path, '/api/painel');
+      expect(find.text('Como está a loja hoje · 03/12/2026'), findsOneWidget);
+      expect(_texto(tester, 'faturamentoHoje'), r'R$ 60,00');
+      expect(_texto(tester, 'faturamentoMes'), r'R$ 220,00');
+      expect(_texto(tester, 'ticketMedio'), r'R$ 100,00');
+      expect(_texto(tester, 'variacaoMes'), '46,7% sobre o mês passado');
+      expect(_texto(tester, 'total30Dias'), r'R$ 60,00');
+      expect(find.textContaining('lançada(s) à mão'), findsOneWidget);
+      expect(find.text('Açúcar 1kg'), findsOneWidget);
+      expect(find.text('Zerado'), findsOneWidget);
+      expect(find.text('Vencido'), findsOneWidget);
+      expect(find.text('Café 500g'), findsOneWidget);
+    });
+
+    testWidgets('operador vê só os alertas, e não vê Relatórios no menu', (tester) async {
+      await _abrir(tester, sessao: _sessaoOperador);
+
+      expect(find.byKey(const Key('faturamentoHoje')), findsNothing);
+      expect(find.byKey(const Key('listaMaisVendidos')), findsNothing);
+      expect(find.byKey(const Key('valorEmEstoque')), findsOneWidget);
+      expect(find.text('Açúcar 1kg'), findsOneWidget);
+      expect(find.text('Relatórios'), findsNothing);
+    });
+
+    testWidgets('"Ver no estoque" leva para a tela de Estoque', (tester) async {
+      final api = await _abrir(tester);
+
+      await tester.tap(find.text('Ver no estoque').first);
+      await tester.pumpAndSettle();
+
+      expect(api.pedidos.last.path, '/api/estoque');
+      expect(find.text('Saldo de cada produto, validade e movimentações'), findsOneWidget);
+    });
+  });
+
+  group('Relatórios', () {
+    Future<_ApiFalsa> abrirRelatorios(WidgetTester tester) async {
+      final api = await _abrir(tester);
+      await tester.tap(find.text('Relatórios').first);
+      await tester.pumpAndSettle();
+      return api;
+    }
+
+    testWidgets('vendas: pede os 3 últimos meses e mostra totais e a curva ABC', (tester) async {
+      final api = await abrirRelatorios(tester);
+
+      final pedido = api.pedidos.lastWhere((u) => u.path == '/api/relatorios/vendas');
+      final hoje = DateTime.now();
+      final inicio = DateTime(hoje.year, hoje.month - 2);
+      expect(pedido.queryParameters['de'],
+          '${inicio.year}-${inicio.month.toString().padLeft(2, '0')}-01');
+      expect(_texto(tester, 'relFaturamento'), r'R$ 430,00');
+      expect(_texto(tester, 'relLucro'), r'R$ 125,00');
+      expect(find.text('Faturamento por mês'), findsOneWidget);
+      expect(find.byKey(const Key('curva1')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('curva1')), matching: find.text('A')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('curva3')), matching: find.text('C')), findsOneWidget);
+    });
+
+    testWidgets('trocar para "Este mês" pede o relatório de novo', (tester) async {
+      final api = await abrirRelatorios(tester);
+      final antes = api.pedidos.where((u) => u.path == '/api/relatorios/vendas').length;
+
+      await tester.tap(find.text('Este mês'));
+      await tester.pumpAndSettle();
+
+      final pedidos = api.pedidos.where((u) => u.path == '/api/relatorios/vendas').toList();
+      expect(pedidos.length, antes + 1);
+      expect(pedidos.last.queryParameters['de']!.endsWith('-01'), isTrue);
+    });
+
+    testWidgets('margens: prejuízo em destaque e filtro "só com prejuízo"', (tester) async {
+      await abrirRelatorios(tester);
+      await tester.tap(find.byKey(const Key('abaMargens')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Prejuízo nas despesas'), findsOneWidget);
+      expect(find.byKey(const Key('margem1')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('soPrejuizo')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('margem4')), findsOneWidget);
+      expect(find.byKey(const Key('margem1')), findsNothing);
+    });
+
+    testWidgets('compras: mostra só o que comprar, com a sugestão e a cobertura', (tester) async {
+      await abrirRelatorios(tester);
+      await tester.tap(find.byKey(const Key('abaCompras')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('compra1')), findsOneWidget);
+      expect(find.byKey(const Key('compra3')), findsNothing);
+      expect(find.text('35 UN'), findsOneWidget);
+      expect(find.text('13 dias'), findsOneWidget);
+      expect(find.text('Só o que comprar (1)'), findsOneWidget);
+    });
+  });
+}
