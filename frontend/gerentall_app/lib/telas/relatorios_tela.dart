@@ -12,7 +12,9 @@ import '../modelos/relatorios.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
 import '../widgets/grafico_de_barras.dart';
+import 'alerta_de_margem.dart';
 import 'painel_tela.dart';
+import 'relatorios_desperdicio_tela.dart';
 
 /// Relatórios de gestão (Gerente e Admin): vendas com curva ABC, margem de
 /// cada produto e o que comprar no mês. Cada aba exporta para planilha (CSV).
@@ -30,7 +32,7 @@ class RelatoriosTela extends StatelessWidget {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
     return DefaultTabController(
-      length: 3,
+      length: 5,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
         child: Column(
@@ -49,6 +51,8 @@ class RelatoriosTela extends StatelessWidget {
                 Tab(key: Key('abaVendas'), text: 'Vendas e curva ABC'),
                 Tab(key: Key('abaMargens'), text: 'Margens'),
                 Tab(key: Key('abaCompras'), text: 'Compras do mês'),
+                Tab(key: Key('abaValidade'), text: 'Validade e perdas'),
+                Tab(key: Key('abaFornecedores'), text: 'Preço por fornecedor'),
               ],
             ),
             const SizedBox(height: 14),
@@ -57,6 +61,8 @@ class RelatoriosTela extends StatelessWidget {
                 _AbaVendas(api: api, aoSessaoExpirar: aoSessaoExpirar, hoje: hoje ?? DateTime.now()),
                 _AbaMargens(api: api, aoSessaoExpirar: aoSessaoExpirar),
                 _AbaCompras(api: api, aoSessaoExpirar: aoSessaoExpirar),
+                AbaValidadeEPerdas(api: api, aoSessaoExpirar: aoSessaoExpirar, hoje: hoje ?? DateTime.now()),
+                AbaPrecoPorFornecedor(api: api, aoSessaoExpirar: aoSessaoExpirar),
               ]),
             ),
           ],
@@ -69,7 +75,7 @@ class RelatoriosTela extends StatelessWidget {
 // ------------------------------------------------------------------ apoio
 
 /// Carregamento, erro e "tentar de novo" iguais nas três abas.
-mixin _Carregavel<W extends StatefulWidget, T> on State<W> {
+mixin Carregavel<W extends StatefulWidget, T> on State<W> {
   T? dados;
   bool carregando = true;
   String? erro;
@@ -142,24 +148,24 @@ Future<void> exportarCsv(BuildContext context, String nomeSugerido, List<List<Ob
   }
 }
 
-TextStyle _cabecalho(BuildContext context) => TextStyle(
+TextStyle cabecalhoDeRelatorio(BuildContext context) => TextStyle(
     color: CoresGerentAll.of(context).textoSuave, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .4);
 
-Widget _celula(String texto, double? largura, {bool direita = false, TextStyle? estilo}) {
+Widget celulaDeRelatorio(String texto, double? largura, {bool direita = false, TextStyle? estilo}) {
   final t = Text(texto,
       maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: direita ? TextAlign.right : TextAlign.left, style: estilo);
   return largura == null ? Expanded(child: t) : SizedBox(width: largura, child: t);
 }
 
-Widget _etiqueta(String texto, Color cor) => Container(
+Widget etiquetaDeRelatorio(String texto, Color cor) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: cor.withValues(alpha: .15), borderRadius: BorderRadius.circular(5)),
       child: Text(texto, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: cor)),
     );
 
 /// Tabela num cartão: cabeçalho fixo e linhas rolando.
-class _Tabela extends StatelessWidget {
-  const _Tabela({required this.cabecalho, required this.linhas, required this.vazio});
+class TabelaDeRelatorio extends StatelessWidget {
+  const TabelaDeRelatorio({super.key, required this.cabecalho, required this.linhas, required this.vazio});
 
   final List<Widget> cabecalho;
   final List<Widget> linhas;
@@ -213,7 +219,7 @@ class _AbaVendas extends StatefulWidget {
 }
 
 class _AbaVendasState extends State<_AbaVendas>
-    with _Carregavel<_AbaVendas, RelatorioDeVendas>, AutomaticKeepAliveClientMixin {
+    with Carregavel<_AbaVendas, RelatorioDeVendas>, AutomaticKeepAliveClientMixin {
   _Periodo _periodo = _Periodo.tresMeses;
   late DateTimeRange _intervalo;
 
@@ -307,7 +313,7 @@ class _AbaVendasState extends State<_AbaVendas>
   Widget _conteudo(RelatorioDeVendas r) {
     final cores = CoresGerentAll.of(context);
     final erro = Theme.of(context).colorScheme.error;
-    final cab = _cabecalho(context);
+    final cab = cabecalhoDeRelatorio(context);
     return ListView(
       padding: const EdgeInsets.only(bottom: 20),
       children: [
@@ -352,37 +358,37 @@ class _AbaVendasState extends State<_AbaVendas>
           ),
         ],
         const SizedBox(height: 14),
-        _Tabela(
+        TabelaDeRelatorio(
           vazio: 'Nenhuma venda neste período.',
           cabecalho: [
-            _celula('CÓDIGO', 64, estilo: cab),
-            _celula('PRODUTO', null, estilo: cab),
-            _celula('QTD.', 90, direita: true, estilo: cab),
-            _celula('FATURAMENTO', 120, direita: true, estilo: cab),
-            _celula('% DO TOTAL', 90, direita: true, estilo: cab),
-            _celula('ACUMULADO', 90, direita: true, estilo: cab),
-            _celula('LUCRO EST.', 110, direita: true, estilo: cab),
-            _celula('CLASSE', 70, direita: true, estilo: cab),
+            celulaDeRelatorio('CÓDIGO', 64, estilo: cab),
+            celulaDeRelatorio('PRODUTO', null, estilo: cab),
+            celulaDeRelatorio('QTD.', 90, direita: true, estilo: cab),
+            celulaDeRelatorio('FATURAMENTO', 120, direita: true, estilo: cab),
+            celulaDeRelatorio('% DO TOTAL', 90, direita: true, estilo: cab),
+            celulaDeRelatorio('ACUMULADO', 90, direita: true, estilo: cab),
+            celulaDeRelatorio('LUCRO EST.', 110, direita: true, estilo: cab),
+            celulaDeRelatorio('CLASSE', 70, direita: true, estilo: cab),
           ],
           linhas: [
             for (final p in r.produtos)
               Row(key: Key('curva${p.codigo}'), children: [
-                _celula(codigoInterno(p.codigo), 64,
+                celulaDeRelatorio(codigoInterno(p.codigo), 64,
                     estilo: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700)),
-                _celula(p.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
-                _celula('${quantidade(p.quantidade)} ${p.unidade.api}', 90, direita: true,
+                celulaDeRelatorio(p.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
+                celulaDeRelatorio('${quantidade(p.quantidade)} ${p.unidade.api}', 90, direita: true,
                     estilo: const TextStyle(fontFeatures: _numeros)),
-                _celula(dinheiro(p.faturamento), 120, direita: true,
+                celulaDeRelatorio(dinheiro(p.faturamento), 120, direita: true,
                     estilo: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: _numeros)),
-                _celula(percentual(p.participacaoPercentual), 90, direita: true),
-                _celula(percentual(p.acumuladoPercentual), 90, direita: true),
-                _celula(dinheiro(p.lucroBrutoEstimado), 110, direita: true,
+                celulaDeRelatorio(percentual(p.participacaoPercentual), 90, direita: true),
+                celulaDeRelatorio(percentual(p.acumuladoPercentual), 90, direita: true),
+                celulaDeRelatorio(dinheiro(p.lucroBrutoEstimado), 110, direita: true,
                     estilo: TextStyle(color: p.lucroBrutoEstimado < 0 ? erro : null, fontFeatures: _numeros)),
                 SizedBox(
                   width: 70,
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: _etiqueta(p.classe.name.toUpperCase(), switch (p.classe) {
+                    child: etiquetaDeRelatorio(p.classe.name.toUpperCase(), switch (p.classe) {
                       ClasseAbc.a => Paleta.laranja,
                       ClasseAbc.b => Paleta.pessego,
                       ClasseAbc.c => cores.textoSuave,
@@ -417,7 +423,7 @@ class _AbaMargens extends StatefulWidget {
 }
 
 class _AbaMargensState extends State<_AbaMargens>
-    with _Carregavel<_AbaMargens, List<MargemDoProduto>>, AutomaticKeepAliveClientMixin {
+    with Carregavel<_AbaMargens, (List<MargemDoProduto>, List<AlertaDeMargem>)>, AutomaticKeepAliveClientMixin {
   bool _soProblemas = false;
 
   @override
@@ -433,21 +439,41 @@ class _AbaMargensState extends State<_AbaMargens>
   }
 
   @override
-  Future<List<MargemDoProduto>> buscar() => widget.api.relatorioDeMargens();
+  Future<(List<MargemDoProduto>, List<AlertaDeMargem>)> buscar() => (
+        widget.api.relatorioDeMargens(),
+        // O alerta é um extra: se falhar (API mais antiga, por exemplo), as margens aparecem igual.
+        widget.api.alertasDeMargem().catchError((Object _) => <AlertaDeMargem>[]),
+      ).wait;
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return estado((lista) {
+    return estado((dados) {
+      final (lista, alertas) = dados;
       final cores = CoresGerentAll.of(context);
       final erro = Theme.of(context).colorScheme.error;
-      final cab = _cabecalho(context);
+      final cab = cabecalhoDeRelatorio(context);
       final problemas = lista.where((m) => m.temPrejuizo).length;
       final visiveis = _soProblemas ? lista.where((m) => m.temPrejuizo).toList() : lista;
 
       return ListView(
         padding: const EdgeInsets.only(bottom: 20),
         children: [
+          if (alertas.isNotEmpty) ...[
+            Row(children: [
+              const Icon(Icons.warning_amber_rounded, color: Paleta.laranja, size: 20),
+              const SizedBox(width: 6),
+              Text('Custo subiu e o preço não acompanhou (${alertas.length})',
+                  key: const Key('tituloAlertasMargem'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 8),
+            for (final a in alertas)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: CartaoDeAlertaDeMargem(api: widget.api, alerta: a, aoReajustar: carregar),
+              ),
+            const SizedBox(height: 12),
+          ],
           Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
             FilterChip(
               key: const Key('soPrejuizo'),
@@ -476,38 +502,38 @@ class _AbaMargensState extends State<_AbaMargens>
             style: TextStyle(color: cores.textoSuave, fontSize: 12),
           ),
           const SizedBox(height: 12),
-          _Tabela(
+          TabelaDeRelatorio(
             vazio: _soProblemas ? 'Nenhum produto com prejuízo.' : 'Nenhum produto ativo.',
             cabecalho: [
-              _celula('CÓDIGO', 64, estilo: cab),
-              _celula('PRODUTO', null, estilo: cab),
-              _celula('CUSTO', 90, direita: true, estilo: cab),
-              _celula('VENDA', 90, direita: true, estilo: cab),
-              _celula('MARGEM BRUTA', 110, direita: true, estilo: cab),
-              _celula('LUCRO LÍQ.', 100, direita: true, estilo: cab),
-              _celula('MARGEM LÍQ.', 100, direita: true, estilo: cab),
-              _celula('PREÇO MÍN.', 100, direita: true, estilo: cab),
-              _celula('', 150, estilo: cab),
+              celulaDeRelatorio('CÓDIGO', 64, estilo: cab),
+              celulaDeRelatorio('PRODUTO', null, estilo: cab),
+              celulaDeRelatorio('CUSTO', 90, direita: true, estilo: cab),
+              celulaDeRelatorio('VENDA', 90, direita: true, estilo: cab),
+              celulaDeRelatorio('MARGEM BRUTA', 110, direita: true, estilo: cab),
+              celulaDeRelatorio('LUCRO LÍQ.', 100, direita: true, estilo: cab),
+              celulaDeRelatorio('MARGEM LÍQ.', 100, direita: true, estilo: cab),
+              celulaDeRelatorio('PREÇO MÍN.', 100, direita: true, estilo: cab),
+              celulaDeRelatorio('', 150, estilo: cab),
             ],
             linhas: [
               for (final m in visiveis)
                 Row(key: Key('margem${m.codigo}'), children: [
-                  _celula(codigoInterno(m.codigo), 64,
+                  celulaDeRelatorio(codigoInterno(m.codigo), 64,
                       estilo: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700)),
-                  _celula(m.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
-                  _celula(dinheiro(m.precoCusto), 90, direita: true),
-                  _celula(dinheiro(m.precoVenda), 90, direita: true),
-                  _celula(percentual(m.margemBrutaPercentual), 110, direita: true),
-                  _celula(dinheiro(m.lucroLiquido), 100, direita: true,
+                  celulaDeRelatorio(m.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
+                  celulaDeRelatorio(dinheiro(m.precoCusto), 90, direita: true),
+                  celulaDeRelatorio(dinheiro(m.precoVenda), 90, direita: true),
+                  celulaDeRelatorio(percentual(m.margemBrutaPercentual), 110, direita: true),
+                  celulaDeRelatorio(dinheiro(m.lucroLiquido), 100, direita: true,
                       estilo: TextStyle(fontWeight: FontWeight.w700, color: m.temPrejuizo ? erro : null)),
-                  _celula(percentual(m.margemLiquidaPercentual), 100, direita: true,
+                  celulaDeRelatorio(percentual(m.margemLiquidaPercentual), 100, direita: true,
                       estilo: TextStyle(color: m.temPrejuizo ? erro : null)),
-                  _celula(m.precoMinimo == null ? '—' : dinheiro(m.precoMinimo!), 100, direita: true),
+                  celulaDeRelatorio(m.precoMinimo == null ? '—' : dinheiro(m.precoMinimo!), 100, direita: true),
                   SizedBox(
                     width: 150,
                     child: Align(
                       alignment: Alignment.centerRight,
-                      child: _etiqueta(_rotuloDaSituacao(m.situacao), switch (m.situacao) {
+                      child: etiquetaDeRelatorio(_rotuloDaSituacao(m.situacao), switch (m.situacao) {
                         'Lucro' => corDeAlta,
                         'Empate' => Paleta.laranja,
                         _ => erro,
@@ -544,7 +570,7 @@ class _AbaCompras extends StatefulWidget {
 }
 
 class _AbaComprasState extends State<_AbaCompras>
-    with _Carregavel<_AbaCompras, List<ProjecaoDoProduto>>, AutomaticKeepAliveClientMixin {
+    with Carregavel<_AbaCompras, List<ProjecaoDoProduto>>, AutomaticKeepAliveClientMixin {
   bool _soComprar = true;
 
   @override
@@ -567,7 +593,7 @@ class _AbaComprasState extends State<_AbaCompras>
     super.build(context);
     return estado((lista) {
       final cores = CoresGerentAll.of(context);
-      final cab = _cabecalho(context);
+      final cab = cabecalhoDeRelatorio(context);
       final comprar = lista.where((p) => p.sugestaoDeCompra > 0).toList();
       final visiveis = _soComprar ? comprar : lista;
       final mes = lista.isEmpty ? null : lista.first.mes;
@@ -605,34 +631,34 @@ class _AbaComprasState extends State<_AbaCompras>
             style: TextStyle(color: cores.textoSuave, fontSize: 12),
           ),
           const SizedBox(height: 12),
-          _Tabela(
+          TabelaDeRelatorio(
             vazio: _soComprar ? 'O estoque cobre a projeção do mês: nada a comprar.' : 'Nenhum produto ativo.',
             cabecalho: [
-              _celula('CÓDIGO', 64, estilo: cab),
-              _celula('PRODUTO', null, estilo: cab),
-              _celula(m(3).toUpperCase(), 72, direita: true, estilo: cab),
-              _celula(m(2).toUpperCase(), 72, direita: true, estilo: cab),
-              _celula(m(1).toUpperCase(), 72, direita: true, estilo: cab),
-              _celula('PROJEÇÃO', 90, direita: true, estilo: cab),
-              _celula('SALDO', 80, direita: true, estilo: cab),
-              _celula('COBERTURA', 90, direita: true, estilo: cab),
-              _celula('COMPRAR', 110, direita: true, estilo: cab),
+              celulaDeRelatorio('CÓDIGO', 64, estilo: cab),
+              celulaDeRelatorio('PRODUTO', null, estilo: cab),
+              celulaDeRelatorio(m(3).toUpperCase(), 72, direita: true, estilo: cab),
+              celulaDeRelatorio(m(2).toUpperCase(), 72, direita: true, estilo: cab),
+              celulaDeRelatorio(m(1).toUpperCase(), 72, direita: true, estilo: cab),
+              celulaDeRelatorio('PROJEÇÃO', 90, direita: true, estilo: cab),
+              celulaDeRelatorio('SALDO', 80, direita: true, estilo: cab),
+              celulaDeRelatorio('COBERTURA', 90, direita: true, estilo: cab),
+              celulaDeRelatorio('COMPRAR', 110, direita: true, estilo: cab),
             ],
             linhas: [
               for (final p in visiveis)
                 Row(key: Key('compra${p.codigo}'), children: [
-                  _celula(codigoInterno(p.codigo), 64,
+                  celulaDeRelatorio(codigoInterno(p.codigo), 64,
                       estilo: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700)),
-                  _celula(p.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
-                  _celula(quantidade(p.quantidadeMes3), 72, direita: true),
-                  _celula(quantidade(p.quantidadeMes2), 72, direita: true),
-                  _celula(quantidade(p.quantidadeMes1), 72, direita: true),
-                  _celula(quantidade(p.projecao), 90, direita: true, estilo: const TextStyle(fontWeight: FontWeight.w700)),
-                  _celula(quantidade(p.saldo), 80, direita: true),
-                  _celula(p.diasDeCobertura == null ? '—' : '${p.diasDeCobertura} dias', 90, direita: true,
+                  celulaDeRelatorio(p.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
+                  celulaDeRelatorio(quantidade(p.quantidadeMes3), 72, direita: true),
+                  celulaDeRelatorio(quantidade(p.quantidadeMes2), 72, direita: true),
+                  celulaDeRelatorio(quantidade(p.quantidadeMes1), 72, direita: true),
+                  celulaDeRelatorio(quantidade(p.projecao), 90, direita: true, estilo: const TextStyle(fontWeight: FontWeight.w700)),
+                  celulaDeRelatorio(quantidade(p.saldo), 80, direita: true),
+                  celulaDeRelatorio(p.diasDeCobertura == null ? '—' : '${p.diasDeCobertura} dias', 90, direita: true,
                       estilo: TextStyle(
                           color: (p.diasDeCobertura ?? 99) < 7 ? Theme.of(context).colorScheme.error : null)),
-                  _celula(p.sugestaoDeCompra == 0 ? '—' : '${quantidade(p.sugestaoDeCompra)} ${p.unidade.api}', 110,
+                  celulaDeRelatorio(p.sugestaoDeCompra == 0 ? '—' : '${quantidade(p.sugestaoDeCompra)} ${p.unidade.api}', 110,
                       direita: true,
                       estilo: TextStyle(
                           fontWeight: FontWeight.w800, color: p.sugestaoDeCompra > 0 ? Paleta.laranja : null)),

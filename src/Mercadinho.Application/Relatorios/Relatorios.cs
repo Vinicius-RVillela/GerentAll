@@ -16,6 +16,24 @@ public record CupomLido(Guid Id, DateTime FinalizadaEmUtc, decimal Total);
 /// </summary>
 public record ItemVendidoLido(Guid ProdutoId, DateTime QuandoUtc, decimal Quantidade, decimal Total, bool Estimado);
 
+/// <summary>
+/// Mercadoria perdida: avaria (inclui o vencido baixado como avaria) ou
+/// diferença negativa de inventário. Quantidade positiva = o que se perdeu.
+/// O custo da hora pode não estar gravado: aí vale o custo atual do produto.
+/// </summary>
+public record PerdaLida(Guid ProdutoId, string Tipo, decimal Quantidade, decimal? CustoUnitario, string? Motivo,
+    DateTime QuandoUtc);
+
+/// <summary>Uma linha do histórico do produto: mudança de preço de custo ou de venda.</summary>
+public record MudancaDePrecoLida(Guid ProdutoId, string Campo, decimal? Antigo, decimal? Novo, DateTime QuandoUtc);
+
+/// <summary>
+/// Um item de nota fiscal já ligado a um produto: quanto se pagou, a quem e quando.
+/// A emissão é gravada na hora da loja (não em UTC), como veio no XML.
+/// </summary>
+public record CompraLida(Guid ProdutoId, Guid FornecedorId, string Fornecedor, DateTime Emissao, decimal CustoUnitario,
+    decimal Quantidade);
+
 public interface IRelatorioRepositorio
 {
     /// <summary>Vendas finalizadas do caixa entre as duas horas (UTC, fim exclusivo).</summary>
@@ -23,6 +41,15 @@ public interface IRelatorioRepositorio
 
     /// <summary>Tudo o que foi vendido no período: itens do caixa e vendas lançadas à mão.</summary>
     Task<List<ItemVendidoLido>> ItensVendidosAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct);
+
+    /// <summary>Avarias e ajustes de inventário para menos no período.</summary>
+    Task<List<PerdaLida>> PerdasAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct);
+
+    /// <summary>Mudanças de preço de custo e de venda desde a data.</summary>
+    Task<List<MudancaDePrecoLida>> MudancasDePrecoAsync(DateTime desdeUtc, CancellationToken ct);
+
+    /// <summary>Itens das notas não canceladas ligados a produto, com o custo na unidade da loja, desde a data.</summary>
+    Task<List<CompraLida>> ComprasAsync(DateTime desde, CancellationToken ct);
 }
 
 // ------------------------------------------------------------------- painel
@@ -131,3 +158,102 @@ public record ProjecaoDoProdutoDto(
     decimal EstoqueMinimo,
     decimal SugestaoDeCompra,
     int? DiasDeCobertura);
+
+// ------------------------------------------------------- validade (anti-desperdício)
+
+public record RelatorioDeValidadeDto(
+    int Dias,
+    /// <summary>Custo da mercadoria que vence nos próximos dias (ainda dá para salvar).</summary>
+    decimal ValorEmRisco,
+    /// <summary>Custo do que já venceu e continua no estoque (é dar baixa).</summary>
+    decimal ValorVencido,
+    List<LoteParaPromocaoDto> Lotes);
+
+public record LoteParaPromocaoDto(
+    Guid LoteId,
+    Guid ProdutoId,
+    int Codigo,
+    string Nome,
+    Unidade Unidade,
+    string? Lote,
+    DateOnly Validade,
+    int DiasParaVencer,
+    decimal Saldo,
+    decimal CustoUnitario,
+    decimal ValorEmRisco,
+    decimal PrecoVenda,
+    decimal PrecoMinimo,
+    decimal? PrecoSugerido,
+    decimal? DescontoPercentual,
+    AcaoDeValidade Acao);
+
+// ------------------------------------------------------------------ perdas
+
+public record RelatorioDePerdasDto(
+    DateOnly De,
+    DateOnly Ate,
+    decimal Total,
+    decimal Vencimento,
+    decimal Avaria,
+    decimal Inventario,
+    /// <summary>Perdas ÷ faturamento do período, em %. null sem venda.</summary>
+    decimal? PercentualDoFaturamento,
+    List<PerdasDoMesDto> PorMes,
+    List<ProdutoComPerdaDto> Produtos,
+    /// <summary>Alguma perda sem custo gravado entrou pelo custo atual do produto.</summary>
+    bool TemValorEstimado);
+
+public record PerdasDoMesDto(DateOnly Mes, decimal Vencimento, decimal Avaria, decimal Inventario, decimal Total);
+
+public record ProdutoComPerdaDto(Guid ProdutoId, int Codigo, string Nome, Unidade Unidade, decimal Quantidade,
+    decimal Valor, int Ocorrencias);
+
+// ---------------------------------------------------------- alerta de margem
+
+/// <summary>
+/// O custo subiu (nota fiscal ou cadastro) e o preço de venda não acompanhou.
+/// Preço sugerido = o que devolve a margem líquida de antes da alta.
+/// </summary>
+public record AlertaDeMargemDto(
+    Guid ProdutoId,
+    int Codigo,
+    string Nome,
+    decimal CustoAnterior,
+    decimal CustoAtual,
+    decimal VariacaoPercentual,
+    decimal PrecoVenda,
+    decimal MargemAntesPercentual,
+    decimal MargemAgoraPercentual,
+    decimal? PrecoSugerido,
+    SituacaoDoPreco Situacao,
+    DateTime CustoMudouEmUtc);
+
+// ---------------------------------------------------- comparar fornecedores
+
+public record ComparacaoDeFornecedoresDto(
+    Guid ProdutoId,
+    int Codigo,
+    string Nome,
+    Unidade Unidade,
+    /// <summary>De quem foi a compra mais recente e por quanto.</summary>
+    string FornecedorDaUltimaCompra,
+    decimal UltimoCusto,
+    /// <summary>Quem tem o menor último preço.</summary>
+    string MelhorFornecedor,
+    decimal MelhorCusto,
+    /// <summary>Quanto a última compra sairia mais barata no melhor fornecedor, em %.</summary>
+    decimal EconomiaPercentual,
+    List<FornecedorDoProdutoDto> Fornecedores);
+
+public record FornecedorDoProdutoDto(
+    Guid FornecedorId,
+    string Nome,
+    decimal UltimoCusto,
+    DateOnly UltimaCompra,
+    decimal MenorCusto,
+    decimal MaiorCusto,
+    decimal CustoMedio,
+    int Compras,
+    List<CompraDoProdutoDto> Historico);
+
+public record CompraDoProdutoDto(DateOnly Data, decimal Custo, decimal Quantidade);

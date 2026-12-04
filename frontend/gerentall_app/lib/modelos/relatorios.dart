@@ -403,3 +403,314 @@ String mesCurto(DateTime d) => '${_meses[d.month - 1]}/${(d.year % 100).toString
 
 /// 12.345 vira "12,3%".
 String percentual(double v, {int casas = 1}) => '${numeroBr(v, casas: casas)}%';
+
+// ------------------------------------------------------- validade (anti-desperdício)
+
+/// O que fazer com o lote: dar baixa (vencido), liquidar no mínimo, promoção ou acompanhar.
+enum AcaoDeValidade {
+  darBaixa('DarBaixa', 'Dar baixa'),
+  liquidarNoMinimo('LiquidarNoMinimo', 'Liquidar no mínimo'),
+  promocao('Promocao', 'Promoção'),
+  acompanhar('Acompanhar', 'Acompanhar');
+
+  const AcaoDeValidade(this.api, this.rotulo);
+  final String api;
+  final String rotulo;
+
+  static AcaoDeValidade deApi(Object? v) =>
+      AcaoDeValidade.values.firstWhere((a) => a.api == v, orElse: () => AcaoDeValidade.acompanhar);
+}
+
+class RelatorioDeValidade {
+  const RelatorioDeValidade({required this.dias, required this.valorEmRisco, required this.valorVencido, this.lotes = const []});
+
+  final int dias;
+  final double valorEmRisco;
+  final double valorVencido;
+  final List<LoteParaPromocao> lotes;
+
+  factory RelatorioDeValidade.fromJson(Map<String, dynamic> j) => RelatorioDeValidade(
+    dias: j['dias'] as int,
+    valorEmRisco: _n(j['valorEmRisco']),
+    valorVencido: _n(j['valorVencido']),
+    lotes: _lista(j['lotes'], LoteParaPromocao.fromJson),
+  );
+}
+
+class LoteParaPromocao {
+  const LoteParaPromocao({
+    required this.loteId,
+    required this.produtoId,
+    required this.codigo,
+    required this.nome,
+    required this.unidade,
+    this.lote,
+    required this.validade,
+    required this.diasParaVencer,
+    required this.saldo,
+    required this.custoUnitario,
+    required this.valorEmRisco,
+    required this.precoVenda,
+    required this.precoMinimo,
+    this.precoSugerido,
+    this.descontoPercentual,
+    required this.acao,
+  });
+
+  final String loteId;
+  final String produtoId;
+  final int codigo;
+  final String nome;
+  final Unidade unidade;
+  final String? lote;
+  final DateTime validade;
+  final int diasParaVencer;
+  final double saldo;
+  final double custoUnitario;
+  final double valorEmRisco;
+  final double precoVenda;
+  final double precoMinimo;
+  final double? precoSugerido;
+  final double? descontoPercentual;
+  final AcaoDeValidade acao;
+
+  factory LoteParaPromocao.fromJson(Map<String, dynamic> j) => LoteParaPromocao(
+    loteId: j['loteId'] as String,
+    produtoId: j['produtoId'] as String,
+    codigo: j['codigo'] as int,
+    nome: j['nome'] as String,
+    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    lote: j['lote'] as String?,
+    validade: _dia(j['validade']),
+    diasParaVencer: j['diasParaVencer'] as int,
+    saldo: _n(j['saldo']),
+    custoUnitario: _n(j['custoUnitario']),
+    valorEmRisco: _n(j['valorEmRisco']),
+    precoVenda: _n(j['precoVenda']),
+    precoMinimo: _n(j['precoMinimo']),
+    precoSugerido: (j['precoSugerido'] as num?)?.toDouble(),
+    descontoPercentual: (j['descontoPercentual'] as num?)?.toDouble(),
+    acao: AcaoDeValidade.deApi(j['acao']),
+  );
+}
+
+// ------------------------------------------------------------------ perdas
+
+class RelatorioDePerdas {
+  const RelatorioDePerdas({
+    required this.de,
+    required this.ate,
+    required this.total,
+    required this.vencimento,
+    required this.avaria,
+    required this.inventario,
+    this.percentualDoFaturamento,
+    this.porMes = const [],
+    this.produtos = const [],
+    this.temValorEstimado = false,
+  });
+
+  final DateTime de;
+  final DateTime ate;
+  final double total;
+  final double vencimento;
+  final double avaria;
+  final double inventario;
+  final double? percentualDoFaturamento;
+  final List<PerdasDoMes> porMes;
+  final List<ProdutoComPerda> produtos;
+  final bool temValorEstimado;
+
+  factory RelatorioDePerdas.fromJson(Map<String, dynamic> j) => RelatorioDePerdas(
+    de: _dia(j['de']),
+    ate: _dia(j['ate']),
+    total: _n(j['total']),
+    vencimento: _n(j['vencimento']),
+    avaria: _n(j['avaria']),
+    inventario: _n(j['inventario']),
+    percentualDoFaturamento: (j['percentualDoFaturamento'] as num?)?.toDouble(),
+    porMes: _lista(j['porMes'], PerdasDoMes.fromJson),
+    produtos: _lista(j['produtos'], ProdutoComPerda.fromJson),
+    temValorEstimado: j['temValorEstimado'] as bool? ?? false,
+  );
+}
+
+class PerdasDoMes {
+  const PerdasDoMes(this.mes, this.vencimento, this.avaria, this.inventario, this.total);
+
+  final DateTime mes;
+  final double vencimento;
+  final double avaria;
+  final double inventario;
+  final double total;
+
+  factory PerdasDoMes.fromJson(Map<String, dynamic> j) => PerdasDoMes(
+      _dia(j['mes']), _n(j['vencimento']), _n(j['avaria']), _n(j['inventario']), _n(j['total']));
+}
+
+class ProdutoComPerda {
+  const ProdutoComPerda({
+    required this.produtoId,
+    required this.codigo,
+    required this.nome,
+    required this.unidade,
+    required this.quantidade,
+    required this.valor,
+    required this.ocorrencias,
+  });
+
+  final String produtoId;
+  final int codigo;
+  final String nome;
+  final Unidade unidade;
+  final double quantidade;
+  final double valor;
+  final int ocorrencias;
+
+  factory ProdutoComPerda.fromJson(Map<String, dynamic> j) => ProdutoComPerda(
+    produtoId: j['produtoId'] as String,
+    codigo: j['codigo'] as int,
+    nome: j['nome'] as String,
+    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    quantidade: _n(j['quantidade']),
+    valor: _n(j['valor']),
+    ocorrencias: j['ocorrencias'] as int? ?? 1,
+  );
+}
+
+// ---------------------------------------------------------- alerta de margem
+
+class AlertaDeMargem {
+  const AlertaDeMargem({
+    required this.produtoId,
+    required this.codigo,
+    required this.nome,
+    required this.custoAnterior,
+    required this.custoAtual,
+    required this.variacaoPercentual,
+    required this.precoVenda,
+    required this.margemAntesPercentual,
+    required this.margemAgoraPercentual,
+    this.precoSugerido,
+    required this.situacao,
+  });
+
+  final String produtoId;
+  final int codigo;
+  final String nome;
+  final double custoAnterior;
+  final double custoAtual;
+  final double variacaoPercentual;
+  final double precoVenda;
+  final double margemAntesPercentual;
+  final double margemAgoraPercentual;
+  final double? precoSugerido;
+  final String situacao;
+
+  /// "Custo do Arroz 5kg subiu 20%: a margem caiu de 18,3% para 5%."
+  String get frase => 'Custo subiu ${percentual(variacaoPercentual)} '
+      '(${dinheiro(custoAnterior)} → ${dinheiro(custoAtual)}): a margem caiu de '
+      '${percentual(margemAntesPercentual)} para ${percentual(margemAgoraPercentual)}.';
+
+  factory AlertaDeMargem.fromJson(Map<String, dynamic> j) => AlertaDeMargem(
+    produtoId: j['produtoId'] as String,
+    codigo: j['codigo'] as int,
+    nome: j['nome'] as String,
+    custoAnterior: _n(j['custoAnterior']),
+    custoAtual: _n(j['custoAtual']),
+    variacaoPercentual: _n(j['variacaoPercentual']),
+    precoVenda: _n(j['precoVenda']),
+    margemAntesPercentual: _n(j['margemAntesPercentual']),
+    margemAgoraPercentual: _n(j['margemAgoraPercentual']),
+    precoSugerido: (j['precoSugerido'] as num?)?.toDouble(),
+    situacao: j['situacao'] as String? ?? 'Lucro',
+  );
+}
+
+// ---------------------------------------------------- comparar fornecedores
+
+class ComparacaoDeFornecedores {
+  const ComparacaoDeFornecedores({
+    required this.produtoId,
+    required this.codigo,
+    required this.nome,
+    required this.unidade,
+    required this.fornecedorDaUltimaCompra,
+    required this.ultimoCusto,
+    required this.melhorFornecedor,
+    required this.melhorCusto,
+    required this.economiaPercentual,
+    this.fornecedores = const [],
+  });
+
+  final String produtoId;
+  final int codigo;
+  final String nome;
+  final Unidade unidade;
+  final String fornecedorDaUltimaCompra;
+  final double ultimoCusto;
+  final String melhorFornecedor;
+  final double melhorCusto;
+  final double economiaPercentual;
+  final List<FornecedorDoProduto> fornecedores;
+
+  factory ComparacaoDeFornecedores.fromJson(Map<String, dynamic> j) => ComparacaoDeFornecedores(
+    produtoId: j['produtoId'] as String,
+    codigo: j['codigo'] as int,
+    nome: j['nome'] as String,
+    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    fornecedorDaUltimaCompra: j['fornecedorDaUltimaCompra'] as String,
+    ultimoCusto: _n(j['ultimoCusto']),
+    melhorFornecedor: j['melhorFornecedor'] as String,
+    melhorCusto: _n(j['melhorCusto']),
+    economiaPercentual: _n(j['economiaPercentual']),
+    fornecedores: _lista(j['fornecedores'], FornecedorDoProduto.fromJson),
+  );
+}
+
+class FornecedorDoProduto {
+  const FornecedorDoProduto({
+    required this.fornecedorId,
+    required this.nome,
+    required this.ultimoCusto,
+    required this.ultimaCompra,
+    required this.menorCusto,
+    required this.maiorCusto,
+    required this.custoMedio,
+    required this.compras,
+    this.historico = const [],
+  });
+
+  final String fornecedorId;
+  final String nome;
+  final double ultimoCusto;
+  final DateTime ultimaCompra;
+  final double menorCusto;
+  final double maiorCusto;
+  final double custoMedio;
+  final int compras;
+  final List<CompraDoProduto> historico;
+
+  factory FornecedorDoProduto.fromJson(Map<String, dynamic> j) => FornecedorDoProduto(
+    fornecedorId: j['fornecedorId'] as String,
+    nome: j['nome'] as String,
+    ultimoCusto: _n(j['ultimoCusto']),
+    ultimaCompra: _dia(j['ultimaCompra']),
+    menorCusto: _n(j['menorCusto']),
+    maiorCusto: _n(j['maiorCusto']),
+    custoMedio: _n(j['custoMedio']),
+    compras: j['compras'] as int,
+    historico: _lista(j['historico'], CompraDoProduto.fromJson),
+  );
+}
+
+class CompraDoProduto {
+  const CompraDoProduto(this.data, this.custo, this.quantidade);
+
+  final DateTime data;
+  final double custo;
+  final double quantidade;
+
+  factory CompraDoProduto.fromJson(Map<String, dynamic> j) =>
+      CompraDoProduto(_dia(j['data']), _n(j['custo']), _n(j['quantidade']));
+}

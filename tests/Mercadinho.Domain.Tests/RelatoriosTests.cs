@@ -62,3 +62,42 @@ public class ProjecaoDeVendaTests
         Assert.Null(ProjecaoDeVenda.DiasDeCobertura(saldo: 20, projecaoDoMes: 0));
     }
 }
+
+public class PromocaoDeValidadeTests
+{
+    // Imposto 6% + cartão 2%: o mínimo é custo ÷ 0,92 (despesas fixas ficam de fora).
+    private static readonly Mercadinho.Domain.Precos.ParametrosDeVenda Despesas = new(6m, 2m, 7m);
+
+    [Fact]
+    public void Preco_minimo_paga_o_custo_e_o_que_sai_na_venda_arredondando_para_cima()
+    {
+        Assert.Equal(4.46m, PromocaoDeValidade.PrecoMinimo(4.10m, Despesas));   // 4,4565… sobe para 4,46
+        Assert.Equal(4.10m, PromocaoDeValidade.PrecoMinimo(4.10m, Mercadinho.Domain.Precos.ParametrosDeVenda.Nenhuma));
+    }
+
+    [Theory]
+    [InlineData(-1, AcaoDeValidade.DarBaixa, null, null)]
+    [InlineData(0, AcaoDeValidade.LiquidarNoMinimo, 4.46, 25.5)]     // 1 − 4,46 ÷ 5,99
+    [InlineData(2, AcaoDeValidade.LiquidarNoMinimo, 4.46, 25.5)]
+    [InlineData(5, AcaoDeValidade.Promocao, 4.46, 25.5)]             // 30% daria 4,19: para no mínimo
+    [InlineData(10, AcaoDeValidade.Promocao, 5.09, 15.0)]            // 15% de 5,99 = 5,09
+    [InlineData(20, AcaoDeValidade.Acompanhar, null, null)]
+    public void Sugestao_pela_proximidade_do_vencimento(int dias, AcaoDeValidade acao, double? preco, double? desconto)
+    {
+        var s = PromocaoDeValidade.Sugerir(dias, precoVenda: 5.99m, custo: 4.10m, Despesas);
+
+        Assert.Equal(acao, s.Acao);
+        Assert.Equal((decimal?)preco, s.PrecoSugerido);
+        Assert.Equal((decimal?)desconto, s.DescontoPercentual);
+        Assert.Equal(4.46m, s.PrecoMinimo);
+    }
+
+    [Fact]
+    public void Preco_que_ja_esta_no_limite_nao_tem_promocao()
+    {
+        var s = PromocaoDeValidade.Sugerir(1, precoVenda: 4.40m, custo: 4.10m, Despesas);
+
+        Assert.Equal(AcaoDeValidade.Acompanhar, s.Acao);
+        Assert.Null(s.PrecoSugerido);
+    }
+}

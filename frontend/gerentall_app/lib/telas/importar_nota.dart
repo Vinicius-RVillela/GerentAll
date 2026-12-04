@@ -5,8 +5,10 @@ import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/nota.dart';
 import '../modelos/produto.dart';
+import '../modelos/relatorios.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
+import 'alerta_de_margem.dart';
 
 /// O que a pessoa decidiu para cada item da nota.
 class _Decisao {
@@ -138,11 +140,21 @@ class _ImportarNotaState extends State<ImportarNota> {
       _erro = null;
     });
     try {
-      await widget.api.importarNota({
+      final nota = await widget.api.importarNota({
         'xml': widget.xml,
         'darEntrada': _darEntrada,
         'itens': [for (final d in _decisoes) d.toJson(_atualizarCusto)],
       });
+      // A nota subiu o custo de algum produto e o preço não acompanhou? Avisa já.
+      final ids = [for (final i in nota.itens ?? const <ItemDaNota>[]) ?i.produtoId];
+      var alertas = <AlertaDeMargem>[];
+      try {
+        if (ids.isNotEmpty) alertas = await widget.api.alertasDeMargem(produtoIds: ids);
+      } on Object {
+        // O alerta é um extra: a nota já entrou, segue sem ele.
+      }
+      if (!mounted) return;
+      if (alertas.isNotEmpty) await AlertasDeMargemDialogo.mostrar(context, widget.api, alertas);
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _erro = e.mensagem);

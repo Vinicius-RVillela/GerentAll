@@ -82,6 +82,9 @@ public record SalvarProdutoRequest(
 /// <summary>Põe o produto na tabela de um fornecedor (ou tira, com null).</summary>
 public record TrocarFornecedorRequest(Guid? FornecedorId);
 
+/// <summary>Só o preço de venda (ex.: aplicar o reajuste sugerido pelo alerta de margem).</summary>
+public record AlterarPrecoDeVendaRequest(decimal PrecoVenda);
+
 /// <summary>Filtros da tabela de produtos. Tudo opcional.</summary>
 public record FiltroDeProdutos(
     string? Busca = null,

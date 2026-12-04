@@ -346,6 +346,34 @@ class ApiCliente {
     return lista.map((p) => ProjecaoDoProduto.fromJson(p as Map<String, dynamic>)).toList();
   }
 
+  /// Lotes que vencem em até [dias] dias (e os vencidos), com a promoção sugerida.
+  Future<RelatorioDeValidade> relatorioDeValidade({int dias = 15}) async => RelatorioDeValidade.fromJson(
+      await _enviar('GET', '/api/relatorios/validade', consulta: {'dias': '$dias'}) as Map<String, dynamic>);
+
+  Future<RelatorioDePerdas> relatorioDePerdas({required DateTime de, required DateTime ate}) async =>
+      RelatorioDePerdas.fromJson(await _enviar('GET', '/api/relatorios/perdas',
+          consulta: {'de': _diaIso(de), 'ate': _diaIso(ate)}) as Map<String, dynamic>);
+
+  /// Custo subiu e o preço não acompanhou. Com [produtoIds], só esses produtos.
+  Future<List<AlertaDeMargem>> alertasDeMargem({List<String>? produtoIds}) async {
+    final uri = _base.replace(path: '/api/relatorios/alertas-de-margem', queryParameters: {
+      if (produtoIds != null && produtoIds.isNotEmpty) 'produtoId': produtoIds,
+    });
+    final lista = await _enviar('GET', uri.path, consultaCompleta: uri.query) as List<dynamic>;
+    return lista.map((a) => AlertaDeMargem.fromJson(a as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<ComparacaoDeFornecedores>> compararFornecedores({bool todos = false}) async {
+    final lista = await _enviar('GET', '/api/relatorios/fornecedores', consulta: {if (todos) 'todos': 'true'})
+        as List<dynamic>;
+    return lista.map((c) => ComparacaoDeFornecedores.fromJson(c as Map<String, dynamic>)).toList();
+  }
+
+  /// Muda só o preço de venda (ex.: aplicar o reajuste do alerta de margem).
+  Future<Produto> alterarPrecoDeVenda(String produtoId, double precoVenda) async => Produto.fromJson(
+      await _enviar('PUT', '/api/produtos/$produtoId/preco-venda', corpo: {'precoVenda': precoVenda})
+          as Map<String, dynamic>);
+
   static String _diaIso(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -391,13 +419,17 @@ class ApiCliente {
     String metodo,
     String caminho, {
     Map<String, String>? consulta,
+    // Já montada (para parâmetro repetido, como produtoId=a&produtoId=b).
+    String? consultaCompleta,
     Object? corpo,
     Duration tempo = const Duration(seconds: 15),
   }) async {
-    final uri = _base.replace(
-      path: caminho,
-      queryParameters: (consulta == null || consulta.isEmpty) ? null : consulta,
-    );
+    final uri = consultaCompleta != null && consultaCompleta.isNotEmpty
+        ? _base.replace(path: caminho, query: consultaCompleta)
+        : _base.replace(
+            path: caminho,
+            queryParameters: (consulta == null || consulta.isEmpty) ? null : consulta,
+          );
     final cabecalhos = {
       if (corpo != null) 'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',

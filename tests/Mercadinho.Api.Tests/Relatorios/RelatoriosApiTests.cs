@@ -32,6 +32,19 @@ public class RelatorioRepositorioEmMemoria : IRelatorioRepositorio
 
     public Task<List<ItemVendidoLido>> ItensVendidosAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct) =>
         Task.FromResult(Itens.Where(i => i.QuandoUtc >= deUtc && i.QuandoUtc < ateUtc).ToList());
+
+    public readonly List<PerdaLida> Perdas = [];
+    public readonly List<MudancaDePrecoLida> Mudancas = [];
+    public readonly List<CompraLida> Compras = [];
+
+    public Task<List<PerdaLida>> PerdasAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct) =>
+        Task.FromResult(Perdas.Where(p => p.QuandoUtc >= deUtc && p.QuandoUtc < ateUtc).ToList());
+
+    public Task<List<MudancaDePrecoLida>> MudancasDePrecoAsync(DateTime desdeUtc, CancellationToken ct) =>
+        Task.FromResult(Mudancas.Where(m => m.QuandoUtc >= desdeUtc).ToList());
+
+    public Task<List<CompraLida>> ComprasAsync(DateTime desde, CancellationToken ct) =>
+        Task.FromResult(Compras.Where(c => c.Emissao >= desde).ToList());
 }
 
 /// <summary>Relógio parado em 03/12/2026 12:00 de Brasília (15:00 UTC), no fuso UTC−3.</summary>
