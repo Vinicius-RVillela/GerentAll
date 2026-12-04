@@ -20,6 +20,9 @@ class CategoriasTela extends StatefulWidget {
 }
 
 class _CategoriasTelaState extends State<CategoriasTela> {
+  /// Admin e Gerente cadastram; o Operador só consulta.
+  bool get _gestao => widget.api.sessao?.ehGestao ?? false;
+
   final _busca = TextEditingController();
   bool _incluirInativas = false;
   bool _carregando = true;
@@ -103,12 +106,13 @@ class _CategoriasTelaState extends State<CategoriasTela> {
           Row(children: [
             Text('Categorias', style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
             const Spacer(),
-            FilledButton.icon(
-              key: const Key('novaCategoria'),
-              onPressed: () => _abrir(),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Nova categoria'),
-            ),
+            if (_gestao)
+              FilledButton.icon(
+                key: const Key('novaCategoria'),
+                onPressed: () => _abrir(),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Nova categoria'),
+              ),
           ]),
           const SizedBox(height: 2),
           Text('Como os produtos ficam agrupados', style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave)),
@@ -158,7 +162,7 @@ class _CategoriasTelaState extends State<CategoriasTela> {
                             itemBuilder: (_, i) => _CartaoCategoria(
                               categoria: lista[i],
                               produtos: _produtosPorCategoria[lista[i].id] ?? 0,
-                              aoClicar: () => _abrir(lista[i]),
+                              aoClicar: _gestao ? () => _abrir(lista[i]) : null,
                             ),
                           ),
           ),
@@ -180,11 +184,13 @@ String _semAcento(String texto) {
 }
 
 class _CartaoCategoria extends StatelessWidget {
-  const _CartaoCategoria({required this.categoria, required this.produtos, required this.aoClicar});
+  const _CartaoCategoria({required this.categoria, required this.produtos, this.aoClicar});
 
   final Categoria categoria;
   final int produtos;
-  final VoidCallback aoClicar;
+
+  /// null: o Operador só consulta, o cartão não abre a edição.
+  final VoidCallback? aoClicar;
 
   @override
   Widget build(BuildContext context) {

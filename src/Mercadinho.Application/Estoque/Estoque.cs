@@ -29,12 +29,16 @@ public record SaldoDto(
     decimal Saldo,
     decimal EstoqueMinimo,
     SituacaoDoEstoque Situacao,
-    decimal PrecoCusto,
-    decimal ValorEmEstoque,
+    // Vão vazios (null) para o Operador.
+    decimal? PrecoCusto,
+    decimal? ValorEmEstoque,
     DateOnly? ProximaValidade,
     int? DiasParaVencer,
     int LotesVencendo,
-    bool Ativo);
+    bool Ativo)
+{
+    public SaldoDto SemCusto() => this with { PrecoCusto = null, ValorEmEstoque = null };
+}
 
 public record MovimentacaoDto(
     long Id,
@@ -47,7 +51,10 @@ public record MovimentacaoDto(
     DateOnly? Validade,
     Guid? NotaEntradaId,
     string? Usuario,
-    DateTime OcorridoEm);
+    DateTime OcorridoEm)
+{
+    public MovimentacaoDto SemCusto() => this with { CustoUnitario = null };
+}
 
 public record LoteDto(Guid Id, string? Codigo, DateOnly? Validade, int? DiasParaVencer, decimal Saldo);
 

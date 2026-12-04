@@ -14,8 +14,12 @@ class Sessao {
 
   bool get ehAdministrador => perfil == 'Admin';
 
+  /// Gestão (Admin e Gerente): cadastros, notas, movimentações de estoque e
+  /// relatórios. O Operador só consulta, sem custo, margem e dados fiscais.
+  bool get ehGestao => perfil == 'Admin' || perfil == 'Gerente';
+
   /// Ajuste de inventário: só Admin e Gerente.
-  bool get podeAjustarEstoque => perfil == 'Admin' || perfil == 'Gerente';
+  bool get podeAjustarEstoque => ehGestao;
 
   factory Sessao.fromJson(Map<String, dynamic> json) => Sessao(
         token: json['token'] as String,

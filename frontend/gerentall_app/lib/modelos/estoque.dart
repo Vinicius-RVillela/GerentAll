@@ -87,8 +87,9 @@ class SaldoDeEstoque {
       'AbaixoDoMinimo' => SituacaoDoEstoque.abaixoDoMinimo,
       _ => SituacaoDoEstoque.ok,
     },
-    precoCusto: _n(j['precoCusto']),
-    valorEmEstoque: _n(j['valorEmEstoque']),
+    // null para o Operador (a API não manda o custo): a tela nem mostra.
+    precoCusto: (j['precoCusto'] as num?)?.toDouble() ?? 0,
+    valorEmEstoque: (j['valorEmEstoque'] as num?)?.toDouble() ?? 0,
     proximaValidade: _data(j['proximaValidade']),
     diasParaVencer: j['diasParaVencer'] as int?,
     lotesVencendo: j['lotesVencendo'] as int? ?? 0,

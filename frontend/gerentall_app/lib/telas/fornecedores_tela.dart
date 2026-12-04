@@ -25,6 +25,9 @@ class FornecedoresTela extends StatefulWidget {
 }
 
 class _FornecedoresTelaState extends State<FornecedoresTela> {
+  /// Admin e Gerente cadastram; o Operador só consulta.
+  bool get _gestao => widget.api.sessao?.ehGestao ?? false;
+
   final _busca = TextEditingController();
   Timer? _espera;
   bool _incluirInativos = false;
@@ -105,12 +108,13 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
               if (!_carregando && _erro == null)
                 _Contador(quantidade: _fornecedores.length),
               const Spacer(),
-              FilledButton.icon(
-                key: const Key('novoFornecedor'),
-                onPressed: () => _abrir(),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Novo fornecedor'),
-              ),
+              if (_gestao)
+                FilledButton.icon(
+                  key: const Key('novoFornecedor'),
+                  onPressed: () => _abrir(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Novo fornecedor'),
+                ),
             ],
           ),
           const SizedBox(height: 2),
@@ -187,7 +191,7 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
       itemCount: _fornecedores.length,
       itemBuilder: (_, i) => _CartaoFornecedor(
         fornecedor: _fornecedores[i],
-        aoClicar: () => _abrir(_fornecedores[i]),
+        aoClicar: _gestao ? () => _abrir(_fornecedores[i]) : null,
       ),
     );
   }
@@ -217,10 +221,12 @@ class _Contador extends StatelessWidget {
 }
 
 class _CartaoFornecedor extends StatelessWidget {
-  const _CartaoFornecedor({required this.fornecedor, required this.aoClicar});
+  const _CartaoFornecedor({required this.fornecedor, this.aoClicar});
 
   final Fornecedor fornecedor;
-  final VoidCallback aoClicar;
+
+  /// null: o Operador só consulta, o cartão não abre o cadastro.
+  final VoidCallback? aoClicar;
 
   @override
   Widget build(BuildContext context) {
@@ -326,14 +332,18 @@ class _CartaoFornecedor extends StatelessWidget {
               children: [
                 Icon(Icons.badge_outlined, size: 16, color: Paleta.laranja),
                 const SizedBox(width: 5),
-                Text(
-                  f.documentoFormatado,
-                  style: tema.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                // Em cartão estreito (janela de certos tamanhos) o CNPJ encolhe em vez de estourar.
+                Expanded(
+                  child: Text(
+                    f.documentoFormatado,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-                const Spacer(),
                 if (f.codigo > 0)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),

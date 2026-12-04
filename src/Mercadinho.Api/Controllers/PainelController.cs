@@ -14,5 +14,5 @@ public class PainelController(PainelService servico) : ControllerBase
 {
     [HttpGet]
     public Task<PainelDto> Montar(CancellationToken ct) =>
-        servico.MontarAsync(comVendas: Perfis.Gestao.Split(',').Any(User.IsInRole), ct);
+        servico.MontarAsync(ehGestao: User.EhGestao(), ct);
 }

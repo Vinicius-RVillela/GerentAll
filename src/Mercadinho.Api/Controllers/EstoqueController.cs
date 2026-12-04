@@ -8,21 +8,28 @@ namespace Mercadinho.Api.Controllers;
 
 /// <summary>
 /// Saldo, extrato e lotes de cada produto, e as movimentações feitas à mão.
-/// Ajuste de inventário só para Gerente e Admin (o banco confere de novo).
+/// O Operador só consulta, sem o custo; entrada, avaria, venda e ajuste são
+/// do Gerente e do Admin (o ajuste, o banco ainda confere de novo).
 /// </summary>
 [ApiController]
 [Route("api/estoque")]
 public class EstoqueController(EstoqueService servico, IUsuarioAtual usuario) : ControllerBase
 {
     [HttpGet]
-    public Task<List<SaldoDto>> Listar(
+    public async Task<List<SaldoDto>> Listar(
         [FromQuery] string? busca, [FromQuery] Guid? categoriaId, [FromQuery] Guid? fornecedorId,
-        [FromQuery] FiltroDeSituacao situacao, [FromQuery] bool incluirInativos, CancellationToken ct) =>
-        servico.ListarAsync(new FiltroDeEstoque(busca, categoriaId, fornecedorId, situacao, incluirInativos), ct);
+        [FromQuery] FiltroDeSituacao situacao, [FromQuery] bool incluirInativos, CancellationToken ct)
+    {
+        var lista = await servico.ListarAsync(new FiltroDeEstoque(busca, categoriaId, fornecedorId, situacao, incluirInativos), ct);
+        return User.EhGestao() ? lista : lista.Select(s => s.SemCusto()).ToList();
+    }
 
     [HttpGet("{produtoId:guid}/movimentacoes")]
-    public Task<List<MovimentacaoDto>> Movimentacoes(Guid produtoId, CancellationToken ct) =>
-        servico.MovimentacoesAsync(produtoId, ct);
+    public async Task<List<MovimentacaoDto>> Movimentacoes(Guid produtoId, CancellationToken ct)
+    {
+        var lista = await servico.MovimentacoesAsync(produtoId, ct);
+        return User.EhGestao() ? lista : lista.Select(m => m.SemCusto()).ToList();
+    }
 
     [HttpGet("{produtoId:guid}/lotes")]
     public Task<List<LoteDto>> Lotes(Guid produtoId, CancellationToken ct) => servico.LotesAsync(produtoId, ct);
@@ -33,10 +40,12 @@ public class EstoqueController(EstoqueService servico, IUsuarioAtual usuario) : 
         servico.EntradaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 
     [HttpPost("{produtoId:guid}/avaria")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<MovimentacaoDto> Avaria(Guid produtoId, AvariaRequest dados, CancellationToken ct) =>
         servico.AvariaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 
     [HttpPost("{produtoId:guid}/venda")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<MovimentacaoDto> Venda(Guid produtoId, VendaRequest dados, CancellationToken ct) =>
         servico.VendaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 

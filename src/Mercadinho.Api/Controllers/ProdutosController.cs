@@ -18,21 +18,22 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
     /// barras ou por parte do nome.
     /// </summary>
     [HttpGet]
-    public Task<List<ProdutoDto>> Listar(
+    public async Task<List<ProdutoDto>> Listar(
         [FromQuery] string? busca, [FromQuery] Guid? categoriaId, [FromQuery] Guid? fornecedorId,
         [FromQuery] bool incluirInativos, CancellationToken ct) =>
-        servico.ListarAsync(new FiltroDeProdutos(busca, categoriaId, fornecedorId, incluirInativos), ct);
+        Sigilo(await servico.ListarAsync(new FiltroDeProdutos(busca, categoriaId, fornecedorId, incluirInativos), ct));
 
     [HttpGet("{id:guid}")]
-    public Task<ProdutoDto> Buscar(Guid id, CancellationToken ct) => servico.BuscarAsync(id, ct);
+    public async Task<ProdutoDto> Buscar(Guid id, CancellationToken ct) => Sigilo(await servico.BuscarAsync(id, ct));
 
     /// <summary>Acha pelo código interno: /api/produtos/codigo/7.</summary>
     [HttpGet("codigo/{codigo:int}")]
-    public Task<ProdutoDto> BuscarPorCodigo(int codigo, CancellationToken ct) =>
-        servico.BuscarPorCodigoAsync(codigo, ct);
+    public async Task<ProdutoDto> BuscarPorCodigo(int codigo, CancellationToken ct) =>
+        Sigilo(await servico.BuscarPorCodigoAsync(codigo, ct));
 
-    /// <summary>O que mudou no produto, quem mudou e quando.</summary>
+    /// <summary>O que mudou no produto, quem mudou e quando (inclui as mudanças de custo).</summary>
     [HttpGet("{id:guid}/historico")]
+    [Authorize(Roles = Perfis.Gestao)]
     public Task<List<AlteracaoDoProdutoDto>> Historico(Guid id, CancellationToken ct) =>
         servico.HistoricoAsync(id, ct);
 
@@ -71,4 +72,8 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
         await servico.AtivarAsync(id, ct);
         return NoContent();
     }
+
+    // O Operador consulta o produto sem o custo e a margem da loja.
+    private ProdutoDto Sigilo(ProdutoDto p) => User.EhGestao() ? p : p.SemCusto();
+    private List<ProdutoDto> Sigilo(List<ProdutoDto> lista) => User.EhGestao() ? lista : lista.Select(p => p.SemCusto()).ToList();
 }

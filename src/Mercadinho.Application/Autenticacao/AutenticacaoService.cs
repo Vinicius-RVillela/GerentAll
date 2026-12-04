@@ -106,7 +106,8 @@ public class AutenticacaoService(
         return true;
     }
 
-    private static void ValidarSenhaNova(string? senha)
+    /// <summary>Regra de toda senha nova (troca pelo e-mail e senha definida pelo Admin).</summary>
+    internal static void ValidarSenhaNova(string? senha)
     {
         if (string.IsNullOrWhiteSpace(senha) || senha.Length < TamanhoMinimoSenha)
             throw new ArgumentException($"A senha precisa ter pelo menos {TamanhoMinimoSenha} caracteres.");

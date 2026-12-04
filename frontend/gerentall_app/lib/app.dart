@@ -15,6 +15,7 @@ import 'telas/notas_tela.dart';
 import 'telas/painel_tela.dart';
 import 'telas/produtos_tela.dart';
 import 'telas/relatorios_tela.dart';
+import 'telas/usuarios_tela.dart';
 import 'widgets/fundo.dart';
 import 'widgets/relogio.dart';
 
@@ -123,14 +124,23 @@ class _GerentAllAppState extends State<GerentAllApp> {
   }
 }
 
+enum _Acesso { todos, gestao, admin }
+
 /// Uma entrada do menu lateral.
 class _Destino {
-  const _Destino(this.titulo, this.icone, this.iconeSelecionado, {this.area = 'Cadastros', this.soGestao = false});
+  const _Destino(this.titulo, this.icone, this.iconeSelecionado,
+      {this.area = 'Cadastros', this.acesso = _Acesso.todos});
 
   final String titulo;
 
-  /// Só Gerente e Admin veem no menu (a API também recusa o Operador).
-  final bool soGestao;
+  /// Quem vê no menu (a API também recusa quem não pode).
+  final _Acesso acesso;
+
+  bool liberadoPara(Sessao s) => switch (acesso) {
+        _Acesso.todos => true,
+        _Acesso.gestao => s.ehGestao,
+        _Acesso.admin => s.ehAdministrador,
+      };
 
   /// Grupo do menu ("Cadastros", "Estoque").
   final String area;
@@ -144,8 +154,10 @@ const _destinos = [
   _Destino('Categorias', Icons.category_outlined, Icons.category),
   _Destino('Produtos', Icons.inventory_2_outlined, Icons.inventory_2),
   _Destino('Estoque', Icons.warehouse_outlined, Icons.warehouse, area: 'Estoque'),
-  _Destino('Notas de entrada', Icons.receipt_long_outlined, Icons.receipt_long, area: 'Estoque'),
-  _Destino('Relatórios', Icons.insights_outlined, Icons.insights, area: 'Gestão', soGestao: true),
+  // A nota mostra o custo de cada item: só Gestão, até para consultar.
+  _Destino('Notas de entrada', Icons.receipt_long_outlined, Icons.receipt_long, area: 'Estoque', acesso: _Acesso.gestao),
+  _Destino('Relatórios', Icons.insights_outlined, Icons.insights, area: 'Gestão', acesso: _Acesso.gestao),
+  _Destino('Usuários', Icons.group_outlined, Icons.group, area: 'Gestão', acesso: _Acesso.admin),
 ];
 
 /// Posição da tela de Estoque no menu (os alertas do Início levam para lá).
@@ -196,6 +208,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
     _estoque => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
     5 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     6 => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    7 => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 
@@ -295,6 +308,14 @@ class _MenuLateral extends StatelessWidget {
   final VoidCallback aoSair;
   final VoidCallback aoAbrirConfiguracoes;
 
+  /// O item abre um grupo novo se o último item visível antes dele é de outro grupo.
+  bool _primeiroDoGrupo(int i) {
+    for (var j = i - 1; j >= 0; j--) {
+      if (_destinos[j].liberadoPara(sessao)) return _destinos[j].area != _destinos[i].area;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
@@ -351,9 +372,9 @@ class _MenuLateral extends StatelessWidget {
             ),
             const SizedBox(height: 26),
             for (var i = 0; i < _destinos.length; i++)
-              if (!_destinos[i].soGestao || sessao.podeAjustarEstoque) ...[
-              // Título do grupo quando ele começa.
-              if (i == 0 || _destinos[i - 1].area != _destinos[i].area)
+              if (_destinos[i].liberadoPara(sessao)) ...[
+              // Título do grupo quando ele começa (o anterior visível pode ser de outro grupo).
+              if (_primeiroDoGrupo(i))
                 Padding(
                   padding: EdgeInsets.only(left: 10, bottom: 8, top: i == 0 ? 0 : 18),
                   child: Text(

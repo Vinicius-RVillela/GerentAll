@@ -10,6 +10,7 @@ import '../modelos/nota.dart';
 import '../modelos/produto.dart';
 import '../modelos/relatorios.dart';
 import '../modelos/sessao.dart';
+import '../modelos/usuario.dart';
 import '../servidores.dart';
 
 /// Erro devolvido pela API, já com a mensagem pronta para mostrar.
@@ -294,6 +295,34 @@ class ApiCliente {
     final lista = await _enviar('GET', '/api/estoque/$produtoId/lotes') as List<dynamic>;
     return lista.map((l) => LoteDeEstoque.fromJson(l as Map<String, dynamic>)).toList();
   }
+
+  // ---------------------------------------------------- usuários (só o Admin)
+
+  Future<List<UsuarioDoSistema>> listarUsuarios() async {
+    final lista = await _enviar('GET', '/api/usuarios') as List<dynamic>;
+    return lista.map((u) => UsuarioDoSistema.fromJson(u as Map<String, dynamic>)).toList();
+  }
+
+  Future<UsuarioDoSistema> criarUsuario({
+    required String nome,
+    required String email,
+    required PerfilDeUsuario perfil,
+    required String senha,
+  }) async =>
+      UsuarioDoSistema.fromJson(await _enviar('POST', '/api/usuarios',
+          corpo: {'nome': nome, 'email': email, 'perfil': perfil.api, 'senha': senha}) as Map<String, dynamic>);
+
+  Future<UsuarioDoSistema> alterarUsuario(String id,
+          {required String nome, required String email, required PerfilDeUsuario perfil}) async =>
+      UsuarioDoSistema.fromJson(await _enviar('PUT', '/api/usuarios/$id',
+          corpo: {'nome': nome, 'email': email, 'perfil': perfil.api}) as Map<String, dynamic>);
+
+  Future<void> desativarUsuario(String id) => _enviar('POST', '/api/usuarios/$id/desativar');
+
+  Future<void> ativarUsuario(String id) => _enviar('POST', '/api/usuarios/$id/ativar');
+
+  Future<void> definirSenhaDoUsuario(String id, String novaSenha) =>
+      _enviar('POST', '/api/usuarios/$id/senha', corpo: {'novaSenha': novaSenha});
 
   // ------------------------------------------------------ painel e relatórios
 

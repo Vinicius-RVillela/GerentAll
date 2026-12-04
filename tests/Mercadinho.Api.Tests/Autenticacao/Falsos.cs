@@ -27,6 +27,12 @@ public class UsuarioRepositorioEmMemoria : IUsuarioRepositorio
             ? ((Guid, bool)?)(u.CarimboSeguranca, u.Ativo)
             : null);
 
+    public Task<List<Usuario>> ListarAsync(CancellationToken ct) =>
+        Task.FromResult(Usuarios.OrderByDescending(u => u.Ativo).ThenBy(u => u.Nome).ToList());
+
+    public Task<Usuario?> BuscarAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Usuarios.FirstOrDefault(u => u.Id == id));
+
     public void Adicionar(Usuario usuario) => Usuarios.Add(usuario);
 
     public void RegistrarAcesso(RegistroDeAcesso registro) => Acessos.Add(registro);

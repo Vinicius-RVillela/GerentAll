@@ -25,6 +25,9 @@ class ProdutosTela extends StatefulWidget {
 }
 
 class _ProdutosTelaState extends State<ProdutosTela> {
+  /// Admin e Gerente cadastram e veem o custo; o Operador só consulta.
+  bool get _gestao => widget.api.sessao?.ehGestao ?? false;
+
   final _busca = TextEditingController();
   Timer? _espera;
   bool _incluirInativos = false;
@@ -146,12 +149,13 @@ class _ProdutosTelaState extends State<ProdutosTela> {
               if (!_carregando && _erro == null)
                 _Contador(quantidade: _produtos.length),
               const Spacer(),
-              FilledButton.icon(
-                key: const Key('novoProduto'),
-                onPressed: () => _abrir(),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Novo produto'),
-              ),
+              if (_gestao)
+                FilledButton.icon(
+                  key: const Key('novoProduto'),
+                  onPressed: () => _abrir(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Novo produto'),
+                ),
             ],
           ),
           const SizedBox(height: 2),
@@ -279,7 +283,7 @@ class _ProdutosTelaState extends State<ProdutosTela> {
         child: LayoutBuilder(
           builder: (_, c) {
             // Em janelas estreitas, saem as colunas menos usadas.
-            final colunas = _Colunas(larga: c.maxWidth >= 1000);
+            final colunas = _Colunas(larga: c.maxWidth >= 1000, comCusto: _gestao);
             final lista = _ordenados;
             return Column(
               children: [
@@ -297,7 +301,7 @@ class _ProdutosTelaState extends State<ProdutosTela> {
                     itemBuilder: (_, i) => _Linha(
                       produto: lista[i],
                       colunas: colunas,
-                      aoClicar: () => _abrir(lista[i]),
+                      aoClicar: _gestao ? () => _abrir(lista[i]) : null,
                     ),
                   ),
                 ),
@@ -311,8 +315,11 @@ class _ProdutosTelaState extends State<ProdutosTela> {
 }
 
 class _Colunas {
-  const _Colunas({required this.larga});
+  const _Colunas({required this.larga, this.comCusto = true});
   final bool larga;
+
+  /// Custo, margem e lucro: só para a Gestão (a API manda vazio para o Operador).
+  final bool comCusto;
 }
 
 class _Cabecalho extends StatelessWidget {
@@ -380,11 +387,12 @@ class _Cabecalho extends StatelessWidget {
           SizedBox(width: 44, child: titulo('Un.')),
           if (colunas.larga) Expanded(flex: 2, child: titulo('Categoria')),
           Expanded(flex: 3, child: titulo('Fornecedor')),
-          SizedBox(width: 96, child: titulo('Custo', alinhar: TextAlign.right)),
+          if (colunas.comCusto) SizedBox(width: 96, child: titulo('Custo', alinhar: TextAlign.right)),
           SizedBox(
             width: 96,
             child: titulo('Venda', por: _Ordem.venda, alinhar: TextAlign.right),
           ),
+          if (colunas.comCusto) ...[
           SizedBox(
             width: 84,
             child: titulo(
@@ -397,6 +405,7 @@ class _Cabecalho extends StatelessWidget {
             width: 96,
             child: titulo('Lucro líq.', por: _Ordem.lucro, alinhar: TextAlign.right),
           ),
+          ],
           const SizedBox(width: 82),
         ],
       ),
@@ -408,12 +417,14 @@ class _Linha extends StatelessWidget {
   const _Linha({
     required this.produto,
     required this.colunas,
-    required this.aoClicar,
+    this.aoClicar,
   });
 
   final Produto produto;
   final _Colunas colunas;
-  final VoidCallback aoClicar;
+
+  /// null: o Operador só consulta, a linha não abre o formulário.
+  final VoidCallback? aoClicar;
 
   @override
   Widget build(BuildContext context) {
@@ -493,14 +504,15 @@ class _Linha extends StatelessWidget {
                   style: suave,
                 ),
               ),
-              SizedBox(
-                width: 96,
-                child: Text(
-                  dinheiro(p.precoCusto),
-                  textAlign: TextAlign.right,
-                  style: suave.copyWith(fontFeatures: numeros),
+              if (colunas.comCusto)
+                SizedBox(
+                  width: 96,
+                  child: Text(
+                    dinheiro(p.precoCusto),
+                    textAlign: TextAlign.right,
+                    style: suave.copyWith(fontFeatures: numeros),
+                  ),
                 ),
-              ),
               SizedBox(
                 width: 96,
                 child: Text(
@@ -512,6 +524,7 @@ class _Linha extends StatelessWidget {
                   ),
                 ),
               ),
+              if (colunas.comCusto) ...[
               SizedBox(
                 width: 84,
                 child: Tooltip(
@@ -544,6 +557,7 @@ class _Linha extends StatelessWidget {
                   ),
                 ),
               ),
+              ],
               SizedBox(
                 width: 82,
                 child: Align(

@@ -206,7 +206,7 @@ public class FornecedoresApiTests : IDisposable
         var criado = await Criar(dados);
 
         Assert.Equal(SituacaoCadastral.Ativa, criado.Situacao);
-        Assert.Equal("0623079040081", criado.Fiscal.InscricaoEstadual);
+        Assert.Equal("0623079040081", criado.Fiscal!.InscricaoEstadual);
         Assert.Equal("MG", criado.Fiscal.Uf);
         Assert.Equal("7.10", criado.Fiscal.CodigoServico);
         Assert.True(criado.Fiscal.RetemCsrf);

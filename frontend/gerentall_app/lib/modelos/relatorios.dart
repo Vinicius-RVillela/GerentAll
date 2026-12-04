@@ -115,7 +115,7 @@ class ProdutoVendido {
 
 class EstoqueDoPainel {
   const EstoqueDoPainel({
-    required this.valorEmEstoque,
+    this.valorEmEstoque,
     required this.produtosAtivos,
     required this.abaixoDoMinimo,
     required this.zerados,
@@ -123,7 +123,8 @@ class EstoqueDoPainel {
     required this.comLoteVencido,
   });
 
-  final double valorEmEstoque;
+  /// null para o Operador (é o custo da mercadoria).
+  final double? valorEmEstoque;
   final int produtosAtivos;
   final int abaixoDoMinimo;
   final int zerados;
@@ -131,7 +132,7 @@ class EstoqueDoPainel {
   final int comLoteVencido;
 
   factory EstoqueDoPainel.fromJson(Map<String, dynamic> j) => EstoqueDoPainel(
-    valorEmEstoque: _n(j['valorEmEstoque']),
+    valorEmEstoque: (j['valorEmEstoque'] as num?)?.toDouble(),
     produtosAtivos: j['produtosAtivos'] as int,
     abaixoDoMinimo: j['abaixoDoMinimo'] as int,
     zerados: j['zerados'] as int,

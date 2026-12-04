@@ -21,15 +21,22 @@ public record ProdutoDto(
     Guid? FornecedorId,
     int? FornecedorCodigo,
     string? FornecedorNome,
-    decimal PrecoCusto,
+    // Custo, margem, perda e a conta do preço vão vazios (null) para o Operador.
+    decimal? PrecoCusto,
     decimal PrecoVenda,
-    decimal MargemPercentual,
+    decimal? MargemPercentual,
     decimal? MarkupPercentual,
-    decimal PerdaPercentual,
+    decimal? PerdaPercentual,
     decimal EstoqueMinimo,
     bool Ativo,
-    ContaDoPrecoDto Preco)
+    ContaDoPrecoDto? Preco)
 {
+    /// <summary>O mesmo produto sem o que revela a margem da loja.</summary>
+    public ProdutoDto SemCusto() => this with
+    {
+        PrecoCusto = null, MargemPercentual = null, MarkupPercentual = null, PerdaPercentual = null, Preco = null,
+    };
+
     public static ProdutoDto De(Produto p, ParametrosDeVenda despesas) => new(
         p.Id, p.Codigo, p.Nome, p.Descricao, p.CodigoBarras?.Valor, p.Unidade,
         p.CategoriaId, p.Categoria?.Nome,

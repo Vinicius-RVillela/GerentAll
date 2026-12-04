@@ -14,6 +14,7 @@ class EstoqueDoProduto extends StatefulWidget {
 
   final ApiCliente api;
   final SaldoDeEstoque saldo;
+  /// Gerente e Admin lançam entrada, avaria e ajuste; o Operador só consulta.
   final bool podeAjustar;
 
   static Future<void> abrir(BuildContext context, ApiCliente api, SaldoDeEstoque saldo, {required bool podeAjustar}) =>
@@ -122,6 +123,8 @@ class _EstoqueDoProdutoState extends State<EstoqueDoProduto> {
                     const SizedBox(width: 10),
                     Text('em estoque · mínimo ${quantidade(_s.estoqueMinimo)}',
                         style: TextStyle(color: cores.textoSuave)),
+                    // O Operador só consulta: os lançamentos são de Gerente e Admin.
+                    if (widget.podeAjustar) ...[
                     const SizedBox(width: 24),
                     FilledButton.icon(
                       key: const Key('botaoEntrada'),
@@ -138,14 +141,15 @@ class _EstoqueDoProdutoState extends State<EstoqueDoProduto> {
                     ),
                     const SizedBox(width: 8),
                     Tooltip(
-                      message: widget.podeAjustar ? 'Contou a prateleira? Acerte o saldo.' : 'Só Gerente ou Admin',
+                      message: 'Contou a prateleira? Acerte o saldo.',
                       child: OutlinedButton.icon(
                         key: const Key('botaoAjuste'),
-                        onPressed: widget.podeAjustar ? () => _movimentar('ajuste') : null,
+                        onPressed: () => _movimentar('ajuste'),
                         icon: const Icon(Icons.fact_check_outlined, size: 18),
                         label: const Text('Ajuste (inventário)'),
                       ),
                     ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 14),

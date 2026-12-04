@@ -10,6 +10,7 @@ using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Notas;
 using Mercadinho.Application.Produtos;
 using Mercadinho.Application.Relatorios;
+using Mercadinho.Application.Usuarios;
 using Mercadinho.Infrastructure;
 using Mercadinho.Infrastructure.Email;
 using Mercadinho.Infrastructure.Notas;
@@ -57,6 +58,7 @@ builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<NotaFiscalService>();
 builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<PainelService>();
+builder.Services.AddScoped<UsuarioService>();
 // Certificados da ICP-Brasil para conferir a assinatura da NF-e (veja o README).
 var pastaIcpBrasil = builder.Configuration["Nfe:CertificadosIcpBrasil"]
     ?? Path.Combine(builder.Environment.ContentRootPath, "certificados-icp-brasil");
