@@ -1,35 +1,74 @@
 # GerentAll — Controle de Estoque para Mercadinhos
 
-Sistema de retaguarda para mercadinhos: cadastro de produtos, controle de
-estoque por lote e validade, importação de NF-e por XML e relatórios de venda
-com projeção. Roda em **Linux e Windows 10/11**.
+[![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
 
-> 🚧 Em desenvolvimento — fase atual: **1 (cadastros)**. Veja o
-> [plano completo](docs/PLANO_MVP.md).
+Sistema de retaguarda para mercadinhos: cadastro de produtos, controle de
+estoque por lote e validade, importação de NF-e por XML, relatórios de venda
+com projeção e um app de celular que funciona como coletor. O programa roda em
+**Linux e Windows 10/11**, e o coletor no **Android**.
+
+> 🚧 Em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
+> (cadastros, estoque, NF-e, relatórios e usuários) estão prontas, e o
+> celular coletor também. Agora: **fase 6, polimento** (prints, dados de demonstração e
+> a primeira Release). Veja o que ainda falta em [Ainda não feito](#ainda-não-feito).
 
 > **Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
 > namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
 > porque descrevem o domínio do sistema, que é o mercadinho.
 
+## O que já faz
+
+- **Cadastros:** fornecedores (consulta de CNPJ na BrasilAPI, dados fiscais,
+  empresa, MEI ou pessoa física), categorias e produtos (código sequencial,
+  EAN, unidades UN/KG/L/CX/FD, fornecedor principal, histórico de alterações).
+- **Estoque como livro-razão:** o saldo não é editável, ele é a soma das
+  movimentações (entrada, venda, avaria e ajuste). Cada uma registra quem fez,
+  quando e por quê. Há saldo por lote e validade e alertas de estoque mínimo e
+  de vencimento (os dias de aviso ficam nos dados da loja).
+- **NF-e por XML:** prévia com a assinatura digital conferida, os itens ligados
+  aos produtos e um alerta quando a margem cai pelo novo custo. A nota fica
+  "a chegar" até alguém conferir o recebimento, caixa por caixa; aí entra no
+  estoque, com lote e validade. A mesma nota não entra duas vezes.
+- **Painel e relatórios:** vendas de hoje e dos últimos 30 dias, mais vendidos,
+  curva ABC, margens, compras do mês (projeção por média móvel ponderada),
+  validade e perdas (com sugestão de promoção) e preço por fornecedor. Cada
+  aba exporta CSV para o Excel.
+- **Usuários e perfis:** login com JWT; perfis Admin, Gerente e Operador;
+  bloqueio após 5 senhas erradas; troca de senha por código enviado por e-mail.
+- **Celular coletor (Android):** conferência de nota e inventário pela câmera,
+  conectado ao computador da loja por https, com o certificado conferido pelo QR code.
+- **Instalação e atualização:** instalador para Linux e atualização pelo botão,
+  com pacote assinado, backup do banco e volta automática para a versão anterior se algo falhar.
+
 ## Arquitetura
 
 ```
-App Flutter (frontend/)  ──HTTP──▶  Mercadinho.Api (ASP.NET Core)
-                                               │
-                                     Application (casos de uso)
-                                               │
-                                   Domain (regras, sem dependências)
-                                               │
-                              Infrastructure (EF Core) ──▶ MariaDB
+App Flutter desktop  ──HTTP (localhost)──┐
+                                         ├─▶  Mercadinho.Api (ASP.NET Core)
+App Flutter celular  ──HTTPS (Wi-Fi)─────┘              │
+                                              Application (casos de uso)
+                                                        │
+                                            Domain (regras, sem dependências)
+                                                        │
+                                       Infrastructure (EF Core) ──▶ MariaDB
 ```
 
 | Camada | Tecnologia |
 |---|---|
 | API | ASP.NET Core (.NET 10), OpenAPI/Swagger |
 | Banco | MariaDB 11.4 LTS + Entity Framework Core (MySql.EntityFrameworkCore) |
-| Desktop | Flutter (Dart), Material 3, pacote `http` |
+| App | Flutter 3.47 (Dart), Material 3; `http`, `mobile_scanner` (câmera), `qr_flutter`, `file_selector`, `shared_preferences` |
 | Testes | xUnit, WebApplicationFactory; `flutter test` no app |
-| Infra | Docker Compose, GitHub Actions |
+| Infra | Docker Compose, GitHub Actions (CI e Release assinada) |
+
+### Portas
+
+| Como a API roda | Endereço |
+|---|---|
+| `dotnet run` (desenvolvimento) | `http://localhost:5272` |
+| Instalada (`scripts/instalar-linux.sh`) | `http://localhost:5280` |
+| Rede da loja, para o celular | `https://<IP do computador>:5281` |
+| Docker Compose | `http://localhost:8080` |
 
 ## Como rodar
 
@@ -64,8 +103,10 @@ mysql -h 127.0.0.1 -u root -p < database/mariadb/01_estrutura.sql
 mysql -h 127.0.0.1 -u root -p < database/mariadb/02_dados_exemplo.sql   # opcional
 ```
 
-**Banco criado antes de 28/11/2026?** Rode também as atualizações, nesta
-ordem (podem rodar mais de uma vez). Sem elas, a API não lê fornecedores e produtos:
+O `01_estrutura.sql` **apaga e recria** o banco, e já traz todas as mudanças.
+**Banco que já existia?** Não rode o `01_estrutura.sql`: rode só as atualizações
+que ele ainda não tem, nesta ordem (elas podem rodar mais de uma vez). Sem elas, a API
+não lê fornecedores e produtos. A instalação faz isso sozinha ao atualizar.
 
 ```bash
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28_fornecedor_fiscal.sql
@@ -109,6 +150,10 @@ rodando, em outro terminal:
 cd frontend/gerentall_app
 flutter run -d linux        # no Windows: -d windows
 ```
+
+No celular Android (com depuração USB ligada), use `flutter run` com o aparelho
+conectado. Ele abre só as telas do coletor. Para conectar, veja
+[Celular coletor na rede da loja](#celular-coletor-na-rede-da-loja).
 
 O app procura a API em `http://localhost:5272`. Para usar outro endereço,
 passe `--dart-define=API_URL=http://endereco:porta`.
@@ -311,6 +356,15 @@ Os testes não precisam de senha nem de banco: a API de teste usa uma conexão
 falsa (`tests/Mercadinho.Api.Tests/ApiFactory.cs`), e os do app usam uma API
 falsa (`MockClient` do pacote `http`).
 
+## Ainda não feito
+
+- Devolução (ao fornecedor ou do cliente): o banco já tem os tipos, mas a API e as telas não.
+- Tela de banco de dados (backup, restauração e verificação). Hoje só a atualização faz backup.
+- Relatórios em PDF (CSV já existe) e projeção com ML.NET.
+- Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.
+- App para iPhone: o código do coletor serve, mas o projeto iOS ainda não foi criado.
+- Fase 6: prints e GIF no README, dados de demonstração e a primeira Release publicada.
+
 ## Estrutura
 
 ```
@@ -318,14 +372,16 @@ src/
   Mercadinho.Domain/          entidades e regras de negócio
   Mercadinho.Application/     casos de uso
   Mercadinho.Infrastructure/  banco de dados (EF Core + MariaDB)
-  Mercadinho.Api/             API REST
+  Mercadinho.Api/             API REST (+ Rede/: https para o celular)
 tests/
   Mercadinho.Domain.Tests/
   Mercadinho.Api.Tests/
 frontend/
-  gerentall_app/              aplicativo desktop (Flutter)
+  gerentall_app/              aplicativo Flutter: desktop (Linux, Windows) e Android
 database/
-  mariadb/                    scripts SQL: estrutura e dados de exemplo
+  mariadb/                    estrutura, dados de exemplo e atualizacoes/
+scripts/                      instalar, empacotar, atualizar e subir a API
+.github/workflows/            CI (build e testes) e Versão (Release assinada)
 docs/
   PLANO_MVP.md
 ```
