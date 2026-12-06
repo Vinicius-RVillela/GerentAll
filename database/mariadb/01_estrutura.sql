@@ -852,4 +852,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-11-28c_unidades_perda_e_despesas.sql'),
     ('2026-11-28d_notas_de_entrada.sql'),
     ('2026-11-28e_lotes_do_item_da_nota.sql'),
-    ('2026-12-01_venda_lancada_no_estoque.sql');
+    ('2026-12-01_venda_lancada_no_estoque.sql'),
+    ('2026-12-04_log_acesso_sem_login_inexistente.sql');
