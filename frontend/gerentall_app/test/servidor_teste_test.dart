@@ -77,6 +77,40 @@ void main() {
       expect(semCriptografia('https://192.168.0.10'), isFalse);
       expect(semCriptografia('http://192.168.0.50:8090'), isTrue);
     });
+
+    test('este computador e o Tailscale em IPv6 contam como protegidos', () {
+      expect(semCriptografia('http://127.0.0.2:5280'), isFalse);
+      expect(semCriptografia('http://[::1]:5280'), isFalse);
+      expect(semCriptografia('http://[fd7a:115c:a1e0::1]:8090'), isFalse);
+    });
+
+    test('endereços parecidos com os protegidos continuam bloqueados', () {
+      expect(semCriptografia('http://100.76.1.2.exemplo.com:8090'), isTrue);
+      expect(semCriptografia('http://ts.net.exemplo.com'), isTrue);
+      expect(semCriptografia('http://100.200.1.2:8090'), isTrue);   // fora de 100.64/10
+      expect(semCriptografia('http://[fe80::1]:8090'), isTrue);
+      expect(semCriptografia('http://localhost.exemplo.com'), isTrue);
+    });
+  });
+
+  group('ApiCliente', () {
+    test('não manda senha por http aberto na rede da loja', () async {
+      final api = _ApiFalsa();
+      final cliente = ApiCliente(cliente: api.cliente, baseUrl: 'http://192.168.0.50:8090');
+
+      await expectLater(
+        cliente.entrar('Villela', 'segredo123'),
+        throwsA(isA<ApiException>().having((e) => e.mensagem, 'mensagem', mensagemSemCriptografia)),
+      );
+      expect(api.hosts, isEmpty);   // nada saiu do aparelho
+    });
+
+    test('manda pelo Tailscale e por https', () async {
+      final api = _ApiFalsa();
+      await ApiCliente(cliente: api.cliente, baseUrl: _urlTeste).entrar('Villela', 'x');
+      await ApiCliente(cliente: api.cliente, baseUrl: 'https://192.168.0.50').entrar('Villela', 'x');
+      expect(api.hosts, ['100.76.1.2:8090', '192.168.0.50:443']);
+    });
   });
 
   testWidgets('por padrão usa o servidor principal, sem selo de teste', (tester) async {
@@ -133,6 +167,17 @@ void main() {
   testWidgets('endereço sem Tailscale e sem https mostra o aviso', (tester) async {
     await _abrir(tester, PreferenciasDeServidor(usarTeste: true, urlTeste: 'http://192.168.0.50:8090'));
 
-    expect(find.textContaining('a senha iria aberta pela rede'), findsOneWidget);
+    expect(find.text(mensagemSemCriptografia), findsOneWidget);
+  });
+
+  testWidgets('endereço sem Tailscale e sem https não deixa entrar', (tester) async {
+    final api = await _abrir(tester, PreferenciasDeServidor(usarTeste: true, urlTeste: 'http://192.168.0.50:8090'));
+
+    await _entrar(tester);
+
+    expect(api.hosts, isEmpty);
+    expect(find.text('Servidor de teste'), findsNothing);
+    // O aviso embaixo do endereço e o erro do login.
+    expect(find.text(mensagemSemCriptografia), findsNWidgets(2));
   });
 }

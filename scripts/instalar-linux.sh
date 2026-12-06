@@ -7,8 +7,11 @@
 #
 # Uso: scripts/instalar-linux.sh [--pacote DIR] [--base DIR] [--porta 5280]
 #                                [--env ARQUIVO] [--sem-systemd]
+#                                [--porta-celular 5281] [--sem-celular]
 #   --pacote  pasta com os pacotes de scripts/empacotar.sh (sem ela, empacota agora)
 #   --env     arquivo de configuração pronto; sem ele, copia do user-secrets do projeto
+#   --porta-celular  porta https da rede da loja, para o celular coletor
+#   --sem-celular    não abre a API para a rede da loja (só este computador)
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +21,8 @@ PORTA=5280
 PACOTE=""
 ENV_PRONTO=""
 SEM_SYSTEMD=""
+PORTA_CELULAR=5281
+CELULAR="true"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -26,6 +31,8 @@ while [ $# -gt 0 ]; do
     --porta) PORTA="$2"; shift 2 ;;
     --env) ENV_PRONTO="$2"; shift 2 ;;
     --sem-systemd) SEM_SYSTEMD=1; shift ;;
+    --porta-celular) PORTA_CELULAR="$2"; shift 2 ;;
+    --sem-celular) CELULAR="false"; shift ;;
     *) echo "Opção desconhecida: $1" >&2; exit 2 ;;
   esac
 done
@@ -76,11 +83,17 @@ fi
 chmod 600 "$CONFIG/api.env"
 # Valores que a versão instalada precisa (só entram se faltarem).
 garante() { grep -q "^$1=" "$CONFIG/api.env" || echo "$1='$2'" >>"$CONFIG/api.env"; }
+# Esta troca o valor mesmo se já existir (para as opções do instalador valerem de novo).
+define() { sed -i "/^$1=/d" "$CONFIG/api.env"; echo "$1='$2'" >>"$CONFIG/api.env"; }
 garante ASPNETCORE_ENVIRONMENT Production
 garante ASPNETCORE_URLS "http://localhost:$PORTA"
 garante GERENTALL_BASE "$BASE"
 garante Email__Provedor Arquivo
 garante Nfe__CertificadosIcpBrasil "$BASE/certificados-icp-brasil"
+# Celular coletor: https na rede da loja, com certificado próprio que a API cria
+# em $BASE/rede-da-loja. O celular conecta lendo o QR code de Configurações.
+define RedeDaLoja__Ativa "$CELULAR"
+define RedeDaLoja__Porta "$PORTA_CELULAR"
 
 # ------------------------------------------------------- serviço e atalho
 if [ -z "$SEM_SYSTEMD" ]; then
@@ -117,6 +130,14 @@ DESK
 fi
 
 echo "Instalado em $BASE (API em http://localhost:$PORTA)."
+if grep -q "^RedeDaLoja__Ativa='true'" "$CONFIG/api.env"; then
+  PORTA_REDE="$(grep '^RedeDaLoja__Porta=' "$CONFIG/api.env" | cut -d"'" -f2)"
+  echo "Celular: https na porta $PORTA_REDE da rede da loja. No programa, Configurações → Conectar celular."
+  # ufw status só funciona como root: então só lembra.
+  if command -v ufw >/dev/null; then
+    echo "Se o firewall (ufw) estiver ligado, libere a porta:  sudo ufw allow $PORTA_REDE/tcp"
+  fi
+fi
 if [ ! -f "$CONFIG/migracao.cnf" ]; then
   cat <<'AVISO'
 

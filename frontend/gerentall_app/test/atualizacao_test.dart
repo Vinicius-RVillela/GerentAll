@@ -57,7 +57,7 @@ Future<(_Api, List<AtualizacaoPreparada>)> _abrirDialogo(WidgetTester tester,
         onPressed: () => showDialog<void>(
           context: context,
           builder: (_) => AtualizacaoDialogo(
-            api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+            api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
             iniciar: (p) async => iniciados.add(p),
             atualizadorLocal: () => existe ? local : null,
           ),
@@ -148,7 +148,7 @@ void main() {
     Future<void> abrir(Sessao sessao) async {
       await tester.pumpWidget(const SizedBox());   // começa do zero a cada sessão
       await tester.pumpWidget(GerentAllApp(
-        api: ApiCliente(cliente: _Api().cliente, baseUrl: 'http://api.teste'),
+        api: ApiCliente(cliente: _Api().cliente, baseUrl: 'https://api.teste'),
         relogioAoVivo: false,
         sessaoInicial: sessao,
       ));
@@ -168,7 +168,7 @@ void main() {
 
   testWidgets('mostra o resultado da última atualização ao abrir', (tester) async {
     await tester.pumpWidget(GerentAllApp(
-      api: ApiCliente(cliente: _Api().cliente, baseUrl: 'http://api.teste'),
+      api: ApiCliente(cliente: _Api().cliente, baseUrl: 'https://api.teste'),
       relogioAoVivo: false,
       avisoInicial: 'Atualizado para a versão 1.1.0.',
     ));

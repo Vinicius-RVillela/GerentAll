@@ -74,6 +74,7 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28d_notas_de_entrada.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28e_lotes_do_item_da_nota.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-01_venda_lancada_no_estoque.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-04_log_acesso_sem_login_inexistente.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -145,16 +146,20 @@ dotnet user-secrets set "AdminInicial:Senha" "uma-senha-forte" --project src/Mer
 O login aceita o e-mail ou o nome (o nome só funciona se for único).
 Cinco senhas erradas bloqueiam a conta por 15 minutos, e cada tentativa
 fica registrada na tabela `log_acesso` por 180 dias (`Seguranca:DiasDoRegistroDeAcesso`).
+Se o login digitado não é de ninguém (por exemplo, a senha digitada no campo
+errado), o registro guarda só `(login não cadastrado)`, o IP e a hora.
 
 Cada requisição confere o carimbo de segurança do token: trocar a senha ou o
 perfil, ou desativar o usuário, derruba na hora os logins abertos.
 
-**Perfis:** o Operador consulta, vende e registra avaria. Cadastros, notas,
-entrada e ajuste de estoque são do Gerente (e do Admin). Os dados da loja e a
+**Perfis:** o Operador só consulta (sem custo, margem e dados fiscais). Cadastros, notas,
+entrada, venda, avaria e ajuste de estoque são do Gerente (e do Admin). Os dados da loja e a
 atualização do sistema, só do Admin.
 
 **Esqueci minha senha:** o app pede um código de 6 dígitos, que vai para o e-mail
-cadastrado. Ele vale 15 minutos e só pode ser usado uma vez. O envio vai para uma
+cadastrado. Ele vale 15 minutos e só pode ser usado uma vez. Por hora, cada
+usuário recebe no máximo 3 códigos e tem 5 tentativas no total: pedir um código
+novo não dá mais chances de chutar. O envio vai para uma
 fila em segundo plano, com até 3 tentativas.
 
 Em desenvolvimento, sem SMTP, o e-mail é salvo em `~/.local/share/GerentAll/emails/`
@@ -213,6 +218,28 @@ sem a chave; outro job, que só usa `openssl` e `gh`, assina e publica. Ele prec
 `CHAVE_ATUALIZACAO` no GitHub (Settings → Secrets → Actions) com o conteúdo de
 `~/.config/gerentall/chave-atualizacao.pem`. Essa chave nunca vai para o Git:
 sem ela ninguém consegue publicar uma atualização que o programa aceite.
+
+### Celular coletor na rede da loja
+
+O celular (conferir nota e inventário pela câmera) fala com a API do computador
+pelo Wi-Fi da loja, **sempre por https**. O instalador já liga isso
+(`RedeDaLoja__Ativa='true'` no `api.env`; `--sem-celular` desliga):
+
+- A API continua em `http://localhost:5280` para o programa do computador e passa
+  a atender também em `https://<IP do computador>:5281` (`--porta-celular` troca).
+- Na primeira vez, ela cria um certificado próprio em
+  `~/.local/share/gerentall/rede-da-loja/rede-da-loja.pfx` (permissão 600; nunca vai para o Git).
+- No computador, um Gerente ou Admin abre **Configurações → Conectar celular**:
+  aparece um QR code com os endereços e a impressão digital (SHA-256) do certificado.
+- No celular, na tela de login, **Conectar à loja (ler QR code)**. O app procura a
+  API em cada endereço e só aceita aquele certificado. Alguém no mesmo Wi-Fi não
+  consegue se passar pela API nem ler a senha. O QR code não tem segredo nenhum.
+- Se o IP do computador mudar, ou o certificado for refeito (ele vale 5 anos, e é
+  refeito 30 dias antes de vencer), leia o QR code de novo.
+
+Se o firewall estiver ligado, libere a porta (`sudo ufw allow 5281/tcp`). Para
+testar sem instalar, rode a API com `RedeDaLoja__Ativa=true` (o certificado fica em
+`~/.local/share/GerentAll/rede-da-loja/`; `RedeDaLoja__Pasta` troca o lugar).
 
 ### Subir a API pela Área de Trabalho
 

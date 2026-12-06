@@ -39,18 +39,49 @@ Future<void> abrirCamera(
       builder: (_) => _CameraPagina(aoLer: aoLer, continuo: continuo),
     ));
 
+/// Lê o QR code que o computador mostra em Configurações → Conectar celular.
+/// Devolve o texto lido, ou null se a pessoa voltou sem ler.
+typedef LerQrCode = Future<String?> Function(BuildContext context);
+
+Future<String?> lerQrCode(BuildContext context) async {
+  String? lido;
+  await Navigator.of(context).push<void>(MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => _CameraPagina(
+      aoLer: (texto) async {
+        lido = texto;
+        return '';
+      },
+      continuo: false,
+      formatos: const [BarcodeFormat.qrCode],
+      titulo: 'Leia o QR code do computador',
+      moldura: const Size(240, 240),
+    ),
+  ));
+  return lido;
+}
+
 class _CameraPagina extends StatefulWidget {
-  const _CameraPagina({required this.aoLer, required this.continuo});
+  const _CameraPagina({
+    required this.aoLer,
+    required this.continuo,
+    this.formatos = _formatos,
+    this.titulo,
+    this.moldura = const Size(280, 140),
+  });
 
   final Future<String> Function(String codigo) aoLer;
   final bool continuo;
+  final List<BarcodeFormat> formatos;
+  final String? titulo;
+  final Size moldura;
 
   @override
   State<_CameraPagina> createState() => _CameraPaginaState();
 }
 
 class _CameraPaginaState extends State<_CameraPagina> {
-  final _camera = MobileScannerController(formats: _formatos);
+  late final _camera = MobileScannerController(formats: widget.formatos);
   String? _recado;
   bool _processando = false;
 
@@ -95,7 +126,7 @@ class _CameraPaginaState extends State<_CameraPagina> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: Text(widget.continuo ? 'Leia as caixas' : 'Leia o código de barras'),
+        title: Text(widget.titulo ?? (widget.continuo ? 'Leia as caixas' : 'Leia o código de barras')),
         actions: [
           IconButton(
             tooltip: 'Lanterna',
@@ -128,8 +159,8 @@ class _CameraPaginaState extends State<_CameraPagina> {
           // Moldura no meio: onde pôr o código.
           Center(
             child: Container(
-              width: 280,
-              height: 140,
+              width: widget.moldura.width,
+              height: widget.moldura.height,
               decoration: BoxDecoration(
                 border: Border.all(color: Paleta.laranja, width: 3),
                 borderRadius: BorderRadius.circular(12),

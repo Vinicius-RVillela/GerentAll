@@ -93,7 +93,7 @@ Future<_ApiFalsa> _abrir(WidgetTester tester, {Sessao? sessao, AbrirLeitor? leit
   addTearDown(tester.view.reset);
   final api = _ApiFalsa();
   await tester.pumpWidget(GerentAllApp(
-    api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+    api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
     sessaoInicial: sessao ?? _gerente,
     celular: true,
@@ -241,7 +241,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(GerentAllApp(
-        api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+        api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
         relogioAoVivo: false,
         sessaoInicial: _gerente,
         celular: true,

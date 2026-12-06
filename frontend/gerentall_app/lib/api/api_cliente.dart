@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../modelos/atualizacao.dart';
+import '../modelos/conexao_celular.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
@@ -12,6 +13,7 @@ import '../modelos/relatorios.dart';
 import '../modelos/sessao.dart';
 import '../modelos/usuario.dart';
 import '../servidores.dart';
+import 'certificado_fixado.dart';
 
 /// Erro devolvido pela API, já com a mensagem pronta para mostrar.
 class ApiException implements Exception {
@@ -30,24 +32,48 @@ class ApiException implements Exception {
 /// Único lugar do app que conversa com a API por HTTP.
 /// Recebe o http.Client de fora para os testes poderem usar um falso.
 class ApiCliente {
-  ApiCliente({http.Client? cliente, String baseUrl = urlPrincipal})
-    : _http = cliente ?? http.Client(),
-      _base = Uri.parse(baseUrl);
+  /// [clienteFixado] cria o cliente que só aceita o certificado da loja
+  /// (celular conectado pelo QR code). Nos testes, com [cliente] falso e sem
+  /// [clienteFixado], o falso atende os dois casos.
+  ApiCliente({
+    http.Client? cliente,
+    String baseUrl = urlPrincipal,
+    http.Client Function(String certificado)? clienteFixado,
+  })  : _padrao = cliente ?? http.Client(),
+        _criarFixado = clienteFixado ?? (cliente != null ? ((_) => cliente) : clienteComCertificadoFixado),
+        _base = Uri.parse(baseUrl) {
+    _http = _padrao;
+  }
 
-  final http.Client _http;
+  final http.Client _padrao;
+  final http.Client Function(String certificado) _criarFixado;
+  late http.Client _http;
   Uri _base;
 
   /// true quando o app está ligado ao servidor de teste, não ao principal.
   bool servidorDeTeste = false;
 
+  /// Impressão digital do certificado aceito, quando conectado à loja pelo QR code.
+  String? certificadoFixado;
+
   String get baseUrl => _base.toString();
 
-  /// Troca de servidor. O token de outro servidor não vale aqui.
-  void usarServidor(String url, {required bool teste}) {
+  /// Troca de servidor. O token de outro servidor não vale aqui. Com
+  /// [certificado], só aceita a API que apresentar aquele certificado.
+  void usarServidor(String url, {required bool teste, String? certificado}) {
     _base = Uri.parse(url.trim());
     servidorDeTeste = teste;
+    if (certificado != certificadoFixado) {
+      if (!identical(_http, _padrao)) _http.close();
+      _http = certificado == null ? _padrao : _criarFixado(certificado);
+      certificadoFixado = certificado;
+    }
     sair();
   }
+
+  /// Endereços e certificado para o QR code do celular (só a gestão).
+  Future<ConexaoDoCelular> conexaoDoCelular() async =>
+      ConexaoDoCelular.fromJson(await _enviar('GET', '/api/sistema/celular') as Map<String, dynamic>);
 
   /// true se a API responde no endereço (GET /health/live).
   Future<bool> testarConexao() async {
@@ -424,6 +450,11 @@ class ApiCliente {
     Object? corpo,
     Duration tempo = const Duration(seconds: 15),
   }) async {
+    // Segurança: nem tenta mandar login, senha ou token por http aberto na
+    // rede (Wi-Fi da loja). Só https, este computador ou o Tailscale.
+    if (semCriptografia(_base.toString())) {
+      throw const ApiException(mensagemSemCriptografia);
+    }
     final uri = consultaCompleta != null && consultaCompleta.isNotEmpty
         ? _base.replace(path: caminho, query: consultaCompleta)
         : _base.replace(

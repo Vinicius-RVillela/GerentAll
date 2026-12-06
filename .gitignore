@@ -14,6 +14,10 @@ publish/
 
 # Segredos e ambiente local
 .env
+# Cópias do .env (ex.: .env.antes-jwt.bak) também têm segredos; só o exemplo vai.
+.env.*
+!.env.example
+*.bak
 appsettings.*.local.json
 *.pfx
 *.p12

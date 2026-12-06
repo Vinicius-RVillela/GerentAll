@@ -90,7 +90,7 @@ Future<_ApiFalsa> _abrir(WidgetTester tester) async {
       theme: temaEscuro(),
       home: Scaffold(
         body: NotasTela(
-          api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+          api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
           escolherXml: () async => '<nfeProc/>',
         ),
       ),

@@ -9,6 +9,7 @@ import '../textos/privacidade.dart';
 import '../versao.dart';
 import '../widgets/fundo.dart';
 import 'atualizacao_dialogo.dart';
+import 'conectar_celular_dialogo.dart';
 import 'loja_dialogo.dart';
 
 /// Dados da loja, servidor, versões, privacidade e LGPD, e troca de servidor.
@@ -170,13 +171,27 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                   },
                 ),
                 const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: _trocarServidor,
-                    icon: const Icon(Icons.swap_horiz, size: 18),
-                    label: const Text('Trocar servidor'),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _trocarServidor,
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: const Text('Trocar servidor'),
+                    ),
+                    // O coletor (conferir e inventário) é da gestão.
+                    if (widget.sessao.ehGestao)
+                      OutlinedButton.icon(
+                        key: const Key('conectarCelular'),
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => ConectarCelularDialogo(api: widget.api),
+                        ),
+                        icon: const Icon(Icons.qr_code_2, size: 18),
+                        label: const Text('Conectar celular'),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -508,7 +523,7 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
                       Text('Endereço: $urlPrincipal', style: TextStyle(color: cores.textoSuave)),
                     if (_teste && semCriptografia(_url.text)) ...[
                       const SizedBox(height: 6),
-                      Text('Esse endereço não passa pelo Tailscale: a senha iria aberta pela rede.',
+                      Text(mensagemSemCriptografia,
                           style: TextStyle(color: tema.colorScheme.error, fontSize: 12)),
                     ],
                     if (_erro != null) ...[

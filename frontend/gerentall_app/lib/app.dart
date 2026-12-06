@@ -33,6 +33,7 @@ class GerentAllApp extends StatefulWidget {
     this.avisoInicial,
     this.celular,
     this.abrirLeitor = abrirCamera,
+    this.lerQr = lerQrCode,
   });
 
   final ApiCliente api;
@@ -54,6 +55,9 @@ class GerentAllApp extends StatefulWidget {
   /// câmera). Sem valor, decide pelo aparelho: Android e iPhone são celular;
   /// Linux e Windows ficam com as telas grandes de sempre.
   final bool? celular;
+
+  /// No celular, lê o QR code do computador para conectar à loja.
+  final LerQrCode lerQr;
 
   /// A câmera que lê o código de barras; nos testes, códigos prontos.
   final AbrirLeitor abrirLeitor;
@@ -124,6 +128,7 @@ class _GerentAllAppState extends State<GerentAllApp> {
                   api: widget.api,
                   servidor: _servidor,
                   aoEntrar: (sessao) => setState(() => _sessao = sessao),
+                  lerQrCode: (widget.celular ?? _ehCelular) ? widget.lerQr : null,
                 )
               : (widget.celular ?? _ehCelular)
                   ? ShellCelular(api: widget.api, sessao: _sessao!, aoSair: _sair, abrirLeitor: widget.abrirLeitor)
@@ -302,7 +307,8 @@ class _BoasVindas extends StatelessWidget {
         ? 'Administrador'
         : sessao.nome.split(' ').first;
     return Text(
-      'Seja bem-vindo, $quem',
+      // "Boas-vindas" serve para qualquer pessoa ("bem-vindo" é só masculino).
+      'Boas-vindas, $quem',
       textAlign: TextAlign.center,
       style: tema.textTheme.titleSmall?.copyWith(
         fontWeight: FontWeight.w600,
