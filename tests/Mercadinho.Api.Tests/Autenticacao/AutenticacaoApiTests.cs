@@ -118,6 +118,18 @@ public class AutenticacaoApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Login_inexistente_nao_fica_gravado_no_registro()
+    {
+        // Quem digita a senha no campo de login não pode deixá-la no banco.
+        await Login("minha-senha-secreta", "qualquer");
+        await Login("Villela", "senha-errada");
+
+        Assert.Equal(RegistroDeAcesso.LoginNaoCadastrado, _usuarios.Acessos[0].LoginInformado);
+        Assert.Null(_usuarios.Acessos[0].UsuarioId);
+        Assert.Equal("Villela", _usuarios.Acessos[1].LoginInformado);
+    }
+
+    [Fact]
     public async Task Cadastros_exigem_login()
     {
         var semToken = await _client.GetAsync("/api/fornecedores");
@@ -233,6 +245,37 @@ public class AutenticacaoApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, troca.StatusCode);
         Assert.Equal("A senha precisa ter pelo menos 8 caracteres.", await Detalhe(troca));
+    }
+
+    [Fact]
+    public async Task Quarto_pedido_na_hora_nao_manda_email_e_responde_igual()
+    {
+        var respostas = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            var r = await _client.PostAsJsonAsync(Esqueci, new EsqueciSenhaRequest("Villela"));
+            Assert.Equal(HttpStatusCode.Accepted, r.StatusCode);
+            respostas.Add(await r.Content.ReadAsStringAsync());
+        }
+
+        Assert.Equal(CodigosDeRedefinicao.CodigosPorHora, _emails.Recebidos.Count);
+        Assert.Single(respostas.Distinct());   // quem pediu não percebe a diferença
+    }
+
+    [Fact]
+    public async Task Pedir_outro_codigo_nao_da_mais_chutes()
+    {
+        await _client.PostAsJsonAsync(Esqueci, new EsqueciSenhaRequest("Villela"));
+        var errado = UltimoCodigo() == "000000" ? "111111" : "000000";
+        for (var i = 0; i < CodigosDeRedefinicao.TentativasMaximas; i++)
+            await _client.PostAsJsonAsync(Redefinir, new RedefinirSenhaRequest("Villela", errado, "senha-nova-123"));
+
+        await _client.PostAsJsonAsync(Esqueci, new EsqueciSenhaRequest("Villela"));
+        var troca = await _client.PostAsJsonAsync(Redefinir,
+            new RedefinirSenhaRequest("Villela", UltimoCodigo(), "senha-nova-123"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, troca.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Login("Villela", SenhaDoAdmin)).StatusCode);
     }
 
     [Fact]

@@ -74,7 +74,12 @@ public class AutenticacaoService(
         if (usuario is null || !usuario.Ativo)
             return;
 
+        // null: já pediu códigos demais nesta hora. Não manda e-mail (evita
+        // encher a caixa da pessoa) e a resposta continua igual para quem pediu.
         var codigo = codigos.Gerar(usuario.Id);
+        if (codigo is null)
+            return;
+
         var minutos = (int)CodigosDeRedefinicao.Validade.TotalMinutes;
         await email.EnviarAsync(
             ModelosDeEmail.CodigoParaTrocarSenha(usuario.Email, usuario.Nome, codigo, minutos), ct);

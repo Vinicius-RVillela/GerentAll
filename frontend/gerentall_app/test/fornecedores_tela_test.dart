@@ -48,7 +48,7 @@ Future<List<Uri>> _abrirApp(
   });
   await tester.pumpWidget(
     GerentAllApp(
-      api: ApiCliente(cliente: falso, baseUrl: 'http://api.teste'),
+      api: ApiCliente(cliente: falso, baseUrl: 'https://api.teste'),
       relogioAoVivo: false,
       sessaoInicial: sessaoAdmin,
     ),

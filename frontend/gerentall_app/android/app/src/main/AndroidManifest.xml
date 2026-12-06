@@ -9,7 +9,8 @@
 
     <!-- usesCleartextTraffic: a API da loja atende em http:// pelo IP do
          computador ou do Tailscale (que já criptografa). O Android 9+ bloqueia
-         http por padrão; o app avisa quando o endereço não é protegido. -->
+         http por padrão. O próprio app (ApiCliente) recusa http:// fora deste
+         aparelho e do Tailscale: login e senha nunca vão abertos pelo Wi-Fi. -->
     <application
         android:label="GerentAll"
         android:name="${applicationName}"

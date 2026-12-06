@@ -37,7 +37,7 @@ Future<PreferenciasDeServidor> _abrirConfiguracoes(WidgetTester tester) async {
 
   final servidor = PreferenciasDeServidor(urlTeste: 'http://100.76.1.2:8090');
   await tester.pumpWidget(GerentAllApp(
-    api: ApiCliente(cliente: _api, baseUrl: 'http://api.teste'),
+    api: ApiCliente(cliente: _api, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
     sessaoInicial: sessaoAdmin,
     servidor: servidor,
@@ -63,7 +63,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(GerentAllApp(
-      api: ApiCliente(cliente: _api, baseUrl: 'http://api.teste'),
+      api: ApiCliente(cliente: _api, baseUrl: 'https://api.teste'),
       relogioAoVivo: false,
       sessaoInicial: sessaoAdmin,
     ));
@@ -79,7 +79,7 @@ void main() {
     await _abrirConfiguracoes(tester);
 
     expect(find.text('Servidor principal'), findsOneWidget);
-    expect(find.text('http://api.teste'), findsOneWidget);
+    expect(find.text('https://api.teste'), findsOneWidget);
     expect(find.text('Online'), findsOneWidget);
     expect(find.text('Versão do programa'), findsOneWidget);
     expect(find.text(versaoDoApp), findsWidgets);
@@ -131,6 +131,6 @@ void main() {
     await tester.tap(find.byTooltip('Fechar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Seja bem-vindo, Administrador'), findsOneWidget);
+    expect(find.text('Boas-vindas, Administrador'), findsOneWidget);
   });
 }

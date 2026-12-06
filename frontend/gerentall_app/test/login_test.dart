@@ -59,7 +59,7 @@ Future<_ApiFalsa> _abrir(WidgetTester tester) async {
 
   final api = _ApiFalsa();
   await tester.pumpWidget(GerentAllApp(
-    api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+    api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
   ));
   await tester.pumpAndSettle();
@@ -86,7 +86,7 @@ void main() {
 
     await _entrar(tester, 'Villela', 'senha-certa');
 
-    expect(find.text('Seja bem-vindo, Administrador'), findsOneWidget);
+    expect(find.text('Boas-vindas, Administrador'), findsOneWidget);
     expect(find.text('Fornecedores'), findsWidgets);
     // A primeira tela depois do login é o Início, que já pede o painel com o token.
     final pedidoDoPainel = api.pedidos.last;
@@ -99,7 +99,7 @@ void main() {
 
     await _entrar(tester, 'Ana', 'senha-da-ana');
 
-    expect(find.text('Seja bem-vindo, Ana'), findsOneWidget);
+    expect(find.text('Boas-vindas, Ana'), findsOneWidget);
     expect(find.textContaining('Administrador'), findsNothing);
   });
 
@@ -145,7 +145,7 @@ void main() {
     expect(find.text('Usuário ou senha inválidos.'), findsOneWidget);
 
     await _entrar(tester, 'Villela', 'senha-nova-1');
-    expect(find.text('Seja bem-vindo, Administrador'), findsOneWidget);
+    expect(find.text('Boas-vindas, Administrador'), findsOneWidget);
   });
 
   testWidgets('código errado mostra o erro e não fecha a janela', (tester) async {

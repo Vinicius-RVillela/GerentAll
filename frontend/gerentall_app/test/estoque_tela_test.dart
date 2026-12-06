@@ -66,7 +66,7 @@ Future<_ApiFalsa> _abrirEstoque(WidgetTester tester, {Sessao? sessao}) async {
   addTearDown(tester.view.reset);
   final api = _ApiFalsa();
   await tester.pumpWidget(GerentAllApp(
-    api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+    api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
     sessaoInicial: sessao ?? sessaoAdmin,
   ));

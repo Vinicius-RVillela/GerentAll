@@ -1,6 +1,7 @@
 using Mercadinho.Api.Autenticacao;
 using System.Reflection;
 using Mercadinho.Api.Atualizacao;
+using Mercadinho.Api.Rede;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,9 +10,21 @@ namespace Mercadinho.Api.Controllers;
 /// <summary>Informações da API para a tela de Configurações. Exige login.</summary>
 [ApiController]
 [Route("api/sistema")]
-public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizacao atualizacao) : ControllerBase
+public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizacao atualizacao, RedeDaLoja rede) : ControllerBase
 {
     public record VersaoDto(string Versao, string Ambiente);
+
+    /// <summary>
+    /// O que vai no QR code para o celular conectar: endereços https e a
+    /// impressão digital do certificado. Nada aqui é segredo, mas só a gestão
+    /// (quem usa o coletor) precisa.
+    /// </summary>
+    public record ConexaoDoCelularDto(bool Ativa, IReadOnlyList<string> Enderecos, string? Certificado);
+
+    [HttpGet("celular")]
+    [Authorize(Roles = Perfis.Gestao)]
+    public ConexaoDoCelularDto ConexaoDoCelular() =>
+        new(rede.Ativa, rede.Enderecos(), rede.ImpressaoDigital);
 
     [HttpGet("versao")]
     public VersaoDto Versao()

@@ -1,6 +1,7 @@
 using Mercadinho.Api;
 using Mercadinho.Api.Atualizacao;
 using Mercadinho.Api.Autenticacao;
+using Mercadinho.Api.Rede;
 using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Comum;
 using Mercadinho.Application.Categorias;
@@ -78,6 +79,7 @@ else
         c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
     });
 builder.Services.AddScoped<ServicoDeAtualizacao>();
+ConfigurarRedeDaLoja(builder);
 builder.Services.AddSingleton<IConferenciaDeAssinatura>(s => new ConferenciaDeAssinaturaXml(
     pastaIcpBrasil, s.GetRequiredService<ILogger<ConferenciaDeAssinaturaXml>>()));
 builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>
@@ -147,6 +149,46 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 app.MapControllers();
 
 app.Run();
+
+// Rede da loja (RedeDaLoja:Ativa): além dos endereços de sempre (ASPNETCORE_URLS,
+// normalmente só este computador), a API atende em https://*:Porta para o
+// celular coletor, com um certificado próprio que o celular fixa pelo QR code.
+static void ConfigurarRedeDaLoja(WebApplicationBuilder builder)
+{
+    var opcoes = builder.Configuration.GetSection("RedeDaLoja").Get<OpcoesDaRedeDaLoja>() ?? new OpcoesDaRedeDaLoja();
+    if (!opcoes.Ativa || builder.Environment.IsEnvironment("Testing"))
+    {
+        builder.Services.AddSingleton(RedeDaLoja.Desligada);
+        return;
+    }
+
+    using var fabricaDeLog = LoggerFactory.Create(l => l.AddConsole());
+    var certificado = CertificadoDaLoja.CarregarOuCriar(
+        opcoes.PastaEfetiva(), TimeProvider.System, fabricaDeLog.CreateLogger("RedeDaLoja"));
+
+    // Endereços passados em UseUrls não substituem os de ASPNETCORE_URLS: então
+    // junta os dois. (Listen() no Kestrel faria o ASPNETCORE_URLS ser ignorado.)
+    // Sem ASPNETCORE_URLS, vale ASPNETCORE_HTTP_PORTS (padrão das imagens Docker) ou o localhost:5000.
+    var atuais = builder.WebHost.GetSetting(WebHostDefaults.ServerUrlsKey);
+    if (string.IsNullOrWhiteSpace(atuais))
+    {
+        var portas = builder.WebHost.GetSetting(WebHostDefaults.HttpPortsKey);
+        atuais = string.IsNullOrWhiteSpace(portas)
+            ? "http://localhost:5000"
+            : string.Join(';', portas.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(p => $"http://*:{p}"));
+    }
+    var enderecos = atuais
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Append($"https://*:{opcoes.Porta}")
+        .Distinct()
+        .ToArray();
+    builder.WebHost.UseUrls(enderecos);
+    builder.WebHost.ConfigureKestrel(k => k.ConfigureHttpsDefaults(h => h.ServerCertificate = certificado));
+
+    builder.Services.AddSingleton(new RedeDaLoja(
+        true, opcoes.Porta, CertificadoDaLoja.ImpressaoDigital(certificado), RedeDaLoja.InterfacesDaMaquina));
+}
 
 // Cria o primeiro Admin a partir da configuração AdminInicial:Nome, :Email
 // e :Senha (user-secrets no desenvolvimento, variáveis de ambiente no servidor).

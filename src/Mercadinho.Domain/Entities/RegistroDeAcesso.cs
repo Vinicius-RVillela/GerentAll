@@ -18,10 +18,18 @@ public class RegistroDeAcesso
 
     private RegistroDeAcesso() { }
 
+    /// <summary>
+    /// Guardado no lugar do texto digitado quando ele não é de nenhum usuário.
+    /// LGPD (minimização, art. 6º, III, e segurança, art. 46): é comum a pessoa
+    /// digitar a SENHA no campo de login; o texto puro ficaria 180 dias no banco.
+    /// O IP e a hora continuam, então dá para notar alguém chutando logins.
+    /// </summary>
+    public const string LoginNaoCadastrado = "(login não cadastrado)";
+
     public RegistroDeAcesso(string loginInformado, Guid? usuarioId, bool sucesso,
                             string? ip, DateTime agoraUtc)
     {
-        var login = (loginInformado ?? "").Trim();
+        var login = usuarioId is null ? LoginNaoCadastrado : (loginInformado ?? "").Trim();
         LoginInformado = login.Length > TamanhoMaximoLogin ? login[..TamanhoMaximoLogin] : login;
         UsuarioId = usuarioId;
         Sucesso = sucesso;

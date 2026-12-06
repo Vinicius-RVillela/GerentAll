@@ -104,7 +104,7 @@ Future<_ApiFalsa> _abrirProdutos(WidgetTester tester) async {
   addTearDown(tester.view.reset);
   final api = _ApiFalsa();
   await tester.pumpWidget(GerentAllApp(
-    api: ApiCliente(cliente: api.cliente, baseUrl: 'http://api.teste'),
+    api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
     sessaoInicial: sessaoAdmin,
   ));

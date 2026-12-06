@@ -217,11 +217,18 @@ class _InventarioTelaState extends State<InventarioTela> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 title: Text(f.nome),
-                trailing: Text(
-                  f.antes == f.contado
-                      ? '${quantidade(f.contado)} ${f.unidade} ✓'
-                      : '${quantidade(f.antes)} → ${quantidade(f.contado)} ${f.unidade}',
-                ),
+                trailing: f.antes == f.contado
+                    // Bateu com o sistema: ícone de verdade, não um caractere ✓.
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('${quantidade(f.contado)} ${f.unidade}'),
+                          const SizedBox(width: 6),
+                          Icon(Icons.check_circle, size: 18, color: tema.colorScheme.primary,
+                              semanticLabel: 'confere com o sistema'),
+                        ],
+                      )
+                    : Text('${quantidade(f.antes)} → ${quantidade(f.contado)} ${f.unidade}'),
               ),
           ],
         ],

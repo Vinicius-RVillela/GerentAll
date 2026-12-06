@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# O CI só lê o código: o token do GitHub não precisa poder escrever nada.
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-latest

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
+import '../modelos/conexao_celular.dart';
 import '../modelos/sessao.dart';
 import '../servidores.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
+import '../widgets/leitor_de_codigo.dart';
 import 'redefinir_senha_dialogo.dart';
 
 class LoginTela extends StatefulWidget {
@@ -13,11 +15,15 @@ class LoginTela extends StatefulWidget {
     required this.api,
     required this.servidor,
     required this.aoEntrar,
+    this.lerQrCode,
   });
 
   final ApiCliente api;
   final PreferenciasDeServidor servidor;
   final ValueChanged<Sessao> aoEntrar;
+
+  /// Só no celular: lê o QR code do computador para conectar à loja.
+  final LerQrCode? lerQrCode;
 
   @override
   State<LoginTela> createState() => _LoginTelaState();
@@ -35,6 +41,7 @@ class _LoginTelaState extends State<LoginTela> {
   late bool _usarTeste = widget.servidor.usarTeste;
   bool _testando = false;
   String? _resultadoTeste;
+  bool _conectando = false;
 
   @override
   void initState() {
@@ -42,6 +49,7 @@ class _LoginTelaState extends State<LoginTela> {
     widget.api.usarServidor(
       widget.servidor.urlAtual,
       teste: widget.servidor.usarTeste,
+      certificado: widget.servidor.certificadoAtual,
     );
   }
 
@@ -66,8 +74,61 @@ class _LoginTelaState extends State<LoginTela> {
     widget.servidor
       ..usarTeste = _usarTeste
       ..urlTeste = _urlTeste.text.trim();
-    widget.api.usarServidor(widget.servidor.urlAtual, teste: _usarTeste);
+    widget.api.usarServidor(
+      widget.servidor.urlAtual,
+      teste: _usarTeste,
+      certificado: widget.servidor.certificadoAtual,
+    );
     return true;
+  }
+
+  /// Celular: lê o QR code do computador e procura a API em cada endereço,
+  /// aceitando só o certificado do QR code.
+  Future<void> _conectarLoja() async {
+    final texto = await widget.lerQrCode!(context);
+    if (texto == null || !mounted) return;
+    final convite = ConviteDaLoja.ler(texto);
+    if (convite == null) {
+      setState(() => _erro = 'Esse QR code não é do GerentAll. No computador, abra '
+          'Configurações → Conectar celular.');
+      return;
+    }
+    setState(() {
+      _conectando = true;
+      _erro = null;
+      _aviso = null;
+    });
+    String? achou;
+    for (final url in convite.enderecos) {
+      widget.api.usarServidor(url, teste: false, certificado: convite.certificado);
+      if (await widget.api.testarConexao()) {
+        achou = url;
+        break;
+      }
+    }
+    if (!mounted) return;
+    if (achou == null) {
+      // Volta para o servidor salvo antes (não o que está digitado na tela).
+      widget.api.usarServidor(
+        widget.servidor.urlAtual,
+        teste: widget.servidor.usarTeste,
+        certificado: widget.servidor.certificadoAtual,
+      );
+      setState(() {
+        _conectando = false;
+        _erro = 'O celular não achou o computador da loja. Confira se os dois estão no '
+            'mesmo Wi-Fi e se o GerentAll está aberto no computador.';
+      });
+      return;
+    }
+    widget.servidor.conectarLoja(achou, convite.certificado);
+    await widget.servidor.salvar();
+    if (!mounted) return;
+    setState(() {
+      _conectando = false;
+      _usarTeste = false;
+      _aviso = 'Conectado à loja (${Uri.parse(achou!).host}). Agora é só entrar.';
+    });
   }
 
   Future<void> _testarConexao() async {
@@ -223,16 +284,23 @@ class _LoginTelaState extends State<LoginTela> {
                         ),
                         if (_erro != null) ...[
                           const SizedBox(height: 12),
-                          Text(
-                            _erro!,
-                            style: TextStyle(color: tema.colorScheme.error),
+                          // liveRegion: o leitor de tela anuncia o erro (ex.: depois de ler o QR code).
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              _erro!,
+                              style: TextStyle(color: tema.colorScheme.error),
+                            ),
                           ),
                         ],
                         if (_aviso != null) ...[
                           const SizedBox(height: 12),
-                          Text(
-                            _aviso!,
-                            style: const TextStyle(color: Paleta.pessego),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              _aviso!,
+                              style: const TextStyle(color: Paleta.pessego),
+                            ),
                           ),
                         ],
                         const SizedBox(height: 22),
@@ -263,6 +331,10 @@ class _LoginTelaState extends State<LoginTela> {
                         const SizedBox(height: 8),
                         Divider(color: cores.controleBorda, height: 1),
                         const SizedBox(height: 8),
+                        if (widget.lerQrCode != null) ...[
+                          _conexaoDaLoja(cores),
+                          const SizedBox(height: 4),
+                        ],
                         _servidorDeTeste(tema, cores),
                       ],
                     ),
@@ -273,6 +345,38 @@ class _LoginTelaState extends State<LoginTela> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Celular: a qual computador da loja está conectado e o botão do QR code.
+  Widget _conexaoDaLoja(CoresGerentAll cores) {
+    final loja = widget.servidor.urlLoja;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.storefront_outlined, size: 18, color: cores.textoSuave),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                loja == null ? 'Celular ainda não conectado à loja' : 'Loja: ${Uri.parse(loja).host}',
+                key: const Key('situacaoLoja'),
+                style: TextStyle(color: cores.textoSuave),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          key: const Key('conectarLoja'),
+          onPressed: _entrando || _conectando ? null : _conectarLoja,
+          icon: _conectando
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.qr_code_scanner, size: 18),
+          label: Text(loja == null ? 'Conectar à loja (ler QR code)' : 'Ler outro QR code'),
+        ),
+      ],
     );
   }
 
@@ -321,7 +425,7 @@ class _LoginTelaState extends State<LoginTela> {
           if (semCriptografia(_urlTeste.text)) ...[
             const SizedBox(height: 6),
             Text(
-              'Esse endereço não passa pelo Tailscale: a senha iria aberta pela rede.',
+              mensagemSemCriptografia,
               style: TextStyle(color: tema.colorScheme.error, fontSize: 12),
             ),
           ],

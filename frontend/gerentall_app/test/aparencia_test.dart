@@ -16,7 +16,7 @@ Future<void> _abrirApp(WidgetTester tester) async {
 
   final falso = MockClient((_) async => http.Response('[]', 200));
   await tester.pumpWidget(GerentAllApp(
-    api: ApiCliente(cliente: falso, baseUrl: 'http://api.teste'),
+    api: ApiCliente(cliente: falso, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
     sessaoInicial: sessaoAdmin,
   ));
