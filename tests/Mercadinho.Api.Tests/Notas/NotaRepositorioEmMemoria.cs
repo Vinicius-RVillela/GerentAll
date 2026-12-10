@@ -13,8 +13,8 @@ public class NotaRepositorioEmMemoria : INotaRepositorio
     public Task<NotaDeEntrada?> BuscarAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Notas.FirstOrDefault(n => n.Id == id));
 
-    public Task<List<NotaResumida>> ListarAsync(StatusDaNota? status, CancellationToken ct) =>
-        Task.FromResult(Notas.Where(n => status is null || n.Status == status)
+    public Task<List<NotaResumida>> ListarAsync(StatusDaNota? status, CancellationToken ct, Guid? fornecedorId = null) =>
+        Task.FromResult(Notas.Where(n => (status is null || n.Status == status) && (fornecedorId is null || n.FornecedorId == fornecedorId))
             .Select(n => new NotaResumida(n, n.Itens.Count)).ToList());
 
     public Task<VinculoAnterior?> UltimoVinculoAsync(Guid fornecedorId, string codigoFornecedor, CancellationToken ct)

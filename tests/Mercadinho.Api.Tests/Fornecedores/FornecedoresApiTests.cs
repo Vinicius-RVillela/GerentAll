@@ -121,6 +121,13 @@ public class FornecedoresApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, recusado.StatusCode);
         Assert.Contains("Desative", (await recusado.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail);
 
+        // Conta lançada à mão, sem nota, também segura o cadastro.
+        var comConta = await Criar(Novo("60.746.948/0001-12", "Fornecedor com conta"));
+        _fornecedores.ComContas.Add(comConta.Id);
+        var comContaRecusado = await _client.DeleteAsync($"{Rota}/{comConta.Id}");
+        Assert.Equal(HttpStatusCode.Conflict, comContaRecusado.StatusCode);
+        Assert.Contains("contas a pagar", (await comContaRecusado.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail);
+
         Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"{Rota}/{semNotas.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"{Rota}/{semNotas.Id}")).StatusCode);
     }

@@ -1,8 +1,10 @@
 using System.Data;
 using Mercadinho.Application.Comum;
 using Mercadinho.Domain.Clientes;
+using Mercadinho.Domain.Compras;
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Estoque;
+using Mercadinho.Domain.Financeiro;
 using Mercadinho.Domain.Notas;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +27,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<Loja> Lojas => Set<Loja>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<RegistroDeAcesso> RegistrosDeAcesso => Set<RegistroDeAcesso>();
+    public DbSet<ContaAPagar> ContasAPagar => Set<ContaAPagar>();
+    public DbSet<Devolucao> Devolucoes => Set<Devolucao>();
+    public DbSet<PedidoDeCompra> Pedidos => Set<PedidoDeCompra>();
 
     internal DbSet<LinhaDoHistorico> Historico => Set<LinhaDoHistorico>();
 

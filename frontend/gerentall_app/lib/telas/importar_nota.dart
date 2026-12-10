@@ -4,6 +4,7 @@ import '../api/api_cliente.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/nota.dart';
+import '../modelos/pedidos.dart';
 import '../modelos/produto.dart';
 import '../modelos/relatorios.dart';
 import '../tema.dart';
@@ -84,6 +85,12 @@ class _ImportarNotaState extends State<ImportarNota> {
   bool _atualizarCusto = true;
   bool _importando = false;
   String? _erro;
+
+  /// O pedido de compra que esta nota atende (as contas dele passam para a nota).
+  String? _pedidoId;
+
+  PedidoAberto? get _pedido =>
+      _p.pedidos.where((p) => p.id == _pedidoId).firstOrNull;
   DespesasDaVenda _despesas = const DespesasDaVenda();
 
   PreviaDaNota get _p => widget.previa;
@@ -144,6 +151,7 @@ class _ImportarNotaState extends State<ImportarNota> {
         'xml': widget.xml,
         'darEntrada': _darEntrada,
         'itens': [for (final d in _decisoes) d.toJson(_atualizarCusto)],
+        'pedidoCompraId': ?_pedidoId,
       });
       // A nota subiu o custo de algum produto e o preço não acompanhou? Avisa já.
       final ids = [for (final i in nota.itens ?? const <ItemDaNota>[]) ?i.produtoId];
@@ -232,6 +240,51 @@ class _ImportarNotaState extends State<ImportarNota> {
                         ?f.regime?.rotulo,
                       ].join(' · '),
                     ),
+                    if (_p.pedidos.isNotEmpty)
+                      _BlocoDoPedido(
+                        pedidos: _p.pedidos,
+                        escolhido: _pedidoId,
+                        aoEscolher: (id) => setState(() => _pedidoId = id),
+                      ),
+                    if (_pedido case final pedido?
+                        when pedido.quantidadeDeContas > 0)
+                      _Bloco(
+                        chave: 'contasDoPedidoNaNota',
+                        icone: Icons.payments_outlined,
+                        titulo:
+                            'As contas do pedido nº ${pedido.numero} passam para a nota',
+                        texto: [
+                          '${pedido.quantidadeDeContas} '
+                              '${pedido.quantidadeDeContas == 1 ? 'conta' : 'contas'}'
+                              ' · ${dinheiro(pedido.valorDasContas)}. '
+                              'As parcelas do XML não viram conta.',
+                          if ((pedido.valorDasContas - _p.valorTotal).abs() >=
+                              0.005)
+                            'Diferença de ${dinheiro((pedido.valorDasContas - _p.valorTotal).abs())} '
+                                'para o total da nota (${dinheiro(_p.valorTotal)}): '
+                                'confira e ajuste a conta depois.',
+                        ].join('\n'),
+                        cor: (pedido.valorDasContas - _p.valorTotal).abs() >=
+                                0.005
+                            ? Paleta.laranja
+                            : null,
+                      )
+                    else if (_p.parcelas.isNotEmpty)
+                      _Bloco(
+                        chave: 'parcelasDaNota',
+                        icone: Icons.payments_outlined,
+                        titulo: _p.parcelas.length == 1
+                            ? 'Vira 1 conta a pagar'
+                            : 'Vira ${_p.parcelas.length} contas a pagar',
+                        texto: [
+                          _p.forma == null
+                              ? 'Forma de pagamento não veio na nota'
+                              : 'Pagamento: ${_p.forma!.rotulo}',
+                          for (final p in _p.parcelas)
+                            '${p.numero == null ? '' : '${p.numero}: '}'
+                                '${dinheiro(p.valor)} em ${dataBr(p.vencimento)}',
+                        ].join('\n'),
+                      ),
                     for (final a in _p.avisos)
                       _Bloco(
                         icone: a.nivel == NivelDoAviso.alerta
@@ -429,6 +482,60 @@ class _Bloco extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Escolhe o pedido de compra que a nota atende.
+class _BlocoDoPedido extends StatelessWidget {
+  const _BlocoDoPedido({
+    required this.pedidos,
+    required this.escolhido,
+    required this.aoEscolher,
+  });
+  final List<PedidoAberto> pedidos;
+  final String? escolhido;
+  final ValueChanged<String?> aoEscolher;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = CoresGerentAll.of(context);
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 420),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      decoration: BoxDecoration(
+        color: cores.controleFundo,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: cores.controleBorda),
+      ),
+      child: DropdownButtonFormField<String?>(
+        key: const Key('pedidoDaNota'),
+        initialValue: escolhido,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Esta nota é de um pedido de compra?',
+          border: InputBorder.none,
+        ),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('Não é de pedido')),
+          for (final p in pedidos)
+            DropdownMenuItem(
+              value: p.id,
+              child: Text(
+                [
+                  'Pedido nº ${p.numero}',
+                  dataBr(p.criadoEm),
+                  'estimado ${dinheiro(p.valorEstimado)}',
+                  if (p.quantidadeDeContas > 0)
+                    '${p.quantidadeDeContas} '
+                        '${p.quantidadeDeContas == 1 ? 'conta' : 'contas'}',
+                ].join(' · '),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: aoEscolher,
       ),
     );
   }

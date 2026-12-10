@@ -393,7 +393,7 @@ class _DevolucoesState extends State<_Devolucoes> with AutomaticKeepAliveClientM
     });
     final hoje = DateTime.now();
     try {
-      final lista = await widget.api.listarDevolucoes(hoje.subtract(Duration(days: _periodo.diasAntes)), hoje);
+      final lista = await widget.api.listarDevolucoesDeClientes(hoje.subtract(Duration(days: _periodo.diasAntes)), hoje);
       if (mounted) setState(() => _devolucoes = lista);
     } on ApiException catch (e) {
       if (!mounted) return;

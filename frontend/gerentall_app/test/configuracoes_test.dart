@@ -91,6 +91,9 @@ void main() {
   testWidgets('abre a política de privacidade e os termos', (tester) async {
     await _abrirConfiguracoes(tester);
 
+    // O bloco de privacidade fica embaixo do de Banco de dados (só o Admin vê).
+    await tester.ensureVisible(find.text('Política de privacidade'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Política de privacidade'));
     await tester.pumpAndSettle();
     expect(find.text('Quem cuida dos seus dados'), findsOneWidget);
@@ -103,6 +106,8 @@ void main() {
     await tester.tap(find.byTooltip('Fechar'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Termos de uso'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Termos de uso'));
     await tester.pumpAndSettle();
     expect(find.text('Sua conta'), findsOneWidget);

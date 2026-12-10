@@ -10,9 +10,10 @@ import '../versao.dart';
 import '../widgets/fundo.dart';
 import 'atualizacao_dialogo.dart';
 import 'conectar_celular_dialogo.dart';
+import 'banco_de_dados_dialogo.dart';
 import 'loja_dialogo.dart';
 
-/// Dados da loja, servidor, versões, privacidade e LGPD, e troca de servidor.
+/// Dados da loja, servidor, versões, banco de dados (Admin), privacidade e LGPD, e troca de servidor.
 class ConfiguracoesTela extends StatefulWidget {
   const ConfiguracoesTela({
     super.key,
@@ -229,6 +230,37 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                 ],
               ],
             ),
+            if (widget.sessao.ehAdministrador)
+              _Bloco(
+                icone: Icons.storage_outlined,
+                titulo: 'Banco de dados',
+                children: [
+                  Text(
+                    'Backup automático todo dia, cópia para guardar fora do computador, '
+                    'verificação do banco e restauração de um backup.',
+                    style: TextStyle(color: cores.textoSuave, height: 1.4),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Tooltip(
+                      message: _online == true ? '' : 'A API precisa estar no ar',
+                      child: OutlinedButton.icon(
+                        key: const Key('abrirBancoDeDados'),
+                        onPressed: _online == true
+                            ? () => showDialog<void>(
+                                  context: context,
+                                  barrierDismissible: false,
+                                  builder: (_) => BancoDeDadosDialogo(api: widget.api),
+                                )
+                            : null,
+                        icon: const Icon(Icons.backup_outlined, size: 18),
+                        label: const Text('Backup e restauração'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             _Bloco(
               icone: Icons.privacy_tip_outlined,
               titulo: 'Privacidade e LGPD',

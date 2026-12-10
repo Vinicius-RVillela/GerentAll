@@ -127,7 +127,14 @@ class _ApiFalsa {
            'quantidadeMes1': 0, 'quantidadeMes2': 0, 'quantidadeMes3': 0, 'projecao': 0, 'saldo': 50,
            'estoqueMinimo': 0, 'sugestaoDeCompra': 0, 'diasDeCobertura': null},
         ]),
-      '/api/estoque' || '/api/categorias' || '/api/fornecedores' => _json([]),
+      '/api/contas-a-pagar/resumo' => _json({
+          'vencidas': {'quantidade': 1, 'valor': 100.0},
+          'vencemHoje': {'quantidade': 1, 'valor': 50.0},
+          'proximosSeteDias': {'quantidade': 2, 'valor': 330.5},
+          'emAberto': {'quantidade': 6, 'valor': 1480.5},
+          'proximas': [],
+        }),
+      '/api/estoque' || '/api/categorias' || '/api/fornecedores' || '/api/contas-a-pagar' => _json([]),
       _ => http.Response('', 404),
     };
   });
@@ -176,6 +183,27 @@ void main() {
       expect(find.byKey(const Key('valorEmEstoque')), findsOneWidget);
       expect(find.text('Açúcar 1kg'), findsOneWidget);
       expect(find.text('Relatórios'), findsNothing);
+    });
+
+    testWidgets('gestão vê as contas da semana e o indicador leva para Contas a pagar', (tester) async {
+      final api = await _abrir(tester);
+
+      expect(_texto(tester, 'contasSemana'), r'R$ 480,50');   // vencidas + hoje + 7 dias
+      expect(find.text(r'1 vencida (R$ 100,00)'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('indicadorContas')));
+      await tester.pumpAndSettle();
+      expect(api.pedidos.any((u) => u.path == '/api/contas-a-pagar' && u.queryParameters['situacao'] == 'EmAberto'),
+          isTrue);
+      expect(find.text('Nenhuma conta em aberto.'), findsOneWidget);
+    });
+
+    testWidgets('operador não pede as contas a pagar nem vê o menu', (tester) async {
+      final api = await _abrir(tester, sessao: _sessaoOperador);
+
+      expect(api.pedidos.any((u) => u.path.startsWith('/api/contas-a-pagar')), isFalse);
+      expect(find.byKey(const Key('indicadorContas')), findsNothing);
+      expect(find.text('Contas a pagar'), findsNothing);
     });
 
     testWidgets('"Ver no estoque" leva para a tela de Estoque', (tester) async {

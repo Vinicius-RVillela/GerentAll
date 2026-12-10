@@ -41,6 +41,11 @@ com projeção e um app de celular que funciona como coletor. O programa roda em
   curva ABC, margens, compras do mês (projeção por média móvel ponderada),
   validade e perdas (com sugestão de promoção) e preço por fornecedor. Cada
   aba exporta CSV para o Excel.
+- **Compras e financeiro:** pedidos de compra ao fornecedor, conferidos contra a
+  nota que chega; contas a pagar (das duplicatas da nota ou lançadas à mão, com
+  pagamentos parciais) e devolução ao fornecedor do que veio errado ou faltou.
+- **Banco de dados:** backup automático todo dia, backup pelo botão, verificação
+  e restauração com volta automática se algo falhar (só o Admin).
 - **Usuários e perfis:** login com JWT; perfis Admin, Gerente e Operador;
   bloqueio após 5 senhas erradas; troca de senha por código enviado por e-mail.
 - **Celular coletor (Android):** conferência de nota e inventário pela câmera,
@@ -124,6 +129,8 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-11-28e_lotes_do_item_da_nota.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-01_venda_lancada_no_estoque.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-04_log_acesso_sem_login_inexistente.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-05_contas_a_pagar_e_devolucoes.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-05b_pedidos_de_compra.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -294,6 +301,39 @@ Se o firewall estiver ligado, libere a porta (`sudo ufw allow 5281/tcp`). Para
 testar sem instalar, rode a API com `RedeDaLoja__Ativa=true` (o certificado fica em
 `~/.local/share/GerentAll/rede-da-loja/`; `RedeDaLoja__Pasta` troca o lugar).
 
+### Banco de dados: backup, verificação e restauração
+
+Em **Configurações → Backup e restauração** (só o Admin), sem SQL livre:
+
+- **Backup automático:** um por dia às 23h (`Backup:Hora`). Se o computador estava
+  desligado nessa hora, sai assim que a API voltar. Ficam os 14 últimos
+  (`Backup:GuardarAutomaticos`); dos feitos pelo botão, os 10 últimos (`Backup:GuardarManuais`).
+- **Fazer backup agora** e **Salvar cópia** (baixa o arquivo para um pendrive ou nuvem:
+  um backup no mesmo disco não salva a loja de um HD queimado).
+- **Verificar:** `CHECK TABLE` em todas as tabelas, idade do último backup, SHA-256 e
+  conteúdo completo de cada arquivo, e espaço livre no disco.
+- **Restaurar** (só no GerentAll instalado, no computador da API): o programa fecha e o
+  `restaurador.sh` (vai junto com a API) para a API, faz um backup do banco como está
+  agora (`antes-de-restaurar`, ficam os 3 últimos), restaura e sobe a API. Se a
+  restauração falhar ou a API não responder em 60 s, o banco volta para esse backup de
+  agora. O que aconteceu fica em `~/.local/share/gerentall/restauracao/restaurador.log`.
+  Backup feito antes da última atualização do sistema não pode ser restaurado (a
+  estrutura do banco mudou).
+
+Os backups ficam em `~/.local/share/gerentall/backups/` (`Backup:Pasta`), numa pasta
+que só o usuário da API lê, como `.sql.gz` + um `.json` com data, SHA-256 e a versão do
+banco. Eles têm todos os dados da loja, inclusive dados pessoais e hash de senhas.
+
+O backup usa o `mariadb-dump` (ou `mysqldump`) desta máquina com o mesmo usuário das
+atualizações, em `~/.config/gerentall/migracao.cnf` (`Backup:Credenciais`): a conta da
+API não consegue copiar triggers e funções. Sem esse arquivo, ou no Docker (o container
+da API não tem o cliente do MariaDB), a tela explica e o backup fica desligado; no
+Docker, faça pelo container do banco:
+
+```bash
+docker compose exec -T db sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers gerentall' | gzip > gerentall.sql.gz
+```
+
 ### Subir a API pela Área de Trabalho
 
 `scripts/subir-api.sh` liga o serviço da versão instalada ou, sem ela, abre um
@@ -318,6 +358,66 @@ não foi conferida. A pasta fica fora do Git.
 A consulta na SEFAZ (situação da nota, download automático e manifestação)
 precisa do certificado digital A1 da loja e não está feita.
 
+### Contas a pagar e devoluções
+
+**Contas a pagar** (menu Gestão, só Admin e Gerente):
+
+- **Da nota:** a importação do XML cria uma conta para cada duplicata
+  (`<cobr><dup>`), com o vencimento e o valor da nota. Nota sem duplicata vira
+  uma conta só, do valor total, vencendo na data da emissão.
+- **Forma de pagamento:** vem do `<pag><detPag><tPag>` da nota (boleto, PIX,
+  dinheiro...) e pode ser trocada.
+- **Código para pagar:** a conta guarda a linha digitável do boleto ou o PIX
+  copia e cola, com botão para copiar.
+- **À mão:** aluguel, luz e o resto você lança na tela. A conta lançada à mão
+  pode ser ligada a uma nota já importada do mesmo fornecedor (frete, boleto
+  separado) ou a um pedido de compra.
+- **Pagamentos:** podem ser parciais. Cada um registra a data, a forma usada e
+  os juros ou multa, à parte do que abate a dívida. Um pagamento lançado
+  errado pode ser desfeito.
+- **Painel:** o Início mostra quanto vence em 7 dias e quantas contas estão
+  vencidas.
+
+**Devoluções:** ao dar entrada numa nota (Notas de entrada → "Dar entrada"),
+confira o que chegou.
+
+- **Só entra o que chegou:** só o que foi contado entra no estoque.
+- **O que faltou:** o que faltou dos itens ligados a produtos vira uma
+  **devolução ao fornecedor**, pelo custo do item na nota (com impostos e
+  frete).
+- **Abatimento:** a devolução já abate a conta da nota que vence primeiro. Se
+  as contas já estavam pagas, o valor fica como crédito com o fornecedor.
+- **Emissão da NF-e de devolução:** o sistema não a emite na SEFAZ (precisa do
+  certificado A1). A tela de Devoluções gera o documento para imprimir ou
+  mandar ao contador, com a chave da nota de compra para referenciar. Depois
+  que a nota for emitida, registre o número dela.
+- **Cancelar:** cancelar uma devolução ainda não emitida tira o abatimento das
+  contas.
+
+**Pedidos de compra** (menu Gestão, só Admin e Gerente):
+
+- **Tabela do fornecedor:** o pedido só tem produtos da tabela do fornecedor.
+  Entram os que já vieram nas notas dele, na unidade (CX, FD...) e com o preço
+  da última compra, e os que têm ele como fornecedor principal. O botão "Pedir
+  o que está abaixo do mínimo" preenche o que falta para o estoque mínimo.
+- **Aviso de preço:** o preço é só referência. A tela avisa para consultar o
+  fornecedor, porque o preço de compra pode ter mudado.
+- **Mandar ao fornecedor:** "Salvar documento" grava um HTML para imprimir ou
+  anexar. "Copiar texto" copia o pedido para colar no WhatsApp ou no e-mail.
+  Depois, marque o pedido como enviado.
+- **Contas do pedido:** dá para lançar a conta do pedido antes de a nota
+  chegar, como um boleto antecipado. Ao importar o XML, escolha o pedido na
+  importação: o pedido fica recebido e as contas dele passam para a nota. As
+  duplicatas do XML não viram conta de novo. Se o valor for diferente do total
+  da nota, a importação avisa.
+- **Sem conta pendente:** o pedido com conta ainda sem nota não é cancelado.
+  O rascunho pode ser excluído. O que já foi enviado é cancelado, não apagado.
+
+Pela API, `POST /api/notas/{id}/receber` aceita
+`{"itens":[{"numeroItem":1,"quantidadeNaLoja":10}],"motivoDaDevolucao":"..."}`.
+A quantidade vai na unidade da loja, e item fora da lista chegou inteiro. Sem
+corpo, recebe tudo, como antes.
+
 ### Privacidade (LGPD)
 
 Dados pessoais que o GerentAll guarda e por quê:
@@ -329,8 +429,11 @@ Dados pessoais que o GerentAll guarda e por quê:
 | CPF, nome e contato de fornecedor pessoa física ou MEI | `fornecedor` | cadastro e notas de compra | enquanto houver notas dele (obrigação fiscal: 5 anos) |
 | Dados do emitente da NF-e | `nota_entrada`, `fornecedor` | importar a nota | igual ao fornecedor |
 | E-mail com código de redefinição | `~/.local/share/GerentAll/emails/` (só com `Email:Provedor = Arquivo`) | entregar o código | 7 dias |
+| Cópia de todo o banco (inclusive o que está acima) | `~/.local/share/gerentall/backups/` | backup e restauração | 14 automáticos, 10 manuais e 3 de antes de restaurar |
 
 - O XML da NF-e não é guardado: só os campos que a nota precisa.
+- Um dado apagado a pedido continua nos backups até eles serem substituídos (no máximo
+  14 dias para os automáticos). Se um backup antigo for restaurado, apague de novo.
 - Nos logs, os e-mails aparecem mascarados (`a***@dominio.com`).
 - A consulta de CNPJ manda só o CNPJ para a BrasilAPI.
 - Fornecedor com notas não é apagado, só desativado, porque a nota fiscal
@@ -366,8 +469,8 @@ falsa (`MockClient` do pacote `http`).
 
 ## Ainda não feito
 
-- Devolução ao fornecedor: o banco já tem o tipo, mas a API e a tela não.
-- Tela de banco de dados (backup, restauração e verificação). Hoje só a atualização faz backup.
+- PDV (frente de caixa) com NFC-e: hoje as vendas entram pela API, sem tela de caixa.
+- Fiado / contas a receber dos clientes.
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
 - Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.
 - App para iPhone: o código do coletor serve, mas o projeto iOS ainda não foi criado.

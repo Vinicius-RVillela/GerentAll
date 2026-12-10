@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
+import '../modelos/contas.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/produto.dart';
@@ -15,10 +16,23 @@ const corDeAlta = Color(0xFF3FB27F);
 /// A tela inicial: como está a loja hoje. Vendas (só Gerente e Admin), os
 /// 30 últimos dias, os mais vendidos e o que precisa de atenção no estoque.
 class PainelTela extends StatefulWidget {
-  const PainelTela({super.key, required this.api, this.aoSessaoExpirar, this.aoAbrirEstoque});
+  const PainelTela({
+    super.key,
+    required this.api,
+    this.aoSessaoExpirar,
+    this.aoAbrirEstoque,
+    this.mostrarContas = false,
+    this.aoAbrirContas,
+  });
 
   final ApiCliente api;
   final VoidCallback? aoSessaoExpirar;
+
+  /// Gestão vê as contas a pagar (o Operador não tem acesso a elas).
+  final bool mostrarContas;
+
+  /// Leva para a tela de Contas a pagar.
+  final VoidCallback? aoAbrirContas;
 
   /// Leva para a tela de Estoque (os alertas são um atalho para lá).
   final VoidCallback? aoAbrirEstoque;
@@ -29,6 +43,7 @@ class PainelTela extends StatefulWidget {
 
 class _PainelTelaState extends State<PainelTela> {
   ResumoDoPainel? _painel;
+  ResumoDeContas? _contas;
   bool _carregando = true;
   String? _erro;
 
@@ -46,6 +61,15 @@ class _PainelTelaState extends State<PainelTela> {
     try {
       final p = await widget.api.painel();
       if (mounted) setState(() => _painel = p);
+      if (widget.mostrarContas) {
+        // O painel não depende das contas: se falharem, o resto aparece igual.
+        try {
+          final c = await widget.api.resumoDeContas();
+          if (mounted) setState(() => _contas = c);
+        } on ApiException {
+          if (mounted) setState(() => _contas = null);
+        }
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.sessaoExpirada && widget.aoSessaoExpirar != null) {
@@ -165,6 +189,7 @@ class _PainelTelaState extends State<PainelTela> {
                   titulo: 'Produtos ativos',
                   valor: '${p.estoque.produtosAtivos}',
                 ),
+              if (_contas case final c?) _IndicadorDeContas(resumo: c, aoTocar: widget.aoAbrirContas),
             ],
           ),
           const SizedBox(height: 14),
@@ -250,8 +275,13 @@ class Indicador extends StatelessWidget {
     this.rodape,
     this.rodapeWidget,
     this.cor,
+    this.aoTocar,
+    this.chaveDoToque,
   });
 
+  /// Torna o indicador um atalho (o toque aparece por cima do fundo do cartão).
+  final VoidCallback? aoTocar;
+  final Key? chaveDoToque;
   final String chave;
   final IconData icone;
   final String titulo;
@@ -266,7 +296,7 @@ class Indicador extends StatelessWidget {
     return SizedBox(
       width: 250,
       child: Cartao(
-        child: Row(
+        child: _tocavel(Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(icone, color: cor ?? Paleta.laranja),
@@ -285,10 +315,17 @@ class Indicador extends StatelessWidget {
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
+
+  Widget _tocavel(Widget conteudo) => aoTocar == null
+      ? conteudo
+      : Material(
+          type: MaterialType.transparency,
+          child: InkWell(key: chaveDoToque, onTap: aoTocar, borderRadius: BorderRadius.circular(8), child: conteudo),
+        );
 }
 
 class _Variacao extends StatelessWidget {
@@ -559,6 +596,39 @@ class _MaisVendidos extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Quanto vence até a semana que vem (com o que já venceu). Vermelho se tem conta vencida.
+class _IndicadorDeContas extends StatelessWidget {
+  const _IndicadorDeContas({required this.resumo, this.aoTocar});
+
+  final ResumoDeContas resumo;
+  final VoidCallback? aoTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = resumo;
+    final total = r.vencidas.valor + r.vencemHoje.valor + r.proximosSeteDias.valor;
+    final erro = Theme.of(context).colorScheme.error;
+    final rodape = r.vencidas.quantidade > 0
+        ? '${r.vencidas.quantidade} vencida${r.vencidas.quantidade == 1 ? '' : 's'} (${dinheiro(r.vencidas.valor)})'
+        : r.vencemHoje.quantidade > 0
+            ? '${r.vencemHoje.quantidade} vence${r.vencemHoje.quantidade == 1 ? '' : 'm'} hoje'
+            : 'Nada vencido';
+    return Semantics(
+      button: aoTocar != null,
+      child: Indicador(
+        chave: 'contasSemana',
+        icone: Icons.payments_outlined,
+        titulo: 'Contas a pagar em 7 dias',
+        valor: dinheiro(total),
+        rodape: rodape,
+        cor: r.vencidas.quantidade > 0 ? erro : null,
+        aoTocar: aoTocar,
+        chaveDoToque: const Key('indicadorContas'),
       ),
     );
   }

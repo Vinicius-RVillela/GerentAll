@@ -8,5 +8,11 @@ import 'telas/atualizacao_dialogo.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final servidor = await PreferenciasDeServidor.carregar();
-  runApp(GerentAllApp(api: ApiCliente(), servidor: servidor, avisoInicial: lerResultadoDaUltimaAtualizacao()));
+  runApp(
+    GerentAllApp(
+      api: ApiCliente(),
+      servidor: servidor,
+      avisoInicial: lerResultadoDaUltimaAtualizacao() ?? lerResultadoDoScript('restauracao'),
+    ),
+  );
 }

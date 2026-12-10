@@ -2,12 +2,14 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
+import '../modelos/contas.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/nota.dart';
 import '../modelos/produto.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
+import 'devolucoes.dart';
 import 'importar_nota.dart';
 
 /// Abre o seletor de arquivos e devolve o texto do XML (ou null se cancelou).
@@ -94,15 +96,27 @@ class _NotasTelaState extends State<NotasTela> {
     }
   }
 
+  /// Abre a conferência: o que chegou entra no estoque; o que faltou vira devolução.
   Future<void> _receber(Nota n) async {
+    final Nota completa;
     try {
-      await widget.api.receberNota(n.id);
-      if (mounted) setState(() => _mensagem = 'Entrada da nota ${n.numero} feita no estoque.');
-      _carregar();
+      completa = await widget.api.buscarNota(n.id);
     } on ApiException catch (e) {
       if (mounted) setState(() => _mensagem = e.mensagem);
+      return;
     }
+    if (!mounted) return;
+    final recebida = await ReceberNotaDialogo.abrir(context, widget.api, completa);
+    if (recebida == null || !mounted) return;
+    final devolucao = recebida.devolucoes.firstOrNull;
+    setState(() => _mensagem = devolucao == null
+        ? 'Entrada da nota ${n.numero} feita no estoque.'
+        : 'Entrada da nota ${n.numero} feita. Faltou mercadoria: devolução de ${dinheiro(devolucao.valorTotal)} '
+            '(${dinheiro(devolucao.valorAbatido)} abatidos da conta).');
+    _carregar();
   }
+
+  Future<void> _devolucoes() => DevolucoesDialogo.abrir(context, widget.api);
 
   Future<void> _detalhe(Nota n) async {
     final completa = await widget.api.buscarNota(n.id);
@@ -124,6 +138,13 @@ class _NotasTelaState extends State<NotasTela> {
             children: [
               Text('Notas de entrada', style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
               const Spacer(),
+              OutlinedButton.icon(
+                key: const Key('abrirDevolucoes'),
+                onPressed: _devolucoes,
+                icon: const Icon(Icons.assignment_return_outlined, size: 18),
+                label: const Text('Devoluções'),
+              ),
+              const SizedBox(width: 10),
               FilledButton.icon(
                 key: const Key('importarXml'),
                 onPressed: _lendoXml ? null : _importar,
@@ -292,6 +313,20 @@ class _DetalheDaNota extends StatelessWidget {
           children: [
             Text('Chave ${chaveFormatada(nota.chave)}', style: suave),
             Text('Emitida em ${dataBr(nota.emissao)} · ${dinheiro(nota.valorTotal)} · ${nota.status.rotulo}', style: suave),
+            for (final d in nota.devolucoes)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Devolução de ${dinheiro(d.valorTotal)} (${d.itens?.length ?? 0} itens) · ${d.status.rotulo}'
+                  '${d.numeroNota == null ? '' : ' · NF-e ${d.numeroNota}'}'
+                  '${d.creditoComFornecedor > 0 ? ' · crédito a receber ${dinheiro(d.creditoComFornecedor)}' : ''}',
+                  key: Key('devolucaoDaNota-${d.id}'),
+                  style: TextStyle(
+                    color: d.status == StatusDaDevolucao.aEmitir ? Paleta.laranja : cores.textoSuave,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             const SizedBox(height: 10),
             Flexible(
               child: ListView(

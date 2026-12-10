@@ -27,6 +27,9 @@ public interface IFornecedorRepositorio
     /// <summary>Alguma nota de compra dele já foi importada?</summary>
     Task<bool> TemNotasAsync(Guid id, CancellationToken ct);
 
+    /// <summary>Tem conta a pagar lançada para ele (mesmo à mão, sem nota)?</summary>
+    Task<bool> TemContasAsync(Guid id, CancellationToken ct);
+
     /// <summary>Marca para apagar no próximo SalvarAsync, tirando-o dos produtos que o tinham.</summary>
     Task ApagarAsync(Fornecedor fornecedor, CancellationToken ct);
 

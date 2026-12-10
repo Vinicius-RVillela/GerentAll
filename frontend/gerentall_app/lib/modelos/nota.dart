@@ -1,4 +1,6 @@
+import 'contas.dart';
 import 'fiscal.dart';
+import 'pedidos.dart';
 import 'produto.dart';
 
 DateTime? _data(Object? v) => v == null ? null : DateTime.parse(v as String);
@@ -217,6 +219,9 @@ class PreviaDaNota {
     required this.fornecedor,
     required this.avisos,
     required this.itens,
+    this.parcelas = const [],
+    this.forma,
+    this.pedidos = const [],
   });
 
   final String chave;
@@ -229,6 +234,15 @@ class PreviaDaNota {
   final FornecedorDaNota fornecedor;
   final List<AvisoFiscal> avisos;
   final List<ItemDaPrevia> itens;
+
+  /// As contas que a importação vai criar (sem duplicata no XML: uma, do total).
+  final List<ParcelaDaNota> parcelas;
+
+  /// O meio de pagamento da nota (tPag), se veio.
+  final FormaDePagamento? forma;
+
+  /// Pedidos de compra do fornecedor que esperam nota.
+  final List<PedidoAberto> pedidos;
 
   factory PreviaDaNota.fromJson(Map<String, dynamic> j) => PreviaDaNota(
     chave: j['chave'] as String,
@@ -244,6 +258,13 @@ class PreviaDaNota {
         AvisoFiscal.fromJson({...a as Map<String, dynamic>, 'tema': 'Nota'}),
     ],
     itens: [for (final i in j['itens'] as List<dynamic>) ItemDaPrevia.fromJson(i as Map<String, dynamic>)],
+    parcelas: [
+      for (final p in j['parcelas'] as List<dynamic>? ?? const []) ParcelaDaNota.fromJson(p as Map<String, dynamic>),
+    ],
+    forma: deApi(FormaDePagamento.values, j['forma']),
+    pedidos: [
+      for (final p in j['pedidos'] as List<dynamic>? ?? const []) PedidoAberto.fromJson(p as Map<String, dynamic>),
+    ],
   );
 }
 
@@ -316,6 +337,7 @@ class Nota {
     this.recebidaEm,
     required this.quantidadeDeItens,
     this.itens,
+    this.devolucoes = const [],
   });
 
   final String id;
@@ -331,6 +353,9 @@ class Nota {
   final DateTime? recebidaEm;
   final int quantidadeDeItens;
   final List<ItemDaNota>? itens;
+
+  /// O que faltou no recebimento e voltou ao fornecedor.
+  final List<Devolucao> devolucoes;
 
   factory Nota.fromJson(Map<String, dynamic> j) => Nota(
     id: j['id'] as String,
@@ -348,6 +373,9 @@ class Nota {
     itens: j['itens'] == null
         ? null
         : [for (final i in j['itens'] as List<dynamic>) ItemDaNota.fromJson(i as Map<String, dynamic>)],
+    devolucoes: [
+      for (final d in j['devolucoes'] as List<dynamic>? ?? const []) Devolucao.fromJson(d as Map<String, dynamic>),
+    ],
   );
 }
 

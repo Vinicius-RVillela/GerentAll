@@ -23,6 +23,10 @@
     <EmbeddedResource Include="Atualizacao\chave-publica.pem" LogicalName="Mercadinho.Api.Atualizacao.chave-publica.pem" />
     <!-- Configuração de desenvolvimento não vai na versão publicada. -->
     <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <!-- Vai junto com a API (na raiz da pasta publicada): assim toda versão instalada
+         já tem o restaurador certo, sem depender do atualizador copiar arquivos novos. -->
+    <None Update="Banco\restaurador.sh" Link="restaurador.sh"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

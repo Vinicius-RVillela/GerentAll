@@ -1,3 +1,4 @@
+using Mercadinho.Domain.Financeiro;
 using Mercadinho.Domain.Enums;
 using Mercadinho.Domain.Fiscal;
 using Mercadinho.Domain.Notas;
@@ -51,7 +52,15 @@ public record PreviaDaNotaDto(
     AssinaturaDaNota Assinatura,
     FornecedorDaNotaDto Fornecedor,
     IReadOnlyList<AvisoDaNota> Avisos,
-    IReadOnlyList<ItemDaPreviaDto> Itens);
+    IReadOnlyList<ItemDaPreviaDto> Itens,
+    /// <summary>As contas a pagar que a importação vai criar.</summary>
+    IReadOnlyList<ParcelaDaNotaDto>? Parcelas = null,
+    FormaDePagamento? Forma = null,
+    /// <summary>Pedidos de compra do fornecedor que esperam nota: escolha um para as contas dele passarem para a nota.</summary>
+    IReadOnlyList<Compras.PedidoAbertoDto>? Pedidos = null);
+
+/// <summary>Uma parcela da nota. Sem parcela no XML, a nota toda vence na emissão.</summary>
+public record ParcelaDaNotaDto(string? Numero, DateOnly Vencimento, decimal Valor);
 
 public record NovoProdutoDaNota(
     string Nome,
@@ -69,7 +78,9 @@ public record ItemParaImportar(
     bool AtualizarCusto = true,
     bool Ignorar = false);
 
-public record ImportarNotaRequest(string Xml, bool DarEntrada, IReadOnlyList<ItemParaImportar> Itens);
+/// <summary><paramref name="PedidoCompraId"/>: o pedido que esta nota atende (fica recebido e as contas dele passam para a nota).</summary>
+public record ImportarNotaRequest(string Xml, bool DarEntrada, IReadOnlyList<ItemParaImportar> Itens,
+    Guid? PedidoCompraId = null);
 
 public record ItemDaNotaDto(
     int NumeroItem,
@@ -103,7 +114,9 @@ public record NotaDto(
     DateTime ImportadaEm,
     DateTime? RecebidaEm,
     int QuantidadeDeItens,
-    IReadOnlyList<ItemDaNotaDto>? Itens);
+    IReadOnlyList<ItemDaNotaDto>? Itens,
+    /// <summary>Devoluções geradas no recebimento (só no detalhe da nota).</summary>
+    IReadOnlyList<DevolucaoDto>? Devolucoes = null);
 
 public record VinculoAnterior(Guid ProdutoId, decimal Fator, string? UnidadeComercial);
 
@@ -115,7 +128,7 @@ public interface INotaRepositorio
     Task<NotaDeEntrada?> BuscarAsync(Guid id, CancellationToken ct);
 
     /// <summary>As notas mais recentes, sem os itens (só quantos são).</summary>
-    Task<List<NotaResumida>> ListarAsync(StatusDaNota? status, CancellationToken ct);
+    Task<List<NotaResumida>> ListarAsync(StatusDaNota? status, CancellationToken ct, Guid? fornecedorId = null);
 
     /// <summary>
     /// Como este código do fornecedor foi ligado da última vez: o produto

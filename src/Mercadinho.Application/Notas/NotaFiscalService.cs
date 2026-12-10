@@ -1,12 +1,16 @@
 using System.Globalization;
 using Mercadinho.Application.Comum;
+using Mercadinho.Application.Compras;
 using Mercadinho.Application.Estoque;
+using Mercadinho.Application.Financeiro;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Produtos;
+using Mercadinho.Application.Relatorios;
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Enums;
 using Mercadinho.Domain.Estoque;
+using Mercadinho.Domain.Financeiro;
 using Mercadinho.Domain.Fiscal;
 using Mercadinho.Domain.Notas;
 using Mercadinho.Domain.Precos;
@@ -27,7 +31,10 @@ public class NotaFiscalService(
     IEstoqueRepositorio estoque,
     ILojaRepositorio lojas,
     IConferenciaDeAssinatura assinaturas,
-    TimeProvider relogio)
+    TimeProvider relogio,
+    IContaAPagarRepositorio contas,
+    IDevolucaoRepositorio devolucoes,
+    IPedidoDeCompraRepositorio pedidos)
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -60,7 +67,22 @@ public class NotaFiscalService(
                 fornecedor.Situacao, Novo: false);
 
         return new PreviaDaNotaDto(nfe.Chave.Valor, nfe.Numero, nfe.Serie, nfe.Emissao, nfe.ValorTotal, nfe.Autorizada,
-            assinatura, dtoFornecedor, avisos, itens);
+            assinatura, dtoFornecedor, avisos, itens,
+            Parcelas(nfe).Select(p => new ParcelaDaNotaDto(p.Numero, p.Vencimento, p.Valor)).ToList(), nfe.Forma,
+            fornecedor is null ? [] : await PedidosAbertos(fornecedor.Id, ct));
+    }
+
+    /// <summary>Os pedidos do fornecedor que esperam nota, com as contas já lançadas para eles.</summary>
+    private async Task<List<PedidoAbertoDto>> PedidosAbertos(Guid fornecedorId, CancellationToken ct)
+    {
+        var lista = new List<PedidoAbertoDto>();
+        foreach (var p in (await pedidos.AbertosAsync(fornecedorId, ct)).OrderByDescending(p => p.CriadoEm))
+        {
+            var doPedido = (await contas.DoPedidoAsync(p.Id, ct)).Where(c => c.NotaEntradaId is null).ToList();
+            lista.Add(new PedidoAbertoDto(p.Id, p.Numero, p.Status, p.CriadoEm, p.ValorEstimado, doPedido.Count,
+                doPedido.Sum(c => c.Valor)));
+        }
+        return lista;
     }
 
     public async Task<NotaDto> ImportarAsync(ImportarNotaRequest pedido, Guid usuarioId, CancellationToken ct)
@@ -102,16 +124,45 @@ public class NotaFiscalService(
             produtosDaNota[lido.NumeroItem] = produto;
         }
 
+        // Nota de um pedido com contas: as contas do pedido passam para a nota, e as
+        // parcelas do XML não viram conta (seria pagar duas vezes).
+        var contasDoPedido = await ReceberPedido(pedido.PedidoCompraId, nota, fornecedor, ct);
         notas.Adicionar(nota);
+        if (contasDoPedido.Count == 0)
+            foreach (var (numero, vencimento, valor) in Parcelas(nfe))
+                contas.Adicionar(new ContaAPagar(
+                    $"NF-e {nfe.Numero} – {fornecedor.NomeFantasia ?? fornecedor.RazaoSocial}", vencimento, valor, usuarioId, agora,
+                    fornecedor.Id, nota.Id, numero, nfe.Forma, criadaPelaNota: true));
         if (pedido.DarEntrada)
-            await DarEntrada(nota, produtosDaNota, usuarioId, agora, ct);
+            await DarEntrada(nota, produtosDaNota, null, usuarioId, agora, ct);
 
         await notas.SalvarAsync(ct);
         return Dto(nota, fornecedor, produtosDaNota.Values, comItens: true);
     }
 
-    /// <summary>A mercadoria de uma nota importada chegou: dá entrada no estoque.</summary>
-    public async Task<NotaDto> ReceberAsync(Guid id, Guid usuarioId, CancellationToken ct)
+    /// <summary>Marca o pedido como recebido por esta nota e passa para ela as contas dele.</summary>
+    private async Task<List<ContaAPagar>> ReceberPedido(Guid? pedidoId, NotaDeEntrada nota, Fornecedor fornecedor,
+        CancellationToken ct)
+    {
+        if (pedidoId is not { } id)
+            return [];
+        var pedido = (await pedidos.BuscarAsync(id, ct))?.Pedido
+                     ?? throw new ArgumentException("Pedido de compra não encontrado.", "pedidoCompraId");
+        if (pedido.FornecedorId != fornecedor.Id)
+            throw new ArgumentException($"O pedido nº {pedido.Numero} é de outro fornecedor.", "pedidoCompraId");
+        pedido.Receber(nota.Id);
+        var doPedido = (await contas.DoPedidoAsync(id, ct)).Where(c => c.NotaEntradaId is null).ToList();
+        foreach (var conta in doPedido)
+            conta.LigarANota(nota.Id, fornecedor.Id);
+        return doPedido;
+    }
+
+    /// <summary>
+    /// A mercadoria de uma nota importada chegou: dá entrada no estoque. Com
+    /// as quantidades contadas, entra só o que chegou, e o que faltou dos itens
+    /// ligados a produtos vira uma devolução que abate as contas da nota.
+    /// </summary>
+    public async Task<NotaDto> ReceberAsync(Guid id, ReceberNotaRequest? pedido, Guid usuarioId, CancellationToken ct)
     {
         var nota = await notas.BuscarAsync(id, ct) ?? throw new RecursoNaoEncontradoException("Nota não encontrada.");
         var agora = relogio.GetUtcNow().UtcDateTime;
@@ -120,16 +171,104 @@ public class NotaFiscalService(
             vinculados[item.NumeroItem] = await produtos.BuscarAsync(item.ProdutoId!.Value, ct)
                 ?? throw new ArgumentException($"O produto do item {item.NumeroItem} não existe mais.");
 
-        await DarEntrada(nota, vinculados, usuarioId, agora, ct);
+        var recebidos = Recebidos(nota, pedido?.Itens);
+        await DarEntrada(nota, vinculados, recebidos, usuarioId, agora, ct);
+
+        var devolucoesDaNota = new List<DevolucaoDto>();
+        if (await GerarDevolucao(nota, recebidos, pedido?.MotivoDaDevolucao, usuarioId, agora, ct) is { } gerada)
+            devolucoesDaNota.Add(gerada);
         await notas.SalvarAsync(ct);
-        return Dto(nota, nota.Fornecedor, vinculados.Values, comItens: true);
+        return Dto(nota, nota.Fornecedor, vinculados.Values, comItens: true) with { Devolucoes = devolucoesDaNota };
     }
 
-    public async Task<List<NotaDto>> ListarAsync(StatusDaNota? status, CancellationToken ct) =>
-        (await notas.ListarAsync(status, ct))
+    /// <summary>Quanto chegou de cada item, na unidade da loja (o que não veio na lista chegou inteiro).</summary>
+    private static Dictionary<int, decimal> Recebidos(NotaDeEntrada nota, IReadOnlyList<ItemRecebido>? itens)
+    {
+        var recebidos = new Dictionary<int, decimal>();
+        foreach (var r in itens ?? [])
+        {
+            var item = nota.Itens.FirstOrDefault(i => i.NumeroItem == r.NumeroItem)
+                ?? throw new ArgumentException($"A nota não tem o item {r.NumeroItem}.", "itens");
+            if (r.QuantidadeNaLoja < 0)
+                throw new ArgumentException($"Quantidade recebida do item {r.NumeroItem} negativa.", "itens");
+            if (!recebidos.TryAdd(r.NumeroItem, decimal.Round(r.QuantidadeNaLoja, 3)))
+                throw new ArgumentException($"O item {r.NumeroItem} veio mais de uma vez.", "itens");
+            // Sobrou: entra o da nota. A sobra se acerta pelo inventário (ela não foi faturada).
+            if (recebidos[r.NumeroItem] > item.QuantidadeNaLoja)
+                recebidos[r.NumeroItem] = item.QuantidadeNaLoja;
+        }
+        return recebidos;
+    }
+
+    /// <summary>
+    /// O que faltou dos itens ligados a produtos vira devolução, pelo custo da
+    /// nota, e abate as contas da nota (primeiro a que vence antes).
+    /// </summary>
+    private async Task<DevolucaoDto?> GerarDevolucao(NotaDeEntrada nota, Dictionary<int, decimal> recebidos, string? motivo,
+        Guid usuarioId, DateTime agora, CancellationToken ct)
+    {
+        var faltas = nota.Itens
+            .Where(i => i.ProdutoId is not null && recebidos.TryGetValue(i.NumeroItem, out var q) && q < i.QuantidadeNaLoja)
+            .Select(i => (Item: i, Falta: i.QuantidadeNaLoja - recebidos[i.NumeroItem]))
+            .ToList();
+        if (faltas.Count == 0)
+            return null;
+
+        var devolucao = new Devolucao(nota, motivo, usuarioId, agora);
+        foreach (var (item, falta) in faltas)
+            devolucao.AdicionarItem(item, falta);
+        devolucoes.Adicionar(devolucao);
+
+        var hoje = relogio.Hoje();
+        var restante = devolucao.ValorTotal;
+        foreach (var conta in (await contas.DaNotaAsync(nota.Id, ct)).Where(c => !c.Quitada).OrderBy(c => c.Vencimento))
+        {
+            if (restante <= 0)
+                break;
+            if (conta.Abater(devolucao.Id, restante, hoje, usuarioId, agora) is { } abatimento)
+                restante -= abatimento.Valor;
+        }
+
+        return DevolucaoService.Dto(new DevolucaoCompleta(devolucao, nota, nota.Fornecedor!),
+            devolucao.ValorTotal - restante, comItens: true);
+    }
+
+    /// <summary>
+    /// As parcelas da nota (grupo cobr). Sem parcela, a nota vira uma conta só,
+    /// do valor total, vencendo na emissão; a não ser que a nota diga "sem
+    /// pagamento" (tPag 90: bonificação, remessa). Parcela sem data vence na emissão.
+    /// </summary>
+    private static IEnumerable<(string? Numero, DateOnly Vencimento, decimal Valor)> Parcelas(NfeLida nfe)
+    {
+        var emissao = DateOnly.FromDateTime(nfe.Emissao);
+        if (nfe.Parcelas.Count == 0)
+            return nfe.ValorTotal > 0 && !nfe.SemPagamento ? [(null, emissao, decimal.Round(nfe.ValorTotal, 2))] : [];
+        return nfe.Parcelas.Select(p => (p.Numero, p.Vencimento ?? emissao, decimal.Round(p.Valor, 2)));
+    }
+
+    public async Task<List<NotaDto>> ListarAsync(StatusDaNota? status, CancellationToken ct, Guid? fornecedorId = null) =>
+        (await notas.ListarAsync(status, ct, fornecedorId))
             .Select(r => Dto(r.Nota, r.Nota.Fornecedor, [], comItens: false, quantidadeDeItens: r.QuantidadeDeItens)).ToList();
 
     public async Task<NotaDto> BuscarAsync(Guid id, CancellationToken ct)
+    {
+        return await ComDevolucoes(await BuscarSemDevolucoesAsync(id, ct), ct);
+    }
+
+    private async Task<NotaDto> ComDevolucoes(NotaDto nota, CancellationToken ct)
+    {
+        var lista = await devolucoes.ListarAsync(null, nota.Id, ct);
+        if (lista.Count == 0)
+            return nota with { Devolucoes = [] };
+        var pagamentos = (await contas.DaNotaAsync(nota.Id, ct)).SelectMany(c => c.Pagamentos).ToList();
+        return nota with
+        {
+            Devolucoes = lista.Select(d => DevolucaoService.Dto(d,
+                pagamentos.Where(p => p.DevolucaoId == d.Devolucao.Id).Sum(p => p.Valor), comItens: true)).ToList(),
+        };
+    }
+
+    private async Task<NotaDto> BuscarSemDevolucoesAsync(Guid id, CancellationToken ct)
     {
         var nota = await notas.BuscarAsync(id, ct) ?? throw new RecursoNaoEncontradoException("Nota não encontrada.");
         var lista = new List<Produto>();
@@ -141,24 +280,33 @@ public class NotaFiscalService(
 
     // -----------------------------------------------------------------
 
+    /// <param name="recebidos">Quanto chegou de cada item, na unidade da loja; null ou item fora dele = tudo.</param>
     private async Task DarEntrada(NotaDeEntrada nota, Dictionary<int, Produto> produtosDaNota,
-        Guid usuarioId, DateTime agora, CancellationToken ct)
+        IReadOnlyDictionary<int, decimal>? recebidos, Guid usuarioId, DateTime agora, CancellationToken ct)
     {
         nota.Receber(usuarioId, agora);
         foreach (var item in nota.Itens.Where(i => i.ProdutoId is not null))
         {
             var produto = produtosDaNota[item.NumeroItem];
-            // Vários lotes no mesmo item (rastro): uma entrada para cada um.
+            var restante = recebidos?.GetValueOrDefault(item.NumeroItem, item.QuantidadeNaLoja) ?? item.QuantidadeNaLoja;
+            if (restante <= 0)
+                continue;
+            // Vários lotes no mesmo item (rastro): uma entrada para cada um. Se faltou,
+            // o que chegou vai enchendo os lotes na ordem da nota.
             foreach (var r in item.Rastros)
             {
+                var quantidade = Math.Min(item.NaLoja(r.Quantidade), restante);
+                if (quantidade <= 0)
+                    break;
+                restante -= quantidade;
                 var lote = await estoque.LoteParaEntradaAsync(produto.Id, r.Lote, r.Validade, ct);
-                estoque.Adicionar(MovimentacaoDeEstoque.Entrada(produto, item.NaLoja(r.Quantidade), item.CustoUnitarioLoja,
+                estoque.Adicionar(MovimentacaoDeEstoque.Entrada(produto, quantidade, item.CustoUnitarioLoja,
                     usuarioId, agora, lote, nota.Id));
             }
             if (item.Rastros.Count > 0)
                 continue;
             var unico = await estoque.LoteParaEntradaAsync(produto.Id, item.LoteCodigo, item.Validade, ct);
-            estoque.Adicionar(MovimentacaoDeEstoque.Entrada(produto, item.QuantidadeNaLoja, item.CustoUnitarioLoja,
+            estoque.Adicionar(MovimentacaoDeEstoque.Entrada(produto, restante, item.CustoUnitarioLoja,
                 usuarioId, agora, unico, nota.Id));
         }
     }

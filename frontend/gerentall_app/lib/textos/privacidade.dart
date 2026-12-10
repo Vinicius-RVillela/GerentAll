@@ -1,7 +1,7 @@
 // RASCUNHO. Os dados entre colchetes precisam ser preenchidos, e os textos
 // devem passar por revisão jurídica antes de o GerentAll ser vendido.
 
-const String dataDosTextos = '09/12/2026';
+const String dataDosTextos = '10/12/2026';
 
 /// Um trecho dos textos: título e parágrafos.
 class Secao {
@@ -32,6 +32,10 @@ const List<Secao> politicaDePrivacidade = [
       'ressarcido, motivo e quem registrou. A devolução não guarda dados do cliente.\n'
       '• Notas fiscais de compra: número, chave de acesso, emitente e itens. '
       'O arquivo XML não é guardado, só esses dados.\n'
+      '• Contas a pagar e devoluções: fornecedor, valores, vencimentos, pagamentos '
+      '(com quem registrou cada um) e o que foi devolvido. O documento da devolução, '
+      'salvo no computador para mandar ao fornecedor ou ao contador, leva o nome e o '
+      'CNPJ ou CPF do fornecedor, porque a nota de devolução exige.\n'
       '• Histórico: quem mudou o preço ou o cadastro de cada produto e quem fez cada '
       'movimentação de estoque.'),
   Secao('Para que usamos',
@@ -58,16 +62,22 @@ const List<Secao> politicaDePrivacidade = [
       'Depois disso o sistema apaga sozinho.\n'
       '• Código de troca de senha: vale 15 minutos. Quando o e-mail é gravado em '
       'arquivo no servidor (sem serviço de e-mail), o arquivo é apagado em 7 dias.\n'
-      '• Fornecedores e notas fiscais: enquanto o mercadinho precisar guardar as notas '
-      '(obrigação fiscal de 5 anos). Fornecedor sem nota importada pode ser apagado '
-      'a pedido dele.\n'
+      '• Fornecedores, notas fiscais, contas a pagar e devoluções ao fornecedor: enquanto '
+      'o mercadinho precisar guardar esses registros (obrigação fiscal de 5 anos). Fornecedor '
+      'sem nota importada e sem conta a pagar pode ser apagado a pedido dele.\n'
       '• Clientes: enquanto o mercadinho mantiver o cadastro. Gerente ou administrador '
       'apaga o cliente a pedido dele, e o código deixa de valer.\n'
-      '• Devoluções: junto com as vendas, pelo prazo fiscal de 5 anos.'),
+      '• Devoluções de clientes: junto com as vendas, pelo prazo fiscal de 5 anos.\n'
+      '• Cópias de segurança (backup) do banco: uma por dia, guardada por 14 dias, e '
+      'até 10 feitas à mão (mais as 3 guardadas antes de cada restauração). Um dado '
+      'apagado continua nessas cópias até elas serem '
+      'substituídas; se uma cópia antiga for restaurada, o pedido de eliminação é '
+      'refeito.'),
   Secao('Como protegemos',
       'Senhas com hash PBKDF2, acesso só com login, bloqueio após 5 senhas erradas, '
       'limite de tentativas por minuto e registro de cada acesso. Trocar a senha '
-      'encerra os logins abertos em todos os computadores. Quando o servidor fica '
+      'encerra os logins abertos em todos os computadores. Os backups ficam numa pasta '
+      'que só o sistema lê, e só o administrador baixa ou restaura. Quando o servidor fica '
       'em outra máquina, a conexão passa por uma rede privada criptografada ou por HTTPS.'),
   Secao('Seus direitos (art. 18 da LGPD)',
       'Você pode pedir: confirmação de que tratamos seus dados, acesso a eles, '

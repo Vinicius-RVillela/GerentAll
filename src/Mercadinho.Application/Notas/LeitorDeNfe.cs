@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using Mercadinho.Domain.Financeiro;
 using Mercadinho.Domain.ValueObjects;
 
 namespace Mercadinho.Application.Notas;
@@ -50,7 +51,17 @@ public record NfeLida(
     EmitenteLido Emitente,
     string? DocumentoDoDestinatario,
     bool Autorizada,
-    IReadOnlyList<ItemLido> Itens);
+    IReadOnlyList<ItemLido> Itens,
+    IReadOnlyList<DuplicataLida>? Duplicatas = null,
+    FormaDePagamento? Forma = null,
+    bool SemPagamento = false)
+{
+    /// <summary>As parcelas do grupo cobr (vazio quando a nota não tem).</summary>
+    public IReadOnlyList<DuplicataLida> Parcelas => Duplicatas ?? [];
+}
+
+/// <summary>Uma parcela (duplicata) do grupo cobr: número, vencimento e valor.</summary>
+public record DuplicataLida(string? Numero, DateOnly? Vencimento, decimal Valor);
 
 /// <summary>
 /// Lê o XML da NF-e (modelo 55), com ou sem o protocolo de autorização
@@ -110,6 +121,15 @@ public static class LeitorDeNfe
             throw new ArgumentException("A nota não tem itens.", nameof(xml));
 
         var status = Texto(doc.Root, "protNFe", "infProt", "cStat");
+        var duplicatas = inf.Element(Ns + "cobr")?.Elements(Ns + "dup")
+            .Select(d => new DuplicataLida(Texto(d, "nDup"), Data(Texto(d, "dVenc")), Numero(d, "vDup") ?? 0))
+            .Where(d => d.Valor > 0)
+            .ToList() ?? [];
+        // O primeiro meio de pagamento que diz alguma coisa ("90 – sem pagamento" não diz).
+        var pagamentos = inf.Element(Ns + "pag")?.Elements(Ns + "detPag").ToList() ?? [];
+        var forma = pagamentos.Select(d => FormasDePagamento.DoTPag(Texto(d, "tPag"))).FirstOrDefault(f => f is not null);
+        // Bonificação, remessa, doação: a nota diz que não tem pagamento ("90").
+        var semPagamento = pagamentos.Count > 0 && pagamentos.All(d => Texto(d, "tPag") == "90");
         return new NfeLida(
             chave, modelo,
             Inteiro(ide, "nNF") ?? chave.Numero,
@@ -119,7 +139,10 @@ public static class LeitorDeNfe
             emitente,
             Texto(dest, "CNPJ") ?? Texto(dest, "CPF"),
             status is "100" or "150",
-            itens);
+            itens,
+            duplicatas,
+            forma,
+            semPagamento);
     }
 
     /// <summary>
@@ -192,6 +215,9 @@ public static class LeitorDeNfe
 
     private static decimal? Numero(XElement? pai, string nome) =>
         decimal.TryParse(Texto(pai, nome), NumberStyles.Number, Ponto, out var v) ? v : null;
+
+    private static DateOnly? Data(string? texto) =>
+        DateOnly.TryParseExact(texto, "yyyy-MM-dd", Ponto, DateTimeStyles.None, out var d) ? d : null;
 
     private static int? Inteiro(XElement? pai, string nome) =>
         int.TryParse(Texto(pai, nome), NumberStyles.Integer, Ponto, out var v) ? v : null;

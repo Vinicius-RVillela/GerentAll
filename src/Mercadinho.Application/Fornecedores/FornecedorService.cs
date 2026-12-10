@@ -66,8 +66,8 @@ public class FornecedorService(
 
     /// <summary>
     /// Apaga o cadastro, como no pedido de eliminação do titular (LGPD,
-    /// art. 18, VI). Com nota importada não apaga: a nota fiscal tem que ser
-    /// guardada (art. 16, I), e o cadastro fica só desativado.
+    /// art. 18, VI). Com nota importada ou conta a pagar não apaga: a nota e a
+    /// conta têm que ser guardadas (art. 16, I), e o cadastro fica só desativado.
     /// </summary>
     public async Task ApagarAsync(Guid id, CancellationToken ct)
     {
@@ -75,6 +75,10 @@ public class FornecedorService(
         if (await repositorio.TemNotasAsync(id, ct))
             throw new ConflitoException(
                 "Este fornecedor tem notas fiscais importadas, que precisam ser guardadas. Desative o cadastro em vez de apagar.");
+        // Conta lançada à mão também é registro contábil (e o banco não deixa apagar o fornecedor dela).
+        if (await repositorio.TemContasAsync(id, ct))
+            throw new ConflitoException(
+                "Este fornecedor tem contas a pagar lançadas, que precisam ser guardadas. Desative o cadastro em vez de apagar.");
         await repositorio.ApagarAsync(fornecedor, ct);
         await repositorio.SalvarAsync(ct);
     }

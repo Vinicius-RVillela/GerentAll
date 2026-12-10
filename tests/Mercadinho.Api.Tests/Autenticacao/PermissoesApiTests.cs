@@ -3,12 +3,14 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Mercadinho.Api.Tests.Categorias;
 using Mercadinho.Api.Tests.Estoque;
+using Mercadinho.Api.Tests.Financeiro;
 using Mercadinho.Api.Tests.Fornecedores;
 using Mercadinho.Api.Tests.Notas;
 using Mercadinho.Api.Tests.Produtos;
 using Mercadinho.Api.Tests.Relatorios;
 using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Estoque;
+using Mercadinho.Application.Financeiro;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Notas;
@@ -44,7 +46,10 @@ public class PermissoesApiTests : IDisposable
             s.AddSingleton<IFornecedorRepositorio, FornecedorRepositorioEmMemoria>();
             s.AddSingleton<ILojaRepositorio, LojaRepositorioEmMemoria>();
             s.AddSingleton<IEstoqueRepositorio, EstoqueRepositorioEmMemoria>();
-            s.AddSingleton<INotaRepositorio, NotaRepositorioEmMemoria>();
+            var notas = new NotaRepositorioEmMemoria();
+            s.AddSingleton<INotaRepositorio>(notas);
+            s.AddSingleton<IContaAPagarRepositorio>(new ContaAPagarRepositorioEmMemoria(notas));
+            s.AddSingleton<IDevolucaoRepositorio>(new DevolucaoRepositorioEmMemoria(notas));
             s.AddSingleton<IRelatorioRepositorio, RelatorioRepositorioEmMemoria>();
         }));
         _admin = Cliente(null);
@@ -190,6 +195,18 @@ public class PermissoesApiTests : IDisposable
     [InlineData("PUT", "/api/clientes/00000000-0000-0000-0000-000000000001")]
     [InlineData("DELETE", "/api/clientes/00000000-0000-0000-0000-000000000001")]
     [InlineData("PUT", "/api/produtos/00000000-0000-0000-0000-000000000001/preco-venda")]
+    [InlineData("GET", "/api/contas-a-pagar")]
+    [InlineData("GET", "/api/contas-a-pagar/resumo")]
+    [InlineData("POST", "/api/contas-a-pagar")]
+    [InlineData("POST", "/api/contas-a-pagar/00000000-0000-0000-0000-000000000001/pagamentos")]
+    [InlineData("GET", "/api/devolucoes")]
+    [InlineData("POST", "/api/devolucoes/00000000-0000-0000-0000-000000000001/cancelar")]
+    [InlineData("POST", "/api/notas/00000000-0000-0000-0000-000000000001/receber")]
+    [InlineData("GET", "/api/pedidos-de-compra")]
+    [InlineData("GET", "/api/pedidos-de-compra/catalogo/00000000-0000-0000-0000-000000000001")]
+    [InlineData("POST", "/api/pedidos-de-compra")]
+    [InlineData("POST", "/api/pedidos-de-compra/00000000-0000-0000-0000-000000000001/enviar")]
+    [InlineData("DELETE", "/api/pedidos-de-compra/00000000-0000-0000-0000-000000000001")]
     public async Task Operador_nao_entra_nas_telas_de_gestao(string metodo, string rota)
     {
         var r = await _operador.SendAsync(new HttpRequestMessage(new HttpMethod(metodo), rota)

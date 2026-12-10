@@ -1,7 +1,9 @@
 using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Clientes;
+using Mercadinho.Application.Compras;
 using Mercadinho.Application.Estoque;
+using Mercadinho.Application.Financeiro;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Notas;
@@ -35,6 +37,9 @@ public static class DependencyInjection
         services.AddScoped<IProdutoRepositorio, ProdutoRepositorio>();
         services.AddScoped<IEstoqueRepositorio, EstoqueRepositorio>();
         services.AddScoped<INotaRepositorio, NotaRepositorio>();
+        services.AddScoped<IContaAPagarRepositorio, ContaAPagarRepositorio>();
+        services.AddScoped<IDevolucaoRepositorio, DevolucaoRepositorio>();
+        services.AddScoped<IPedidoDeCompraRepositorio, PedidoDeCompraRepositorio>();
         services.AddScoped<IRelatorioRepositorio, RelatorioRepositorio>();
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
         services.AddSingleton<IHasherDeSenha, HasherPbkdf2>();

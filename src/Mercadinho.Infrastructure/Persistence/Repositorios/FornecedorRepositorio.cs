@@ -55,6 +55,9 @@ public class FornecedorRepositorio(AppDbContext db) : IFornecedorRepositorio
     public Task<bool> TemNotasAsync(Guid id, CancellationToken ct) =>
         db.Notas.AnyAsync(n => n.FornecedorId == id, ct);
 
+    public Task<bool> TemContasAsync(Guid id, CancellationToken ct) =>
+        db.ContasAPagar.AnyAsync(c => c.FornecedorId == id, ct);
+
     public async Task ApagarAsync(Fornecedor fornecedor, CancellationToken ct)
     {
         // Pelo EF, não pelo ON DELETE: assim o trigger registra no histórico de cada produto.

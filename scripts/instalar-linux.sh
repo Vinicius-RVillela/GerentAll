@@ -141,8 +141,8 @@ fi
 if [ ! -f "$CONFIG/migracao.cnf" ]; then
   cat <<'AVISO'
 
-Para o botão também atualizar o banco, crie (uma vez) um usuário só para as
-atualizações. No MariaDB, como root:
+Para o botão também atualizar o banco, e para o backup e a restauração da tela
+Banco de dados, crie (uma vez) um usuário só para isso. No MariaDB, como root:
   CREATE USER 'gerentall_migracao'@'localhost' IDENTIFIED BY 'UMA_SENHA_FORTE';
   GRANT ALL PRIVILEGES ON gerentall.* TO 'gerentall_migracao'@'localhost';
 E grave em ~/.config/gerentall/migracao.cnf (permissão 600):

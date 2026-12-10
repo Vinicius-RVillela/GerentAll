@@ -4,6 +4,7 @@ using Mercadinho.Application.Notas;
 using Mercadinho.Domain.Notas;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Mercadinho.Api.Controllers;
 
@@ -20,8 +21,8 @@ public class NotasController(NotaFiscalService servico, IUsuarioAtual usuario) :
     private const long LimiteDoXml = 10 * 1024 * 1024;
 
     [HttpGet]
-    public Task<List<NotaDto>> Listar([FromQuery] StatusDaNota? status, CancellationToken ct) =>
-        servico.ListarAsync(status, ct);
+    public Task<List<NotaDto>> Listar([FromQuery] StatusDaNota? status, [FromQuery] Guid? fornecedorId, CancellationToken ct) =>
+        servico.ListarAsync(status, ct, fornecedorId);
 
     [HttpGet("{id:guid}")]
     public Task<NotaDto> Buscar(Guid id, CancellationToken ct) => servico.BuscarAsync(id, ct);
@@ -42,8 +43,14 @@ public class NotasController(NotaFiscalService servico, IUsuarioAtual usuario) :
         return CreatedAtAction(nameof(Buscar), new { id = nota.Id }, nota);
     }
 
-    /// <summary>A mercadoria chegou: dá entrada no estoque.</summary>
+    /// <summary>
+    /// A mercadoria chegou: dá entrada no estoque. Sem corpo, chegou tudo.
+    /// Com as quantidades contadas, entra só o que chegou e o que faltou vira
+    /// uma devolução ao fornecedor, que abate as contas a pagar da nota.
+    /// </summary>
     [HttpPost("{id:guid}/receber")]
     [Authorize(Roles = Perfis.Gestao)]
-    public Task<NotaDto> Receber(Guid id, CancellationToken ct) => servico.ReceberAsync(id, usuario.IdObrigatorio(), ct);
+    public Task<NotaDto> Receber(Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReceberNotaRequest? dados, CancellationToken ct) =>
+        servico.ReceberAsync(id, dados, usuario.IdObrigatorio(), ct);
 }

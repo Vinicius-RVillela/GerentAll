@@ -10,12 +10,14 @@ import 'tema.dart';
 import 'telas/categorias_tela.dart';
 import 'telas/clientes_tela.dart';
 import 'telas/configuracoes_tela.dart';
+import 'telas/contas_a_pagar_tela.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
 import 'telas/estoque_tela.dart';
 import 'telas/notas_tela.dart';
 import 'telas/painel_tela.dart';
+import 'telas/pedidos_tela.dart';
 import 'telas/produtos_tela.dart';
 import 'telas/relatorios_tela.dart';
 import 'telas/shell_celular.dart';
@@ -185,11 +187,16 @@ const _destinos = [
   // A nota mostra o custo de cada item: só Gestão, até para consultar.
   _Destino('Notas de entrada', Icons.receipt_long_outlined, Icons.receipt_long, area: 'Estoque', acesso: _Acesso.gestao),
   _Destino('Relatórios', Icons.insights_outlined, Icons.insights, area: 'Gestão', acesso: _Acesso.gestao),
+  _Destino('Contas a pagar', Icons.payments_outlined, Icons.payments, area: 'Gestão', acesso: _Acesso.gestao),
+  _Destino('Pedidos de compra', Icons.shopping_cart_outlined, Icons.shopping_cart, area: 'Gestão', acesso: _Acesso.gestao),
   _Destino('Usuários', Icons.group_outlined, Icons.group, area: 'Gestão', acesso: _Acesso.admin),
 ];
 
 /// Posição da tela de Estoque no menu (os alertas do Início levam para lá).
 const _estoque = 5;
+
+/// Posição de Contas a pagar no menu (o indicador do Início leva para lá).
+const _contas = 8;
 
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
@@ -229,6 +236,8 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
       api: widget.api,
       aoSessaoExpirar: widget.aoSair,
       aoAbrirEstoque: () => setState(() => _selecionado = _estoque),
+      mostrarContas: widget.sessao.ehGestao,
+      aoAbrirContas: () => setState(() => _selecionado = _contas),
     ),
     1 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     2 => CategoriasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
@@ -237,7 +246,9 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
     _estoque => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
     6 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     7 => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    8 => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _contas => ContasAPagarTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    9 => PedidosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    10 => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 

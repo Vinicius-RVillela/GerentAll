@@ -6,7 +6,10 @@ using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Comum;
 using Mercadinho.Application.Categorias;
 using Mercadinho.Application.Clientes;
+using Mercadinho.Api.Banco;
+using Mercadinho.Application.Compras;
 using Mercadinho.Application.Estoque;
+using Mercadinho.Application.Financeiro;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Notas;
@@ -59,6 +62,9 @@ builder.Services.AddScoped<LojaService>();
 builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<NotaFiscalService>();
+builder.Services.AddScoped<ContaAPagarService>();
+builder.Services.AddScoped<DevolucaoService>();
+builder.Services.AddScoped<PedidoDeCompraService>();
 builder.Services.AddScoped<RelatorioService>();
 builder.Services.AddScoped<PainelService>();
 builder.Services.AddScoped<DesperdicioService>();
@@ -82,6 +88,14 @@ else
     });
 builder.Services.AddScoped<ServicoDeAtualizacao>();
 ConfigurarRedeDaLoja(builder);
+// Backup do banco (tela Banco de dados) e o backup automático de todo dia.
+var opcoesBackup = (builder.Configuration.GetSection("Backup").Get<OpcoesDeBackup>() ?? new OpcoesDeBackup())
+    .Completar(opcoesAtualizacao.PastaDeInstalacao);
+builder.Services.AddSingleton(opcoesBackup);
+builder.Services.AddSingleton<IComandosDoBanco, ComandosMariaDb>();
+builder.Services.AddSingleton<ServicoDeBackup>();
+if (!builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddHostedService<BackupAutomatico>();
 builder.Services.AddSingleton<IConferenciaDeAssinatura>(s => new ConferenciaDeAssinaturaXml(
     pastaIcpBrasil, s.GetRequiredService<ILogger<ConferenciaDeAssinaturaXml>>()));
 builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>

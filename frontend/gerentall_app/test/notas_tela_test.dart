@@ -67,10 +67,30 @@ class _ApiFalsa {
           'emissao': '2026-11-25T10:30:00', 'valorTotal': 438.15, 'status': 'Importada', 'fornecedorCodigo': 2,
           'fornecedorNome': 'Distribuidora', 'importadaEm': '2026-11-28T15:00:00', 'recebidaEm': null,
           'quantidadeDeItens': 3, 'itens': []}, status: 201);
+      case ('GET', '/api/notas/n1'):
+        return _json({'id': 'n1', 'chave': _previa['chave'], 'numero': 4321, 'serie': 1,
+          'emissao': '2026-11-25T10:30:00', 'valorTotal': 438.15, 'status': 'Importada', 'importadaEm': '2026-11-28T15:00:00',
+          'recebidaEm': null, 'quantidadeDeItens': 3, 'devolucoes': [],
+          'itens': [
+            {'numeroItem': 1, 'descricao': 'ARROZ TIPO 1 5KG FARDO C/6', 'unidadeComercial': 'FD', 'quantidade': 2,
+             'fator': 6, 'quantidadeNaLoja': 12, 'custoUnitarioLoja': 20.5, 'produtoId': 'p1', 'produtoCodigo': 1,
+             'produtoNome': 'Arroz tipo 1 5kg', 'produtoUnidade': 'UN', 'lote': null, 'validade': null},
+            {'numeroItem': 3, 'descricao': 'SACOLA PLASTICA', 'unidadeComercial': 'PCT', 'quantidade': 1, 'fator': 1,
+             'quantidadeNaLoja': 1, 'custoUnitarioLoja': null, 'produtoId': null, 'lote': null, 'validade': null},
+          ]});
       case ('POST', '/api/notas/n1/receber'):
         return _json({'id': 'n1', 'chave': _previa['chave'], 'numero': 4321, 'serie': 1,
           'emissao': '2026-11-25T10:30:00', 'valorTotal': 438.15, 'status': 'Recebida', 'importadaEm': '2026-11-28T15:00:00',
-          'recebidaEm': '2026-11-28T16:00:00', 'quantidadeDeItens': 3, 'itens': []});
+          'recebidaEm': '2026-11-28T16:00:00', 'quantidadeDeItens': 3, 'itens': [],
+          'devolucoes': corpo == null
+              ? []
+              : [
+                  {'id': 'd1', 'notaEntradaId': 'n1', 'notaNumero': 4321, 'notaSerie': 1, 'notaChave': _previa['chave'],
+                   'notaEmissao': '2026-11-25T10:30:00', 'fornecedorId': 'f1', 'fornecedor': 'Distribuidora',
+                   'fornecedorDocumento': '11.222.333/0001-81', 'status': 'AEmitir', 'motivo': 'Fardo rasgado',
+                   'valorTotal': 41.0, 'valorAbatido': 41.0, 'creditoComFornecedor': 0, 'numeroNota': null,
+                   'chaveAcesso': null, 'criadaEm': '2026-11-28T16:00:00Z', 'emitidaEm': null, 'itens': []},
+                ]});
       case ('GET', '/api/loja'):
         return _json({'nome': 'Mercadinho', 'impostoVendaPercentual': 6, 'taxaCartaoPercentual': 2, 'despesasFixasPercentual': 7});
     }
@@ -176,8 +196,95 @@ void main() {
     await tester.tap(find.byKey(const Key('receber-4321')));
     await tester.pumpAndSettle();
 
-    expect(api.pedidos.any((p) => p.caminho == '/api/notas/n1/receber'), isTrue);
+    // A conferência mostra só o item ligado a produto, com a quantidade da nota.
+    expect(find.text('Dar entrada · NF-e 4321'), findsOneWidget);
+    expect(find.text('Na nota: 12 UN (2 FD)'), findsOneWidget);
+    expect(find.textContaining('SACOLA'), findsNothing);
+    await tester.tap(find.byKey(const Key('confirmarRecebimento')));
+    await tester.pumpAndSettle();
+
+    // Chegou tudo: o recebimento de sempre, sem corpo.
+    final pedido = api.pedidos.singleWhere((p) => p.caminho == '/api/notas/n1/receber');
+    expect(pedido.corpo, isNull);
     expect(find.text('Entrada da nota 4321 feita no estoque.'), findsOneWidget);
+  });
+
+  testWidgets('faltou mercadoria: manda o que chegou e mostra a devolução', (tester) async {
+    final api = await _abrir(tester);
+    api.importou = true;
+    await tester.tap(find.text('Aguardando mercadoria'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('receber-4321')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('contado-1')), '10');
+    await tester.pumpAndSettle();
+    expect(find.text('Faltou 2 UN'), findsOneWidget);
+    expect(find.textContaining(r'cerca de R$ 41,00'), findsOneWidget);   // 2 × 20,50
+    await tester.enterText(find.byKey(const Key('motivoDevolucao')), 'Fardo rasgado');
+    expect(find.text('Dar entrada e gerar devolução'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirmarRecebimento')));
+    await tester.pumpAndSettle();
+
+    final pedido = api.pedidos.singleWhere((p) => p.caminho == '/api/notas/n1/receber');
+    expect(pedido.corpo, {
+      'itens': [
+        {'numeroItem': 1, 'quantidadeNaLoja': 10.0},
+      ],
+      'motivoDaDevolucao': 'Fardo rasgado',
+    });
+    expect(find.textContaining(r'devolução de R$ 41,00'), findsOneWidget);
+  });
+
+  testWidgets('"1.500" na contagem é mil e quinhentos, não 1,5', (tester) async {
+    final api = await _abrir(tester);
+    api.importou = true;
+    await tester.tap(find.text('Aguardando mercadoria'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('receber-4321')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('contado-1')), '1.500');   // a nota tem 12: não falta nada
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Faltou'), findsNothing);
+    expect(find.text('Dar entrada'), findsWidgets);
+  });
+
+  testWidgets('quantidade inválida não deixa dar entrada', (tester) async {
+    final api = await _abrir(tester);
+    api.importou = true;
+    await tester.tap(find.text('Aguardando mercadoria'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('receber-4321')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('contado-1')), 'abc');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmarRecebimento')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('erroRecebimento')), findsOneWidget);
+    expect(api.pedidos.where((p) => p.caminho == '/api/notas/n1/receber'), isEmpty);
+  });
+
+  testWidgets('a prévia mostra as contas que a nota vai criar', (tester) async {
+    final api = await _abrir(tester);
+    api.previa = {
+      ..._previa,
+      'forma': 'Boleto',
+      'parcelas': [
+        {'numero': '001', 'vencimento': '2026-12-10', 'valor': 219.07},
+        {'numero': '002', 'vencimento': '2026-12-25', 'valor': 219.08},
+      ],
+    };
+
+    await tester.tap(find.byKey(const Key('importarXml')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Vira 2 contas a pagar'), findsOneWidget);
+    expect(find.textContaining('Pagamento: Boleto'), findsOneWidget);
+    expect(find.textContaining(r'001: R$ 219,07 em 10/12/2026'), findsOneWidget);
   });
 
   testWidgets('xml alterado: a assinatura é recusada e não deixa importar', (tester) async {

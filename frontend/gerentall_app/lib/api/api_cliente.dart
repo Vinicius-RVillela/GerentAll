@@ -1,14 +1,18 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import '../modelos/cliente.dart';
 import '../modelos/atualizacao.dart';
 import '../modelos/conexao_celular.dart';
+import '../modelos/banco.dart';
+import '../modelos/contas.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../modelos/nota.dart';
+import '../modelos/pedidos.dart';
 import '../modelos/produto.dart';
 import '../modelos/relatorios.dart';
 import '../modelos/sessao.dart';
@@ -344,7 +348,7 @@ class ApiCliente {
       }) as Map<String, dynamic>);
 
   /// Devoluções feitas entre os dias [de] e [ate] (inclusive), da mais nova para a mais velha.
-  Future<List<DevolucaoFeita>> listarDevolucoes(DateTime de, DateTime ate) async {
+  Future<List<DevolucaoFeita>> listarDevolucoesDeClientes(DateTime de, DateTime ate) async {
     final lista = await _enviar('GET', '/api/estoque/devolucoes', consulta: {'de': _diaIso(de), 'ate': _diaIso(ate)})
         as List<dynamic>;
     return lista.map((d) => DevolucaoFeita.fromJson(d as Map<String, dynamic>)).toList();
@@ -557,4 +561,150 @@ class ApiCliente {
       };
     }
   }
+
+  // ------------------------------------------------------ banco de dados
+  // (no fim da classe de propósito: a branch do coletor mexe no meio dela)
+
+  // Mais que os 10 minutos da API, para o erro dela chegar antes do tempo esgotado daqui.
+  static const _tempoDoBanco = Duration(minutes: 15);
+
+  Future<SituacaoDoBanco> situacaoDoBanco() async =>
+      SituacaoDoBanco.fromJson(await _enviar('GET', '/api/banco') as Map<String, dynamic>);
+
+  Future<BackupDoBanco> fazerBackup() async => BackupDoBanco.fromJson(
+      await _enviar('POST', '/api/banco/backups', tempo: _tempoDoBanco) as Map<String, dynamic>);
+
+  /// Confere as tabelas e todos os arquivos de backup. Pode levar um tempo.
+  Future<VerificacaoDoBanco> verificarBanco() async => VerificacaoDoBanco.fromJson(
+      await _enviar('POST', '/api/banco/verificacao', tempo: _tempoDoBanco) as Map<String, dynamic>);
+
+  Future<RestauracaoPreparada> prepararRestauracao(String nome) async => RestauracaoPreparada.fromJson(
+      await _enviar('POST', '/api/banco/restauracao/preparar', corpo: {'nome': nome}) as Map<String, dynamic>);
+
+  /// O arquivo do backup, para salvar uma cópia neste computador (pendrive, nuvem).
+  Future<Uint8List> baixarBackup(String nome) async {
+    final uri = _base.replace(path: '/api/banco/backups/${Uri.encodeComponent(nome)}');
+    final http.Response resposta;
+    try {
+      resposta = await _http.get(uri, headers: {if (token != null) 'Authorization': 'Bearer $token'})
+          .timeout(const Duration(minutes: 5));
+    } on Exception {
+      throw const ApiException('Não foi possível falar com o servidor. A API está rodando?');
+    }
+    if (resposta.statusCode == 200) return resposta.bodyBytes;
+    if (resposta.statusCode == 401 && token != null) aoSessaoExpirar?.call();
+    throw ApiException(_mensagemDeErro(utf8.decode(resposta.bodyBytes), resposta.statusCode),
+        status: resposta.statusCode);
+  }
+
+  // ------------------------------------------- contas a pagar e devoluções
+  // (no fim da classe de propósito: a branch do coletor mexe no meio dela)
+
+  Future<List<ContaAPagar>> listarContas({
+    FiltroDeContas filtro = FiltroDeContas.emAberto,
+    DateTime? de,
+    DateTime? ate,
+    String? fornecedorId,
+    String? notaId,
+    String? busca,
+    String? pedidoId,
+  }) async {
+    final lista = await _enviar('GET', '/api/contas-a-pagar', consulta: {
+      'pedidoId': ?pedidoId,
+      'situacao': filtro.api,
+      if (de != null) 'de': dataIso(de),
+      if (ate != null) 'ate': dataIso(ate),
+      'fornecedorId': ?fornecedorId,
+      'notaId': ?notaId,
+      if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
+    }) as List<dynamic>;
+    return [for (final c in lista) ContaAPagar.fromJson(c as Map<String, dynamic>)];
+  }
+
+  Future<ContaAPagar> buscarConta(String id) async =>
+      ContaAPagar.fromJson(await _enviar('GET', '/api/contas-a-pagar/$id') as Map<String, dynamic>);
+
+  Future<ResumoDeContas> resumoDeContas() async =>
+      ResumoDeContas.fromJson(await _enviar('GET', '/api/contas-a-pagar/resumo') as Map<String, dynamic>);
+
+  /// Lança (sem id) ou altera (com id) uma conta.
+  Future<ContaAPagar> salvarConta(Map<String, Object?> dados, {String? id}) async => ContaAPagar.fromJson(
+      await _enviar(id == null ? 'POST' : 'PUT', id == null ? '/api/contas-a-pagar' : '/api/contas-a-pagar/$id',
+          corpo: dados) as Map<String, dynamic>);
+
+  Future<void> excluirConta(String id) => _enviar('DELETE', '/api/contas-a-pagar/$id');
+
+  Future<ContaAPagar> pagarConta(String id, Map<String, Object?> pagamento) async => ContaAPagar.fromJson(
+      await _enviar('POST', '/api/contas-a-pagar/$id/pagamentos', corpo: pagamento) as Map<String, dynamic>);
+
+  Future<ContaAPagar> desfazerPagamento(String contaId, int pagamentoId) async => ContaAPagar.fromJson(
+      await _enviar('DELETE', '/api/contas-a-pagar/$contaId/pagamentos/$pagamentoId') as Map<String, dynamic>);
+
+  /// Recebe a nota com o que foi contado (na unidade da loja). O que faltou
+  /// vira devolução e abate as contas da nota.
+  Future<Nota> receberNotaContada(String id, Map<int, double> contados, {String? motivo}) async => Nota.fromJson(
+      await _enviar('POST', '/api/notas/$id/receber', corpo: {
+        'itens': [
+          for (final e in contados.entries) {'numeroItem': e.key, 'quantidadeNaLoja': e.value},
+        ],
+        if (motivo != null && motivo.trim().isNotEmpty) 'motivoDaDevolucao': motivo.trim(),
+      }) as Map<String, dynamic>);
+
+  Future<List<Devolucao>> listarDevolucoes({StatusDaDevolucao? status, String? notaId}) async {
+    final lista = await _enviar('GET', '/api/devolucoes', consulta: {
+      if (status != null) 'status': status.api,
+      'notaId': ?notaId,
+    }) as List<dynamic>;
+    return [for (final d in lista) Devolucao.fromJson(d as Map<String, dynamic>)];
+  }
+
+  Future<Devolucao> buscarDevolucao(String id) async =>
+      Devolucao.fromJson(await _enviar('GET', '/api/devolucoes/$id') as Map<String, dynamic>);
+
+  Future<Devolucao> registrarEmissaoDaDevolucao(String id, int numero, {String? chave}) async => Devolucao.fromJson(
+      await _enviar('POST', '/api/devolucoes/$id/emissao', corpo: {
+        'numero': numero,
+        if (chave != null && chave.trim().isNotEmpty) 'chave': chave.replaceAll(RegExp(r'\D'), ''),
+      }) as Map<String, dynamic>);
+
+  Future<Devolucao> cancelarDevolucao(String id) async =>
+      Devolucao.fromJson(await _enviar('POST', '/api/devolucoes/$id/cancelar') as Map<String, dynamic>);
+
+  // ------------------------------------------- pedidos de compra
+
+  /// As notas de um fornecedor (para ligar uma conta à nota).
+  Future<List<Nota>> listarNotasDoFornecedor(String fornecedorId) async {
+    final lista = await _enviar('GET', '/api/notas', consulta: {'fornecedorId': fornecedorId}) as List<dynamic>;
+    return [for (final n in lista) Nota.fromJson(n as Map<String, dynamic>)];
+  }
+
+  Future<List<Pedido>> listarPedidos({StatusDoPedido? status, String? fornecedorId}) async {
+    final lista = await _enviar('GET', '/api/pedidos-de-compra', consulta: {
+      if (status != null) 'status': status.api,
+      'fornecedorId': ?fornecedorId,
+    }) as List<dynamic>;
+    return [for (final p in lista) Pedido.fromJson(p as Map<String, dynamic>)];
+  }
+
+  Future<Pedido> buscarPedido(String id) async =>
+      Pedido.fromJson(await _enviar('GET', '/api/pedidos-de-compra/$id') as Map<String, dynamic>);
+
+  /// A tabela do fornecedor: o que dá para pedir dele, com o último preço pago.
+  Future<List<ItemDoCatalogo>> catalogoDoFornecedor(String fornecedorId) async {
+    final lista = await _enviar('GET', '/api/pedidos-de-compra/catalogo/$fornecedorId') as List<dynamic>;
+    return [for (final i in lista) ItemDoCatalogo.fromJson(i as Map<String, dynamic>)];
+  }
+
+  /// Cria (sem id) ou altera (com id) um pedido.
+  Future<Pedido> salvarPedido(Map<String, Object?> dados, {String? id}) async => Pedido.fromJson(
+      await _enviar(id == null ? 'POST' : 'PUT', id == null ? '/api/pedidos-de-compra' : '/api/pedidos-de-compra/$id',
+          corpo: dados) as Map<String, dynamic>);
+
+  Future<Pedido> marcarPedidoComoEnviado(String id) async =>
+      Pedido.fromJson(await _enviar('POST', '/api/pedidos-de-compra/$id/enviar') as Map<String, dynamic>);
+
+  Future<Pedido> cancelarPedido(String id) async =>
+      Pedido.fromJson(await _enviar('POST', '/api/pedidos-de-compra/$id/cancelar') as Map<String, dynamic>);
+
+  Future<void> excluirPedido(String id) => _enviar('DELETE', '/api/pedidos-de-compra/$id');
 }

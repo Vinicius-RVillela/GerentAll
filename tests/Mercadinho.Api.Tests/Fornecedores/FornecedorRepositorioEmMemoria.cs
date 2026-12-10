@@ -49,6 +49,10 @@ public class FornecedorRepositorioEmMemoria : IFornecedorRepositorio
 
     public Task<bool> TemNotasAsync(Guid id, CancellationToken ct) => Task.FromResult(ComNotas.Contains(id));
 
+    public HashSet<Guid> ComContas { get; } = [];
+
+    public Task<bool> TemContasAsync(Guid id, CancellationToken ct) => Task.FromResult(ComContas.Contains(id));
+
     public Task ApagarAsync(Fornecedor fornecedor, CancellationToken ct)
     {
         _dados.Remove(fornecedor);

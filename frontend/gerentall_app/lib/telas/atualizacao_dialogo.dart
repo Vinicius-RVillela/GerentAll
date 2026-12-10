@@ -207,11 +207,15 @@ class _AtualizacaoDialogoState extends State<AtualizacaoDialogo> {
 
 /// O que o atualizador deixou da última vez (sucesso ou volta à versão
 /// anterior). Lido uma vez só, quando o programa abre.
-String? lerResultadoDaUltimaAtualizacao() {
+String? lerResultadoDaUltimaAtualizacao() => lerResultadoDoScript('atualizacao');
+
+/// O que o atualizador.sh ou o restaurador.sh deixou em
+/// `<base>/<pasta>/ultimo-resultado.json`. Lido uma vez só: vira `.lido`.
+String? lerResultadoDoScript(String pasta) {
   try {
-    // Instalado: <base>/app/gerentall_app; o resultado fica em <base>/atualizacao.
+    // Instalado: <base>/app/gerentall_app.
     final base = File(Platform.resolvedExecutable).parent.parent.path;
-    final arquivo = File('$base/atualizacao/ultimo-resultado.json');
+    final arquivo = File('$base/$pasta/ultimo-resultado.json');
     if (!arquivo.existsSync()) return null;
     final texto = arquivo.readAsStringSync();
     arquivo.renameSync('${arquivo.path}.lido');

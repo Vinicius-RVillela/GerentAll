@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using Mercadinho.Api.Tests.Categorias;
+using Mercadinho.Api.Tests.Compras;
 using Mercadinho.Api.Tests.Estoque;
+using Mercadinho.Api.Tests.Financeiro;
 using Mercadinho.Api.Tests.Fornecedores;
 using Mercadinho.Api.Tests.Produtos;
 using Mercadinho.Application.Categorias;
+using Mercadinho.Application.Compras;
 using Mercadinho.Application.Estoque;
+using Mercadinho.Application.Financeiro;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Notas;
@@ -77,25 +81,37 @@ public class LeitorDeNfeTests
     }
 }
 
-public class NotasApiTests : IDisposable
+public partial class NotasApiTests : IDisposable
 {
     private readonly ApiFactory _factory = new();
     private readonly HttpClient _client;
     private readonly EstoqueRepositorioEmMemoria _estoque = new();
     private readonly NotaRepositorioEmMemoria _notas = new();
+    private readonly FornecedorRepositorioEmMemoria _fornecedores = new();
+    private readonly ContaAPagarRepositorioEmMemoria _contas;
+    private readonly DevolucaoRepositorioEmMemoria _devolucoes;
+    private readonly ProdutoRepositorioEmMemoria _produtos = new();
+    private readonly PedidoDeCompraRepositorioEmMemoria _pedidos;
 
     public HttpClient Cliente => _client;
 
     public NotasApiTests()
     {
+        _contas = new ContaAPagarRepositorioEmMemoria(_notas, _fornecedores);
+        _devolucoes = new DevolucaoRepositorioEmMemoria(_notas);
+        _pedidos = new PedidoDeCompraRepositorioEmMemoria(_notas, _fornecedores, _produtos);
+        _contas.Pedidos = _pedidos;
         var app = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
         {
-            s.AddSingleton<IProdutoRepositorio, ProdutoRepositorioEmMemoria>();
+            s.AddSingleton<IProdutoRepositorio>(_produtos);
             s.AddSingleton<ICategoriaRepositorio, CategoriaRepositorioEmMemoria>();
-            s.AddSingleton<IFornecedorRepositorio, FornecedorRepositorioEmMemoria>();
+            s.AddSingleton<IFornecedorRepositorio>(_fornecedores);
             s.AddSingleton<ILojaRepositorio, LojaRepositorioEmMemoria>();
             s.AddSingleton<IEstoqueRepositorio>(_estoque);
             s.AddSingleton<INotaRepositorio>(_notas);
+            s.AddSingleton<IContaAPagarRepositorio>(_contas);
+            s.AddSingleton<IDevolucaoRepositorio>(_devolucoes);
+            s.AddSingleton<IPedidoDeCompraRepositorio>(_pedidos);
         }));
         _client = app.CreateClient();
         _client.DefaultRequestHeaders.Authorization = ApiFactory.CabecalhoDeAdmin(app.Services);

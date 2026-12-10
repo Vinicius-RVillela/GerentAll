@@ -16,11 +16,13 @@ public class NotaRepositorio(AppDbContext db) : INotaRepositorio
     public Task<NotaDeEntrada?> BuscarAsync(Guid id, CancellationToken ct) =>
         db.Notas.Include(n => n.Itens).Include(n => n.Fornecedor).FirstOrDefaultAsync(n => n.Id == id, ct);
 
-    public async Task<List<NotaResumida>> ListarAsync(StatusDaNota? status, CancellationToken ct)
+    public async Task<List<NotaResumida>> ListarAsync(StatusDaNota? status, CancellationToken ct, Guid? fornecedorId = null)
     {
         var consulta = db.Notas.AsNoTracking().Include(n => n.Fornecedor).AsQueryable();
         if (status is { } s)
             consulta = consulta.Where(n => n.Status == s);
+        if (fornecedorId is { } fid)
+            consulta = consulta.Where(n => n.FornecedorId == fid);
         // Os itens não vêm: a lista só mostra quantos são (um COUNT no banco).
         var lista = await consulta.OrderByDescending(n => n.ImportadaEm).Take(500)
             .Select(n => new { Nota = n, Itens = n.Itens.Count() })
