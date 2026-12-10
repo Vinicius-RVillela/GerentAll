@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Mercadinho.Api.Tests.Categorias;
 using Mercadinho.Api.Tests.Fornecedores;
 using Mercadinho.Api.Tests.Produtos;
@@ -85,7 +86,7 @@ public class EstoqueApiTests : IDisposable
         var extrato = await _client.GetFromJsonAsync<List<MovimentacaoDto>>($"{rota}/movimentacoes");
         Assert.Equal([TipoDeMovimentacao.Ajuste, TipoDeMovimentacao.Avaria, TipoDeMovimentacao.Entrada],
             extrato!.Select(m => m.Tipo));
-        Assert.Equal([25m, 28m, 30m], extrato.Select(m => m.SaldoDepois));
+        Assert.Equal([25m, 28m, 30m], extrato!.Select(m => m.SaldoDepois));
     }
 
     [Fact]
@@ -108,6 +109,142 @@ public class EstoqueApiTests : IDisposable
             await Detalhe(await _client.PostAsJsonAsync($"{rota}/venda", new VendaRequest(7, LoteId: lote.Id))));
         Assert.Equal("Só há 11 em estoque.",
             await Detalhe(await _client.PostAsJsonAsync($"{rota}/venda", new VendaRequest(12))));
+    }
+
+    private async Task<DevolucaoDeClienteDto> Devolver(NovaDevolucaoRequest dados)
+    {
+        var r = await _client.PostAsJsonAsync("/api/estoque/devolucoes", dados);
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+        return (await r.Content.ReadFromJsonAsync<DevolucaoDeClienteDto>())!;
+    }
+
+    private Task<HttpResponseMessage> TentarDevolver(Guid vendaId, params ItemDevolvidoRequest[] itens) =>
+        _client.PostAsJsonAsync("/api/estoque/devolucoes",
+            new NovaDevolucaoRequest(vendaId, FormaDeRessarcimento.Dinheiro, "Cliente devolveu", itens));
+
+    [Fact]
+    public async Task Devolucao_de_cliente_devolve_saldo_calcula_o_valor_e_respeita_o_limite()
+    {
+        var leite = await Produto();
+        var rota = $"/api/estoque/{leite.Id}";
+        await Post($"{rota}/entrada", new EntradaRequest(10, LoteCodigo: "L1"));
+        var lote = Assert.Single((await _client.GetFromJsonAsync<List<LoteDto>>($"{rota}/lotes"))!);
+
+        // 5 leites por R$ 29,95 (R$ 5,99 cada).
+        var vendaId = Guid.NewGuid();
+        _estoque.VendasParaDevolucao[(vendaId, leite.Id)] = new DadosVendaParaDevolucao(
+            Finalizada: true, ProdutoEstaNaVenda: true, QuantidadeVendida: 5, QuantidadeJaDevolvida: 0,
+            LotesDaVenda: [lote.Id], ValorPago: 29.95m, VendaNumero: 1532);
+
+        // 1ª devolução parcial (3 de 5): volta para o saldo e para o lote, e o cliente recebe 3 × 5,99.
+        var dev1 = await Devolver(new NovaDevolucaoRequest(vendaId, FormaDeRessarcimento.Pix, "Cliente comprou errado",
+            [new ItemDevolvidoRequest(leite.Id, 3, lote.Id)]));
+        Assert.Equal(17.97m, dev1.Valor);
+        Assert.Equal(FormaDeRessarcimento.Pix, dev1.Ressarcimento);
+        Assert.Equal(1532, dev1.VendaNumero);
+        Assert.Equal(3, Assert.Single(dev1.Itens).Quantidade);
+        Assert.Equal(13, Assert.Single((await _client.GetFromJsonAsync<List<LoteDto>>($"{rota}/lotes"))!).Saldo);
+        var mov = Assert.Single(_estoque.Movimentacoes, m => m.Tipo == TipoDeMovimentacao.DevolucaoCliente);
+        Assert.Equal(dev1.Id, mov.DevolucaoDeClienteId);
+
+        // Acima do que sobrou (2 de 5): recusa e não grava nada.
+        var excedente = await TentarDevolver(vendaId, new ItemDevolvidoRequest(leite.Id, 3));
+        Assert.Equal(HttpStatusCode.BadRequest, excedente.StatusCode);
+        Assert.Contains("só dá para devolver 2", await Detalhe(excedente));
+
+        var dev2 = await Devolver(new NovaDevolucaoRequest(vendaId, FormaDeRessarcimento.Credito, "Restante",
+            [new ItemDevolvidoRequest(leite.Id, 2)]));
+        Assert.Equal(11.98m, dev2.Valor);
+        Assert.Equal(15, _estoque.Movimentacoes.Where(m => m.ProdutoId == leite.Id).Sum(m => m.Quantidade));
+
+        // Venda que saiu de outro lote: não volta para o L1.
+        var deOutroLote = Guid.NewGuid();
+        _estoque.VendasParaDevolucao[(deOutroLote, leite.Id)] = new DadosVendaParaDevolucao(
+            true, true, 5, 0, LotesDaVenda: [Guid.NewGuid()], ValorPago: 29.95m);
+        var loteErrado = await TentarDevolver(deOutroLote, new ItemDevolvidoRequest(leite.Id, 1, lote.Id));
+        Assert.Equal(HttpStatusCode.BadRequest, loteErrado.StatusCode);
+        Assert.Equal("Leite integral 1L não saiu deste lote nesta venda.", await Detalhe(loteErrado));
+    }
+
+    [Fact]
+    public async Task Devolucao_com_varios_produtos_e_tudo_ou_nada()
+    {
+        var leite = await Produto();
+        var queijo = await Produto("Queijo muçarela", Unidade.KG);
+        var vendaId = Guid.NewGuid();
+        _estoque.VendasParaDevolucao[(vendaId, leite.Id)] = new DadosVendaParaDevolucao(true, true, 2, 0, ValorPago: 11.98m);
+        _estoque.VendasParaDevolucao[(vendaId, queijo.Id)] = new DadosVendaParaDevolucao(true, true, 0.5m, 0, ValorPago: 31.50m);
+
+        // O queijo passa do limite: o leite, que vinha antes, também não volta.
+        var recusada = await TentarDevolver(vendaId,
+            new ItemDevolvidoRequest(leite.Id, 1), new ItemDevolvidoRequest(queijo.Id, 0.6m));
+        Assert.Equal(HttpStatusCode.BadRequest, recusada.StatusCode);
+        Assert.Empty(_estoque.Movimentacoes.Where(m => m.Tipo == TipoDeMovimentacao.DevolucaoCliente));
+        Assert.Empty(_estoque.Devolucoes);
+
+        var dev = await Devolver(new NovaDevolucaoRequest(vendaId, FormaDeRessarcimento.Troca, "Veio errado",
+            [new ItemDevolvidoRequest(leite.Id, 1), new ItemDevolvidoRequest(queijo.Id, 0.25m)]));
+        Assert.Equal(5.99m + 15.75m, dev.Valor);
+        Assert.Equal(2, dev.Itens.Count);
+
+        var repetido = await TentarDevolver(vendaId, new ItemDevolvidoRequest(leite.Id, 1), new ItemDevolvidoRequest(leite.Id, 1));
+        Assert.Equal(HttpStatusCode.BadRequest, repetido.StatusCode);
+
+        var hoje = DateOnly.FromDateTime(DateTime.Now);
+        var historico = await _client.GetFromJsonAsync<List<DevolucaoDeClienteDto>>(
+            $"/api/estoque/devolucoes?de={hoje.AddDays(-1):yyyy-MM-dd}&ate={hoje.AddDays(1):yyyy-MM-dd}");
+        Assert.Equal(dev.Id, Assert.Single(historico!).Id);
+
+        var semItens = await _client.PostAsJsonAsync("/api/estoque/devolucoes",
+            new NovaDevolucaoRequest(vendaId, FormaDeRessarcimento.Dinheiro, "x", []));
+        Assert.Equal("Diga quanto voltou de pelo menos um produto.", await Detalhe(semItens));
+        var periodoInvertido = await _client.GetAsync("/api/estoque/devolucoes?de=2026-12-09&ate=2026-12-01");
+        Assert.Equal(HttpStatusCode.BadRequest, periodoInvertido.StatusCode);
+    }
+
+    [Fact]
+    public async Task Venda_pelo_numero_traz_o_que_ainda_da_para_devolver()
+    {
+        var leite = await Produto();
+        var loteId = Guid.NewGuid();
+        _estoque.VendasPorNumero[1532] = new VendaParaDevolucaoDto(
+            Guid.NewGuid(), 1532, SituacaoDaVenda.Finalizada, new DateTime(2026, 12, 8, 15, 0, 0, DateTimeKind.Utc), 29.95m,
+            [new ItemParaDevolucaoDto(leite.Id, leite.Codigo, leite.Nome, Unidade.UN, 5, 2, 29.95m, loteId, "L1", null)]);
+
+        var venda = await _client.GetFromJsonAsync<JsonElement>("/api/estoque/vendas/1532");
+        Assert.Equal("Finalizada", venda.GetProperty("situacao").GetString());
+        Assert.True(venda.GetProperty("podeDevolver").GetBoolean());
+        var item = Assert.Single(venda.GetProperty("itens").EnumerateArray().ToList());
+        Assert.Equal(3m, item.GetProperty("disponivel").GetDecimal());
+        Assert.Equal(loteId, item.GetProperty("loteId").GetGuid());
+        Assert.Equal("UN", item.GetProperty("unidade").GetString());
+
+        var outra = await _client.GetAsync("/api/estoque/vendas/9999");
+        Assert.Equal(HttpStatusCode.NotFound, outra.StatusCode);
+        Assert.Equal("Venda nº 9999 não encontrada.", await Detalhe(outra));
+    }
+
+    [Fact]
+    public async Task Devolucao_recusa_venda_inexistente_nao_finalizada_ou_sem_o_produto()
+    {
+        var leite = await Produto();
+
+        var respInexistente = await TentarDevolver(Guid.NewGuid(), new ItemDevolvidoRequest(leite.Id, 1));
+        Assert.Equal(HttpStatusCode.NotFound, respInexistente.StatusCode);
+
+        var vendaAberta = Guid.NewGuid();
+        _estoque.VendasParaDevolucao[(vendaAberta, leite.Id)] = new DadosVendaParaDevolucao(
+            Finalizada: false, ProdutoEstaNaVenda: true, QuantidadeVendida: 5, QuantidadeJaDevolvida: 0);
+        var respAberta = await TentarDevolver(vendaAberta, new ItemDevolvidoRequest(leite.Id, 1));
+        Assert.Equal(HttpStatusCode.BadRequest, respAberta.StatusCode);
+        Assert.Equal("Só é possível devolver itens de uma venda finalizada.", await Detalhe(respAberta));
+
+        var vendaOutroProduto = Guid.NewGuid();
+        _estoque.VendasParaDevolucao[(vendaOutroProduto, leite.Id)] = new DadosVendaParaDevolucao(
+            Finalizada: true, ProdutoEstaNaVenda: false, QuantidadeVendida: 0, QuantidadeJaDevolvida: 0);
+        var respOutroProduto = await TentarDevolver(vendaOutroProduto, new ItemDevolvidoRequest(leite.Id, 1));
+        Assert.Equal(HttpStatusCode.BadRequest, respOutroProduto.StatusCode);
+        Assert.Equal("Leite integral 1L não consta na venda informada.", await Detalhe(respOutroProduto));
     }
 
     [Fact]

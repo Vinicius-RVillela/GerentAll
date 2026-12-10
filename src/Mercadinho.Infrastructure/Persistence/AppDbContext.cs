@@ -1,5 +1,6 @@
 using System.Data;
 using Mercadinho.Application.Comum;
+using Mercadinho.Domain.Clientes;
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Estoque;
 using Mercadinho.Domain.Notas;
@@ -14,11 +15,13 @@ namespace Mercadinho.Infrastructure.Persistence;
 public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual? usuario = null) : DbContext(options)
 {
     public DbSet<Fornecedor> Fornecedores => Set<Fornecedor>();
+    public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Categoria> Categorias => Set<Categoria>();
     public DbSet<Produto> Produtos => Set<Produto>();
     public DbSet<Lote> Lotes => Set<Lote>();
     public DbSet<NotaDeEntrada> Notas => Set<NotaDeEntrada>();
     public DbSet<MovimentacaoDeEstoque> Movimentacoes => Set<MovimentacaoDeEstoque>();
+    public DbSet<DevolucaoDeCliente> DevolucoesDeCliente => Set<DevolucaoDeCliente>();
     public DbSet<Loja> Lojas => Set<Loja>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<RegistroDeAcesso> RegistrosDeAcesso => Set<RegistroDeAcesso>();
@@ -90,6 +93,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
         ["uq_fornecedor_codigo"] = "Outro fornecedor acabou de pegar este código. Tente salvar de novo.",
         ["uq_categoria_nome"] = "Já existe uma categoria com este nome.",
         ["uq_usuario_email"] = "Já existe um usuário com este e-mail.",
+        ["uq_cliente_cpf"] = "Já existe um cliente com este CPF.",
+        ["uq_cliente_codigo"] = "Outro cliente acabou de pegar este código. Tente salvar de novo.",
     };
 
     /// <summary>

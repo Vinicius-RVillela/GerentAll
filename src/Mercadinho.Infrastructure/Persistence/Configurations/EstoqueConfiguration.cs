@@ -2,6 +2,7 @@ using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Estoque;
 using Mercadinho.Domain.Notas;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -67,7 +68,39 @@ public class MovimentacaoDeEstoqueConfiguration : IEntityTypeConfiguration<Movim
         builder.Property(m => m.Motivo).HasColumnName("motivo").HasMaxLength(MovimentacaoDeEstoque.TamanhoMaximoMotivo);
         builder.Property(m => m.NotaEntradaId).HasColumnName("nota_entrada_id");
         builder.HasOne<NotaDeEntrada>().WithMany().HasForeignKey(m => m.NotaEntradaId);
+
+        // Sem HasOne: o domínio ainda não tem a entidade Venda. A chave
+        // estrangeira fk_mov_venda é conferida pelo banco.
+        builder.Property(m => m.VendaId).HasColumnName("venda_id");
+        builder.Property(m => m.DevolucaoDeClienteId).HasColumnName("devolucao_cliente_id");
+
         builder.Property(m => m.UsuarioId).HasColumnName("usuario_id");
         builder.Property(m => m.OcorridoEm).HasColumnName("ocorrido_em").HasConversion(Datas.Utc);
+    }
+}
+
+public class DevolucaoDeClienteConfiguration : IEntityTypeConfiguration<DevolucaoDeCliente>
+{
+    public void Configure(EntityTypeBuilder<DevolucaoDeCliente> builder)
+    {
+        builder.ToTable("devolucao_cliente");
+        builder.HasKey(d => d.Id);
+        builder.Property(d => d.Id).HasColumnName("id");
+
+        // AUTO_INCREMENT no banco: o EF não manda e lê de volta depois do INSERT.
+        var numero = builder.Property(d => d.Numero).HasColumnName("numero").ValueGeneratedOnAdd();
+        numero.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+        // Sem HasOne: o domínio ainda não tem a entidade Venda (fk_devolucao_cliente_venda é do banco).
+        builder.Property(d => d.VendaId).HasColumnName("venda_id");
+        builder.Property(d => d.Ressarcimento).HasColumnName("ressarcimento").HasConversion<string>().HasMaxLength(10);
+        builder.Property(d => d.Valor).HasColumnName("valor").HasPrecision(12, 2);
+        builder.Property(d => d.Motivo).HasColumnName("motivo").HasMaxLength(MovimentacaoDeEstoque.TamanhoMaximoMotivo);
+        builder.Property(d => d.UsuarioId).HasColumnName("usuario_id");
+        builder.Property(d => d.OcorridaEm).HasColumnName("ocorrida_em").HasConversion(Datas.Utc);
+
+        // Os itens são as linhas do livro-razão: gravam junto com a devolução.
+        builder.HasMany(d => d.Itens).WithOne().HasForeignKey(m => m.DevolucaoDeClienteId);
+        builder.Navigation(d => d.Itens).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

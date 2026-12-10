@@ -1,7 +1,7 @@
 // RASCUNHO. Os dados entre colchetes precisam ser preenchidos, e os textos
 // devem passar por revisão jurídica antes de o GerentAll ser vendido.
 
-const String dataDosTextos = '29/11/2026';
+const String dataDosTextos = '09/12/2026';
 
 /// Um trecho dos textos: título e parágrafos.
 class Secao {
@@ -14,7 +14,7 @@ const List<Secao> politicaDePrivacidade = [
   Secao('Quem cuida dos seus dados',
       'O GerentAll é fornecido por [NOME DA EMPRESA], CNPJ [CNPJ], que é a '
       'controladora dos dados de quem usa o sistema (art. 5º, VI, da LGPD). '
-      'Os dados que cada mercadinho cadastra (fornecedores, produtos, vendas) '
+      'Os dados que cada mercadinho cadastra (fornecedores, clientes, produtos, vendas) '
       'são do mercadinho; o GerentAll trata esses dados em nome dele, como operador.'),
   Secao('Quais dados guardamos',
       '• Usuários do sistema: nome, e-mail, perfil de acesso e a senha guardada '
@@ -24,6 +24,12 @@ const List<Secao> politicaDePrivacidade = [
       '• Cadastros do mercadinho: fornecedores (CNPJ ou, se for pessoa física, CPF; '
       'razão social ou nome; nome fantasia; telefone e e-mail comerciais; endereço '
       'fiscal e dados de tributação) e categorias de produtos.\n'
+      '• Clientes do mercadinho: nome, CPF (opcional), endereço, se está bloqueado '
+      'por motivo financeiro (e o motivo), o desconto combinado e um código de 4 letras '
+      'e números para achar o cliente no caixa. O operador de caixa vê só o nome, a '
+      'cidade, o código, a situação, o desconto e o CPF parcialmente escondido.\n'
+      '• Devoluções de clientes: venda de origem, produtos, valor, como o cliente foi '
+      'ressarcido, motivo e quem registrou. A devolução não guarda dados do cliente.\n'
       '• Notas fiscais de compra: número, chave de acesso, emitente e itens. '
       'O arquivo XML não é guardado, só esses dados.\n'
       '• Histórico: quem mudou o preço ou o cadastro de cada produto e quem fez cada '
@@ -32,6 +38,9 @@ const List<Secao> politicaDePrivacidade = [
       '• Identificar quem entra no sistema e o que pode fazer (execução do contrato, art. 7º, V).\n'
       '• Proteger as contas contra tentativas de invasão, bloqueando após várias '
       'senhas erradas (legítimo interesse e segurança, art. 7º, IX, e art. 46).\n'
+      '• Cadastro de clientes do mercadinho: identificar o cliente no caixa, aplicar o '
+      'desconto combinado e avisar quando a compra a prazo está bloqueada (execução de '
+      'contrato e proteção do crédito, art. 7º, V e X).\n'
       '• Enviar o código de troca de senha para o e-mail cadastrado.\n'
       'Não vendemos dados e não usamos os dados para publicidade.'),
   Secao('Com quem compartilhamos',
@@ -51,7 +60,10 @@ const List<Secao> politicaDePrivacidade = [
       'arquivo no servidor (sem serviço de e-mail), o arquivo é apagado em 7 dias.\n'
       '• Fornecedores e notas fiscais: enquanto o mercadinho precisar guardar as notas '
       '(obrigação fiscal de 5 anos). Fornecedor sem nota importada pode ser apagado '
-      'a pedido dele.'),
+      'a pedido dele.\n'
+      '• Clientes: enquanto o mercadinho mantiver o cadastro. Gerente ou administrador '
+      'apaga o cliente a pedido dele, e o código deixa de valer.\n'
+      '• Devoluções: junto com as vendas, pelo prazo fiscal de 5 anos.'),
   Secao('Como protegemos',
       'Senhas com hash PBKDF2, acesso só com login, bloqueio após 5 senhas erradas, '
       'limite de tentativas por minuto e registro de cada acesso. Trocar a senha '

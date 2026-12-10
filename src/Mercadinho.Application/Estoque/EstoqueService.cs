@@ -9,8 +9,8 @@ namespace Mercadinho.Application.Estoque;
 
 /// <summary>
 /// Estoque: saldo por produto, extrato, lotes e as movimentações feitas à
-/// mão (entrada sem nota, avaria e ajuste de inventário). Entrada por nota
-/// fiscal fica no serviço de notas.
+/// mão (entrada sem nota, avaria, devolução de cliente e ajuste de inventário).
+/// Entrada por nota fiscal fica no serviço de notas.
 /// </summary>
 public class EstoqueService(
     IEstoqueRepositorio estoque,
@@ -137,6 +137,98 @@ public class EstoqueService(
             return m;
         }, ct);
         return await Depois(mov, ct);
+    }
+
+    /// <summary>A venda pelo número que o cliente traz no cupom, com o que ainda dá para devolver.</summary>
+    public async Task<VendaParaDevolucaoDto> VendaParaDevolucaoAsync(long numero, CancellationToken ct) =>
+        await estoque.VendaParaDevolucaoAsync(numero, ct)
+        ?? throw new RecursoNaoEncontradoException($"Venda nº {numero} não encontrada.");
+
+    /// <summary>
+    /// Devolução de cliente: cada produto volta ao estoque (no lote de onde saiu) e
+    /// o valor ressarcido é o que o cliente pagou por aquela quantidade. Tudo numa
+    /// transação, com a venda travada.
+    /// </summary>
+    public async Task<DevolucaoDeClienteDto> DevolverAsync(NovaDevolucaoRequest dados, Guid usuarioId, CancellationToken ct)
+    {
+        if (dados.Itens is not { Count: > 0 })
+            throw new ArgumentException("Diga quanto voltou de pelo menos um produto.", "itens");
+
+        var devolucao = new DevolucaoDeCliente(dados.VendaId, dados.Ressarcimento, dados.Motivo, usuarioId, Agora());
+        var produtosDaDevolucao = new List<(Produto Produto, ItemDevolvidoRequest Item)>();
+        foreach (var item in dados.Itens)
+            produtosDaDevolucao.Add((await Carregar(item.ProdutoId, ct), item));
+
+        var vendaNumero = await estoque.ComVendaTravadaAsync(dados.VendaId, async () =>
+        {
+            long numero = 0;
+            foreach (var (produto, item) in produtosDaDevolucao)
+            {
+                var venda = await estoque.ObterDadosVendaParaDevolucaoAsync(dados.VendaId, produto.Id, ct)
+                    ?? throw new RecursoNaoEncontradoException("Venda não encontrada.");
+                numero = venda.VendaNumero;
+                ConferirVenda(produto, item.Quantidade, venda);
+                var lote = await LoteDaDevolucao(produto, item.LoteId, venda, ct);
+
+                var valor = decimal.Round(item.Quantidade * venda.ValorPago / venda.QuantidadeVendida, 2,
+                    MidpointRounding.AwayFromZero);
+                devolucao.Devolver(produto, item.Quantidade, valor, lote);
+            }
+
+            estoque.Adicionar(devolucao);
+            await estoque.SalvarAsync(ct);
+            return numero;
+        }, ct);
+
+        return new DevolucaoDeClienteDto(
+            devolucao.Id, devolucao.Numero, vendaNumero, devolucao.Ressarcimento, devolucao.Valor, devolucao.Motivo,
+            null, devolucao.OcorridaEm,
+            [.. produtosDaDevolucao.Select(p => new ItemDevolvidoDto(p.Produto.Codigo, p.Produto.Nome, p.Produto.Unidade,
+                p.Item.Quantidade, devolucao.Itens.First(m => m.ProdutoId == p.Produto.Id).Lote?.Codigo))]);
+    }
+
+    /// <summary>As devoluções de cliente entre os dois dias (no horário da loja), da mais nova para a mais antiga.</summary>
+    public Task<List<DevolucaoDeClienteDto>> DevolucoesAsync(DateOnly de, DateOnly ate, CancellationToken ct)
+    {
+        if (ate < de)
+            throw new ArgumentException("A data final vem antes da inicial.", nameof(ate));
+        if (ate.DayNumber - de.DayNumber > 366)
+            throw new ArgumentException("Escolha um período de até um ano.", nameof(ate));
+
+        var fuso = relogio.LocalTimeZone;
+        DateTime Utc(DateOnly dia) => TimeZoneInfo.ConvertTimeToUtc(dia.ToDateTime(TimeOnly.MinValue), fuso);
+        return estoque.DevolucoesAsync(Utc(de), Utc(ate.AddDays(1)), ct);
+    }
+
+    // A venda precisa estar fechada e ter o produto. Pode ser devolvida em partes,
+    // mas nunca mais do que saiu nela.
+    private static void ConferirVenda(Produto produto, decimal quantidade, DadosVendaParaDevolucao venda)
+    {
+        if (!venda.Finalizada)
+            throw new ArgumentException("Só é possível devolver itens de uma venda finalizada.", "vendaId");
+        if (!venda.ProdutoEstaNaVenda)
+            throw new ArgumentException($"{produto.Nome} não consta na venda informada.", "itens");
+
+        var disponivel = venda.QuantidadeVendida - venda.QuantidadeJaDevolvida;
+        if (quantidade > disponivel)
+            throw new ArgumentException(
+                $"{produto.Nome}: só dá para devolver {disponivel:0.###} (vendido: {venda.QuantidadeVendida:0.###}, " +
+                $"já devolvido: {venda.QuantidadeJaDevolvida:0.###}).", "itens");
+    }
+
+    private async Task<Lote?> LoteDaDevolucao(Produto produto, Guid? loteId, DadosVendaParaDevolucao venda,
+        CancellationToken ct)
+    {
+        if (loteId is not { } id)
+            return null;
+
+        var lote = (await estoque.LotesAsync(produto.Id, false, ct)).FirstOrDefault(l => l.Lote.Id == id)?.Lote
+            ?? throw new ArgumentException("Lote não encontrado neste produto.", "loteId");
+        // O produto volta para o lote de onde saiu, não para outro de outra validade.
+        // Venda sem lote nos itens: devolve sem lote.
+        if (venda.LotesDaVenda is not { } lotesDaVenda || !lotesDaVenda.Contains(lote.Id))
+            throw new ArgumentException($"{produto.Nome} não saiu deste lote nesta venda.", "loteId");
+        return lote;
     }
 
     public async Task<MovimentacaoDto> AjusteAsync(Guid produtoId, AjusteRequest dados, Guid usuarioId, CancellationToken ct)

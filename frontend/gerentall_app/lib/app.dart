@@ -8,6 +8,7 @@ import 'modelos/sessao.dart';
 import 'servidores.dart';
 import 'tema.dart';
 import 'telas/categorias_tela.dart';
+import 'telas/clientes_tela.dart';
 import 'telas/configuracoes_tela.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
@@ -178,6 +179,8 @@ const _destinos = [
   _Destino('Fornecedores', Icons.local_shipping_outlined, Icons.local_shipping),
   _Destino('Categorias', Icons.category_outlined, Icons.category),
   _Destino('Produtos', Icons.inventory_2_outlined, Icons.inventory_2),
+  // O Operador consulta (para o caixa); cadastrar e devolver é de Gestão.
+  _Destino('Clientes', Icons.people_alt_outlined, Icons.people_alt),
   _Destino('Estoque', Icons.warehouse_outlined, Icons.warehouse, area: 'Estoque'),
   // A nota mostra o custo de cada item: só Gestão, até para consultar.
   _Destino('Notas de entrada', Icons.receipt_long_outlined, Icons.receipt_long, area: 'Estoque', acesso: _Acesso.gestao),
@@ -186,7 +189,7 @@ const _destinos = [
 ];
 
 /// Posição da tela de Estoque no menu (os alertas do Início levam para lá).
-const _estoque = 4;
+const _estoque = 5;
 
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
@@ -230,10 +233,11 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
     1 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     2 => CategoriasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     3 => ProdutosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    4 => ClientesTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _estoque => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
-    5 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    6 => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    7 => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    6 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    7 => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    8 => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 

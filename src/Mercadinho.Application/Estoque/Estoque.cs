@@ -70,12 +70,95 @@ public record AvariaRequest(decimal Quantidade, string Motivo, Guid? LoteId = nu
 
 public record VendaRequest(decimal Quantidade, string? Motivo = null, Guid? LoteId = null);
 
+/// <summary>
+/// Cliente devolveu produtos de uma venda do caixa. Tudo entra numa transação
+/// só: ou voltam todos os itens, ou nenhum. O valor ressarcido quem calcula é a
+/// API, pelo que o cliente pagou.
+/// </summary>
+public record NovaDevolucaoRequest(
+    Guid VendaId,
+    FormaDeRessarcimento Ressarcimento,
+    string Motivo,
+    IReadOnlyList<ItemDevolvidoRequest> Itens);
+
+/// <summary>Um produto que voltou. O lote é o de onde ele saiu na venda (quando saiu de um só).</summary>
+public record ItemDevolvidoRequest(Guid ProdutoId, decimal Quantidade, Guid? LoteId = null);
+
+/// <summary>Uma devolução de cliente, para o histórico.</summary>
+public record DevolucaoDeClienteDto(
+    Guid Id,
+    int Numero,
+    long VendaNumero,
+    FormaDeRessarcimento Ressarcimento,
+    decimal Valor,
+    string Motivo,
+    string? Usuario,
+    // Em UTC.
+    DateTime OcorridaEm,
+    IReadOnlyList<ItemDevolvidoDto> Itens);
+
+public record ItemDevolvidoDto(int ProdutoCodigo, string ProdutoNome, Unidade Unidade, decimal Quantidade, string? LoteCodigo);
+
 /// <summary>Inventário: quanto foi contado na prateleira.</summary>
 public record AjusteRequest(decimal SaldoContado, string Motivo);
 
 public record LoteComSaldo(Lote Lote, decimal Saldo);
 
 public record MovimentacaoLida(MovimentacaoDeEstoque Movimentacao, string? Usuario);
+
+[JsonConverter(typeof(JsonStringEnumConverter<SituacaoDaVenda>))]
+public enum SituacaoDaVenda { Aberta, Finalizada, Cancelada }
+
+/// <summary>
+/// Uma venda do caixa achada pelo número, para a tela de devolução. Cada
+/// produto aparece uma vez, com o total vendido e o que já voltou.
+/// </summary>
+public record VendaParaDevolucaoDto(
+    Guid Id,
+    long Numero,
+    SituacaoDaVenda Situacao,
+    // Quando foi finalizada (ou aberta, se não chegou a fechar), em UTC.
+    DateTime Data,
+    decimal Total,
+    IReadOnlyList<ItemParaDevolucaoDto> Itens)
+{
+    /// <summary>Só venda finalizada tem devolução.</summary>
+    public bool PodeDevolver => Situacao == SituacaoDaVenda.Finalizada;
+}
+
+/// <summary>
+/// Um produto da venda. O lote vem quando todo o produto saiu de um lote só:
+/// a devolução volta para ele.
+/// </summary>
+public record ItemParaDevolucaoDto(
+    Guid ProdutoId,
+    int ProdutoCodigo,
+    string ProdutoNome,
+    Unidade Unidade,
+    decimal Vendido,
+    decimal Devolvido,
+    // O que o cliente pagou pelo produto nesta venda: com o desconto do item e a parte dele no desconto da venda.
+    decimal Valor,
+    Guid? LoteId,
+    string? LoteCodigo,
+    DateOnly? LoteValidade)
+{
+    public decimal Disponivel => Math.Max(0, Vendido - Devolvido);
+}
+
+/// <summary>
+/// O que a devolução precisa saber da venda: se fechou, quanto do produto saiu e já voltou,
+/// de quais lotes ele saiu (vazio: a venda não registrou lote) e quanto o cliente pagou por
+/// tudo o que levou dele (com os descontos).
+/// </summary>
+public record DadosVendaParaDevolucao(
+    bool Finalizada,
+    bool ProdutoEstaNaVenda,
+    decimal QuantidadeVendida,
+    decimal QuantidadeJaDevolvida,
+    IReadOnlyList<Guid>? LotesDaVenda = null,
+    decimal ValorPago = 0,
+    long VendaNumero = 0);
 
 public interface IEstoqueRepositorio
 {
@@ -96,8 +179,20 @@ public interface IEstoqueRepositorio
     /// <summary>As últimas movimentações do produto, da mais nova para a mais antiga.</summary>
     Task<List<MovimentacaoLida>> MovimentacoesAsync(Guid produtoId, int limite, CancellationToken ct);
 
+    /// <summary>A venda e o quanto dela é deste produto, para conferir a devolução. Null: a venda não existe.</summary>
+    Task<DadosVendaParaDevolucao?> ObterDadosVendaParaDevolucaoAsync(Guid vendaId, Guid produtoId, CancellationToken ct);
+
+    /// <summary>A venda do caixa com este número e os produtos dela. Null: não existe.</summary>
+    Task<VendaParaDevolucaoDto?> VendaParaDevolucaoAsync(long numero, CancellationToken ct);
+
+    /// <summary>As devoluções de cliente feitas no período (UTC, [de, ate)), da mais nova para a mais antiga.</summary>
+    Task<List<DevolucaoDeClienteDto>> DevolucoesAsync(DateTime de, DateTime ate, CancellationToken ct);
+
     void Adicionar(MovimentacaoDeEstoque movimentacao);
     void Adicionar(Lote lote);
+
+    /// <summary>Grava a devolução junto com as movimentações dos itens.</summary>
+    void Adicionar(DevolucaoDeCliente devolucao);
 
     /// <summary>
     /// Roda a ação numa transação com a linha do produto travada: quem for
@@ -105,6 +200,12 @@ public interface IEstoqueRepositorio
     /// até a ação gravar.
     /// </summary>
     Task<T> ComProdutoTravadoAsync<T>(Guid produtoId, Func<Task<T>> acao, CancellationToken ct);
+
+    /// <summary>
+    /// O mesmo, travando a linha da venda: duas devoluções da mesma venda ao mesmo
+    /// tempo esperam uma pela outra e não devolvem duas vezes o que saiu.
+    /// </summary>
+    Task<T> ComVendaTravadaAsync<T>(Guid vendaId, Func<Task<T>> acao, CancellationToken ct);
 
     /// <summary>Grava; se o banco recusar por regra (trigger), lança RegraDoBancoException.</summary>
     Task SalvarAsync(CancellationToken ct);

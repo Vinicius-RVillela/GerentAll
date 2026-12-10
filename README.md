@@ -21,6 +21,14 @@ com projeção e um app de celular que funciona como coletor. O programa roda em
 - **Cadastros:** fornecedores (consulta de CNPJ na BrasilAPI, dados fiscais,
   empresa, MEI ou pessoa física), categorias e produtos (código sequencial,
   EAN, unidades UN/KG/L/CX/FD, fornecedor principal, histórico de alterações).
+- **Clientes:** nome, CPF opcional, endereço completo, bloqueio por motivo
+  financeiro e desconto (10, 15, 20% ou personalizado). Cada cliente ganha um
+  código de 4 letras e números, sorteado no cadastro, para o caixa achá-lo.
+  O Operador só consulta, com o CPF parcialmente escondido.
+- **Devolução de cliente:** pelo número do cupom, devolve de uma vez os
+  produtos da venda ao estoque (no lote de onde saíram), com o valor pago,
+  a forma de ressarcimento (dinheiro, Pix, troca ou crédito) e o histórico
+  por período, na aba Clientes.
 - **Estoque como livro-razão:** o saldo não é editável, ele é a soma das
   movimentações (entrada, venda, avaria e ajuste). Cada uma registra quem fez,
   quando e por quê. Há saldo por lote e validade e alertas de estoque mínimo e
@@ -358,7 +366,7 @@ falsa (`MockClient` do pacote `http`).
 
 ## Ainda não feito
 
-- Devolução (ao fornecedor ou do cliente): o banco já tem os tipos, mas a API e as telas não.
+- Devolução ao fornecedor: o banco já tem o tipo, mas a API e a tela não.
 - Tela de banco de dados (backup, restauração e verificação). Hoje só a atualização faz backup.
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
 - Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.

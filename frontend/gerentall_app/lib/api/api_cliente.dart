@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../modelos/cliente.dart';
 import '../modelos/atualizacao.dart';
 import '../modelos/conexao_celular.dart';
 import '../modelos/estoque.dart';
@@ -321,6 +322,56 @@ class ApiCliente {
     final lista = await _enviar('GET', '/api/estoque/$produtoId/lotes') as List<dynamic>;
     return lista.map((l) => LoteDeEstoque.fromJson(l as Map<String, dynamic>)).toList();
   }
+
+  /// A venda do caixa pelo número do cupom, com o que ainda dá para devolver.
+  Future<VendaParaDevolucao> buscarVendaParaDevolucao(int numero) async =>
+      VendaParaDevolucao.fromJson(await _enviar('GET', '/api/estoque/vendas/$numero') as Map<String, dynamic>);
+
+  /// Devolve de uma vez os produtos da venda: ou entram todos no estoque, ou nenhum.
+  Future<DevolucaoFeita> registrarDevolucao({
+    required String vendaId,
+    required FormaDeRessarcimento ressarcimento,
+    required String motivo,
+    required List<({String produtoId, double quantidade, String? loteId})> itens,
+  }) async =>
+      DevolucaoFeita.fromJson(await _enviar('POST', '/api/estoque/devolucoes', corpo: {
+        'vendaId': vendaId,
+        'ressarcimento': ressarcimento.api,
+        'motivo': motivo,
+        'itens': [
+          for (final i in itens) {'produtoId': i.produtoId, 'quantidade': i.quantidade, 'loteId': i.loteId},
+        ],
+      }) as Map<String, dynamic>);
+
+  /// Devoluções feitas entre os dias [de] e [ate] (inclusive), da mais nova para a mais velha.
+  Future<List<DevolucaoFeita>> listarDevolucoes(DateTime de, DateTime ate) async {
+    final lista = await _enviar('GET', '/api/estoque/devolucoes', consulta: {'de': _diaIso(de), 'ate': _diaIso(ate)})
+        as List<dynamic>;
+    return lista.map((d) => DevolucaoFeita.fromJson(d as Map<String, dynamic>)).toList();
+  }
+
+  // ---------------------------------------------------------------- clientes
+
+  /// [busca]: nome, CPF ou o código de 4 letras/números.
+  Future<List<Cliente>> listarClientes({String? busca, FiltroDeCliente filtro = FiltroDeCliente.todos}) async {
+    final lista = await _enviar('GET', '/api/clientes', consulta: {
+      if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
+      if (filtro != FiltroDeCliente.todos) 'filtro': filtro.api,
+    }) as List<dynamic>;
+    return lista.map((c) => Cliente.fromJson(c as Map<String, dynamic>)).toList();
+  }
+
+  Future<Cliente> buscarClientePorCodigo(String codigo) async =>
+      Cliente.fromJson(await _enviar('GET', '/api/clientes/codigo/${Uri.encodeComponent(codigo.trim())}')
+          as Map<String, dynamic>);
+
+  Future<Cliente> criarCliente(Map<String, Object?> dados) async =>
+      Cliente.fromJson(await _enviar('POST', '/api/clientes', corpo: dados) as Map<String, dynamic>);
+
+  Future<Cliente> atualizarCliente(String id, Map<String, Object?> dados) async =>
+      Cliente.fromJson(await _enviar('PUT', '/api/clientes/$id', corpo: dados) as Map<String, dynamic>);
+
+  Future<void> apagarCliente(String id) => _enviar('DELETE', '/api/clientes/$id');
 
   // ---------------------------------------------------- usuários (só o Admin)
 

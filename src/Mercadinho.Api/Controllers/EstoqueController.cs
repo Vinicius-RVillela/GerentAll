@@ -49,6 +49,25 @@ public class EstoqueController(EstoqueService servico, IUsuarioAtual usuario) : 
     public Task<MovimentacaoDto> Venda(Guid produtoId, VendaRequest dados, CancellationToken ct) =>
         servico.VendaAsync(produtoId, dados, usuario.IdObrigatorio(), ct);
 
+    /// <summary>A venda do caixa pelo número do cupom, para a devolução de cliente.</summary>
+    [HttpGet("vendas/{numero:long}")]
+    [Authorize(Roles = Perfis.Gestao)]
+    public Task<VendaParaDevolucaoDto> VendaParaDevolucao(long numero, CancellationToken ct) =>
+        servico.VendaParaDevolucaoAsync(numero, ct);
+
+    /// <summary>Devolução de cliente: os produtos voltam ao estoque e fica registrado como ele foi ressarcido.</summary>
+    [HttpPost("devolucoes")]
+    [Authorize(Roles = Perfis.Gestao)]
+    public Task<DevolucaoDeClienteDto> Devolver(NovaDevolucaoRequest dados, CancellationToken ct) =>
+        servico.DevolverAsync(dados, usuario.IdObrigatorio(), ct);
+
+    /// <summary>Histórico das devoluções de cliente entre os dois dias (inclusive).</summary>
+    [HttpGet("devolucoes")]
+    [Authorize(Roles = Perfis.Gestao)]
+    public Task<List<DevolucaoDeClienteDto>> Devolucoes([FromQuery] DateOnly de, [FromQuery] DateOnly ate,
+        CancellationToken ct) =>
+        servico.DevolucoesAsync(de, ate, ct);
+
     [HttpPost("{produtoId:guid}/ajuste")]
     [Authorize(Roles = Perfis.Gestao)]
     public Task<MovimentacaoDto> Ajuste(Guid produtoId, AjusteRequest dados, CancellationToken ct) =>

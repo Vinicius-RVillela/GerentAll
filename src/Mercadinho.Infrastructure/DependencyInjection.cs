@@ -1,5 +1,6 @@
 using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Categorias;
+using Mercadinho.Application.Clientes;
 using Mercadinho.Application.Estoque;
 using Mercadinho.Application.Fornecedores;
 using Mercadinho.Application.Lojas;
@@ -28,6 +29,7 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(options => options.UseMySQL(conexao.ConnectionString));
 
         services.AddScoped<IFornecedorRepositorio, FornecedorRepositorio>();
+        services.AddScoped<IClienteRepositorio, ClienteRepositorio>();
         services.AddScoped<ICategoriaRepositorio, CategoriaRepositorio>();
         services.AddScoped<ILojaRepositorio, LojaRepositorio>();
         services.AddScoped<IProdutoRepositorio, ProdutoRepositorio>();

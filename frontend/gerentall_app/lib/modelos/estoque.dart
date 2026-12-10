@@ -165,3 +165,97 @@ class LoteDeEstoque {
 
 /// 12 vira "12"; 0.35 vira "0,35"; 4.35 KG vira "4,35".
 String quantidade(double v) => numeroBr(v, casas: 3);
+
+/// KG e L aceitam 0,350; o resto só número inteiro.
+bool aceitaFracao(Unidade u) => u == Unidade.kg || u == Unidade.l;
+
+enum SituacaoDaVenda implements ValorDaApi {
+  aberta('Aberta', 'Aberta'),
+  finalizada('Finalizada', 'Finalizada'),
+  cancelada('Cancelada', 'Cancelada');
+
+  const SituacaoDaVenda(this.api, this.rotulo);
+  @override
+  final String api;
+  @override
+  final String rotulo;
+}
+
+/// Uma venda do caixa achada pelo número do cupom, para a devolução de cliente.
+class VendaParaDevolucao {
+  const VendaParaDevolucao({
+    required this.id,
+    required this.numero,
+    required this.situacao,
+    required this.data,
+    required this.total,
+    required this.itens,
+  });
+
+  final String id;
+  final int numero;
+  final SituacaoDaVenda situacao;
+  final DateTime data;
+  final double total;
+  final List<ItemParaDevolucao> itens;
+
+  /// Só venda finalizada tem devolução.
+  bool get podeDevolver => situacao == SituacaoDaVenda.finalizada;
+
+  factory VendaParaDevolucao.fromJson(Map<String, dynamic> j) => VendaParaDevolucao(
+    id: j['id'] as String,
+    numero: j['numero'] as int,
+    situacao: deApi(SituacaoDaVenda.values, j['situacao']) ?? SituacaoDaVenda.aberta,
+    data: DateTime.parse(j['data'] as String).toLocal(),
+    total: _n(j['total']),
+    itens: [for (final i in j['itens'] as List<dynamic>) ItemParaDevolucao.fromJson(i as Map<String, dynamic>)],
+  );
+}
+
+/// Um produto da venda: quanto saiu, quanto já voltou e o lote (quando saiu de um lote só).
+class ItemParaDevolucao {
+  const ItemParaDevolucao({
+    required this.produtoId,
+    required this.produtoCodigo,
+    required this.produtoNome,
+    required this.unidade,
+    required this.vendido,
+    required this.devolvido,
+    required this.disponivel,
+    required this.valor,
+    this.loteId,
+    this.loteCodigo,
+    this.loteValidade,
+  });
+
+  final String produtoId;
+  final int produtoCodigo;
+  final String produtoNome;
+  final Unidade unidade;
+  final double vendido;
+  final double devolvido;
+  final double disponivel;
+  final double valor;
+  final String? loteId;
+  final String? loteCodigo;
+  final DateTime? loteValidade;
+
+  String get descricaoDoLote => [
+    if (loteCodigo != null) 'Lote $loteCodigo',
+    if (loteValidade != null) 'vence ${dataBr(loteValidade!)}',
+  ].join(' · ');
+
+  factory ItemParaDevolucao.fromJson(Map<String, dynamic> j) => ItemParaDevolucao(
+    produtoId: j['produtoId'] as String,
+    produtoCodigo: j['produtoCodigo'] as int,
+    produtoNome: j['produtoNome'] as String,
+    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    vendido: _n(j['vendido']),
+    devolvido: _n(j['devolvido']),
+    disponivel: _n(j['disponivel']),
+    valor: _n(j['valor']),
+    loteId: j['loteId'] as String?,
+    loteCodigo: j['loteCodigo'] as String?,
+    loteValidade: _data(j['loteValidade']),
+  );
+}

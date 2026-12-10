@@ -16,6 +16,7 @@ using Mercadinho.Application.Produtos;
 using Mercadinho.Application.Relatorios;
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Enums;
+using Mercadinho.Domain.Estoque;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -160,6 +161,9 @@ public class PermissoesApiTests : IDisposable
         })
             Assert.Equal(HttpStatusCode.Forbidden,
                 (await _operador.PostAsJsonAsync($"/api/estoque/{p.Id}/{rota}", dados)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _operador.PostAsJsonAsync("/api/estoque/devolucoes",
+            new NovaDevolucaoRequest(Guid.NewGuid(), FormaDeRessarcimento.Dinheiro, "Cliente devolveu",
+                [new ItemDevolvidoRequest(p.Id, 1)]))).StatusCode);
 
         // O Gerente continua lançando.
         Assert.True((await _gerente.PostAsJsonAsync($"/api/estoque/{p.Id}/avaria", new AvariaRequest(1, "Caiu")))
@@ -180,6 +184,11 @@ public class PermissoesApiTests : IDisposable
     [InlineData("GET", "/api/relatorios/perdas")]
     [InlineData("GET", "/api/relatorios/alertas-de-margem")]
     [InlineData("GET", "/api/relatorios/fornecedores")]
+    [InlineData("GET", "/api/estoque/vendas/1532")]
+    [InlineData("GET", "/api/estoque/devolucoes?de=2026-12-01&ate=2026-12-09")]
+    [InlineData("POST", "/api/clientes")]
+    [InlineData("PUT", "/api/clientes/00000000-0000-0000-0000-000000000001")]
+    [InlineData("DELETE", "/api/clientes/00000000-0000-0000-0000-000000000001")]
     [InlineData("PUT", "/api/produtos/00000000-0000-0000-0000-000000000001/preco-venda")]
     public async Task Operador_nao_entra_nas_telas_de_gestao(string metodo, string rota)
     {
