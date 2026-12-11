@@ -31,6 +31,7 @@ class _ProdutosTelaState extends State<ProdutosTela> {
   final _busca = TextEditingController();
   Timer? _espera;
   bool _incluirInativos = false;
+  bool _soPendenciaFiscal = false;
   String? _categoriaId;
   String? _fornecedorId;
   _Ordem _ordem = _Ordem.nome;
@@ -115,7 +116,10 @@ class _ProdutosTelaState extends State<ProdutosTela> {
   });
 
   List<Produto> get _ordenados {
-    final lista = [..._produtos];
+    final lista = [
+      for (final p in _produtos)
+        if (!_soPendenciaFiscal || p.fiscal.pendencias.isNotEmpty) p,
+    ];
     int comparar(Produto a, Produto b) => switch (_ordem) {
       _Ordem.codigo => a.codigo.compareTo(b.codigo),
       _Ordem.nome => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()),
@@ -243,6 +247,15 @@ class _ProdutosTelaState extends State<ProdutosTela> {
                   _carregar();
                 },
               ),
+              if (_gestao)
+                FilterChip(
+                  key: const Key('pendenciaFiscal'),
+                  avatar: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: Text('Sem dados fiscais (${_produtos.where((p) => p.fiscal.pendencias.isNotEmpty).length})'),
+                  tooltip: 'Produtos que ainda não podem sair numa NFC-e',
+                  selected: _soPendenciaFiscal,
+                  onSelected: (v) => setState(() => _soPendenciaFiscal = v),
+                ),
             ],
           ),
           const SizedBox(height: 16),
@@ -268,6 +281,13 @@ class _ProdutosTelaState extends State<ProdutosTela> {
           icon: const Icon(Icons.refresh),
           label: const Text('Tentar de novo'),
         ),
+      );
+    }
+    if (_soPendenciaFiscal && _produtos.isNotEmpty && _ordenados.isEmpty) {
+      return const _Aviso(
+        icone: Icons.verified_outlined,
+        titulo: 'Todos com dados fiscais',
+        texto: 'Nenhum produto desta lista está faltando NCM, CEST ou alíquota.',
       );
     }
     if (_produtos.isEmpty) {
@@ -301,6 +321,7 @@ class _ProdutosTelaState extends State<ProdutosTela> {
                     itemBuilder: (_, i) => _Linha(
                       produto: lista[i],
                       colunas: colunas,
+                      mostrarFiscal: _gestao,
                       aoClicar: _gestao ? () => _abrir(lista[i]) : null,
                     ),
                   ),
@@ -417,11 +438,15 @@ class _Linha extends StatelessWidget {
   const _Linha({
     required this.produto,
     required this.colunas,
+    this.mostrarFiscal = false,
     this.aoClicar,
   });
 
   final Produto produto;
   final _Colunas colunas;
+
+  /// Mostra o aviso de dados fiscais faltando (só para quem cadastra).
+  final bool mostrarFiscal;
 
   /// null: o Operador só consulta, a linha não abre o formulário.
   final VoidCallback? aoClicar;
@@ -459,11 +484,31 @@ class _Linha extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      p.nome,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            p.nome,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (mostrarFiscal && p.fiscal.pendencias.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Tooltip(
+                              message: p.fiscal.pendencias.join('\n'),
+                              child: Icon(
+                                Icons.receipt_long_outlined,
+                                key: Key('semFiscal-${p.codigo}'),
+                                size: 16,
+                                color: tema.colorScheme.error,
+                                semanticLabel: 'Faltam dados fiscais',
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     if (p.descricao != null)
                       Text(

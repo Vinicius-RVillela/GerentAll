@@ -37,6 +37,16 @@ CREATE TABLE loja_config (
     municipio             VARCHAR(60)      NULL,
     codigo_municipio      CHAR(7)          NULL COMMENT 'Código IBGE',
     regime                VARCHAR(20)      NULL COMMENT 'Mei, SimplesNacional, LucroPresumido, LucroReal',
+    inscricao_estadual    VARCHAR(14)      NULL COMMENT 'Só números',
+    cep                   CHAR(8)          NULL,
+    logradouro            VARCHAR(150)     NULL,
+    numero                VARCHAR(10)      NULL COMMENT 'S/N quando não tem número',
+    complemento           VARCHAR(60)      NULL,
+    bairro                VARCHAR(80)      NULL,
+    nfce_ambiente         VARCHAR(12)      NOT NULL DEFAULT 'Homologacao' COMMENT 'Homologacao (teste) ou Producao',
+    nfce_serie            SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+    nfce_csc_id           VARCHAR(6)       NULL COMMENT 'Identificador do CSC',
+    nfce_csc              VARCHAR(36)      NULL COMMENT 'Código de segurança do contribuinte: segredo da loja, a API não devolve',
     imposto_venda_percentual  DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Imposto sobre a venda (ex.: alíquota efetiva do DAS)',
     taxa_cartao_percentual    DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Taxa média das maquininhas',
     despesas_fixas_percentual DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Aluguel, salários, luz... em % do faturamento',
@@ -48,7 +58,12 @@ CREATE TABLE loja_config (
     CONSTRAINT ck_loja_config_regime CHECK (regime IS NULL OR regime IN ('Mei','SimplesNacional','LucroPresumido','LucroReal')),
     CONSTRAINT ck_loja_config_despesas CHECK (imposto_venda_percentual >= 0 AND taxa_cartao_percentual >= 0
         AND despesas_fixas_percentual >= 0
-        AND imposto_venda_percentual + taxa_cartao_percentual + despesas_fixas_percentual < 100)
+        AND imposto_venda_percentual + taxa_cartao_percentual + despesas_fixas_percentual < 100),
+    CONSTRAINT ck_loja_config_ie   CHECK (inscricao_estadual IS NULL OR inscricao_estadual REGEXP '^[0-9]{2,14}$'),
+    CONSTRAINT ck_loja_config_cep  CHECK (cep IS NULL OR cep REGEXP '^[0-9]{8}$'),
+    CONSTRAINT ck_loja_config_nfce CHECK (nfce_ambiente IN ('Homologacao','Producao') AND nfce_serie <= 889
+        AND (nfce_csc_id IS NULL OR nfce_csc_id REGEXP '^[0-9]{1,6}$')
+        AND (nfce_csc IS NULL OR nfce_csc_id IS NOT NULL))
 ) ENGINE=InnoDB COMMENT='Dados da loja e parâmetros (uma linha só)';
 
 -- Os números são os mesmos do enum Perfil do C# (Admin=1, Gerente=2, Operador=3).
@@ -236,6 +251,12 @@ CREATE TABLE produto (
     preco_venda     DECIMAL(12,2)    NOT NULL,
     estoque_minimo  DECIMAL(12,3)    NOT NULL DEFAULT 0,
     perda_percentual DECIMAL(5,2)    NOT NULL DEFAULT 0 COMMENT 'Quanto costuma estragar ou quebrar, em %',
+    ncm             CHAR(8)          NULL COMMENT 'Nomenclatura Comum do Mercosul, 8 números',
+    cest            CHAR(7)          NULL COMMENT 'Código da substituição tributária, 7 números',
+    origem          TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Origem da mercadoria (0 = nacional ... 8)',
+    tributacao_icms VARCHAR(25)      NOT NULL DEFAULT 'Tributado' COMMENT 'Tributado, SubstituicaoTributaria ou Isento',
+    aliquota_icms   DECIMAL(5,2)     NULL COMMENT 'Só para loja fora do Simples, no ICMS tributado',
+    tributacao_pis_cofins VARCHAR(15) NOT NULL DEFAULT 'Normal' COMMENT 'Normal, Monofasico ou AliquotaZero',
     ativo           BOOLEAN          NOT NULL DEFAULT TRUE,
     criado_em       DATETIME(3)      NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     atualizado_em   DATETIME(3)      NULL,
@@ -253,7 +274,14 @@ CREATE TABLE produto (
     CONSTRAINT ck_produto_custo       CHECK (preco_custo >= 0),
     CONSTRAINT ck_produto_venda       CHECK (preco_venda > 0),
     CONSTRAINT ck_produto_minimo      CHECK (estoque_minimo >= 0),
-    CONSTRAINT ck_produto_perda       CHECK (perda_percentual >= 0 AND perda_percentual < 100)
+    CONSTRAINT ck_produto_perda       CHECK (perda_percentual >= 0 AND perda_percentual < 100),
+    CONSTRAINT ck_produto_ncm         CHECK (ncm IS NULL OR (ncm REGEXP '^[0-9]{8}$' AND ncm <> '00000000')),
+    CONSTRAINT ck_produto_cest        CHECK (cest IS NULL OR cest REGEXP '^[0-9]{7}$'),
+    CONSTRAINT ck_produto_origem      CHECK (origem <= 8),
+    CONSTRAINT ck_produto_icms        CHECK (tributacao_icms IN ('Tributado','SubstituicaoTributaria','Isento')),
+    CONSTRAINT ck_produto_aliquota_icms CHECK (aliquota_icms IS NULL
+        OR (tributacao_icms = 'Tributado' AND aliquota_icms > 0 AND aliquota_icms <= 40)),
+    CONSTRAINT ck_produto_pis_cofins  CHECK (tributacao_pis_cofins IN ('Normal','Monofasico','AliquotaZero'))
 ) ENGINE=InnoDB;
 
 -- Lote = um grupo do mesmo produto com a mesma validade.
@@ -784,6 +812,30 @@ BEGIN
         INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
         VALUES (NEW.id, 'ativo', OLD.ativo, NEW.ativo, @usuario_id);
     END IF;
+    IF NOT (OLD.ncm <=> NEW.ncm) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'ncm', OLD.ncm, NEW.ncm, @usuario_id);
+    END IF;
+    IF NOT (OLD.cest <=> NEW.cest) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'cest', OLD.cest, NEW.cest, @usuario_id);
+    END IF;
+    IF NOT (OLD.origem <=> NEW.origem) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'origem', OLD.origem, NEW.origem, @usuario_id);
+    END IF;
+    IF NOT (OLD.tributacao_icms <=> NEW.tributacao_icms) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'tributacao_icms', OLD.tributacao_icms, NEW.tributacao_icms, @usuario_id);
+    END IF;
+    IF NOT (OLD.aliquota_icms <=> NEW.aliquota_icms) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'aliquota_icms', OLD.aliquota_icms, NEW.aliquota_icms, @usuario_id);
+    END IF;
+    IF NOT (OLD.tributacao_pis_cofins <=> NEW.tributacao_pis_cofins) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'tributacao_pis_cofins', OLD.tributacao_pis_cofins, NEW.tributacao_pis_cofins, @usuario_id);
+    END IF;
 END$$
 
 CREATE TRIGGER tg_produto_criado AFTER INSERT ON produto
@@ -1084,4 +1136,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-04_log_acesso_sem_login_inexistente.sql'),
     ('2026-12-05_contas_a_pagar_e_devolucoes.sql'),
     ('2026-12-05b_pedidos_de_compra.sql'),
-    ('2026-12-09_clientes_e_devolucoes.sql');
+    ('2026-12-09_clientes_e_devolucoes.sql'),
+    ('2026-12-11_dados_fiscais.sql');

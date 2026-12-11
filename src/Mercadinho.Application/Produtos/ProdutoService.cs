@@ -21,19 +21,22 @@ public class ProdutoService(
 {
     public async Task<List<ProdutoDto>> ListarAsync(FiltroDeProdutos filtro, CancellationToken ct)
     {
-        var despesas = await Despesas(ct);
-        return (await repositorio.ListarAsync(filtro, ct)).Select(p => ProdutoDto.De(p, despesas)).ToList();
+        var loja = await DaLoja(ct);
+        var lista = (await repositorio.ListarAsync(filtro, ct)).Select(p => Dto(p, loja));
+        if (filtro.SoComPendenciaFiscal)
+            lista = lista.Where(p => p.Fiscal!.Pendencias.Count > 0);
+        return lista.ToList();
     }
 
     public async Task<ProdutoDto> BuscarAsync(Guid id, CancellationToken ct) =>
-        ProdutoDto.De(await Carregar(id, ct), await Despesas(ct));
+        Dto(await Carregar(id, ct), await DaLoja(ct));
 
     /// <summary>Acha pelo código interno (o 1, 2, 3... que as pessoas usam).</summary>
     public async Task<ProdutoDto> BuscarPorCodigoAsync(int codigo, CancellationToken ct) =>
-        ProdutoDto.De(
+        Dto(
             await repositorio.BuscarPorCodigoAsync(codigo, ct)
             ?? throw new RecursoNaoEncontradoException($"Nenhum produto com o código {codigo}."),
-            await Despesas(ct));
+            await DaLoja(ct));
 
     public const int LimiteDoHistorico = 300;
 
@@ -77,6 +80,12 @@ public class ProdutoService(
                 "categoria_id" => ("Categoria", await Nome(a.Campo, a.ValorAntigo), await Nome(a.Campo, a.ValorNovo)),
                 "fornecedor_id" => ("Fornecedor", await Nome(a.Campo, a.ValorAntigo), await Nome(a.Campo, a.ValorNovo)),
                 "ativo" => ("Situação", Ativo(a.ValorAntigo), Ativo(a.ValorNovo)),
+                "ncm" => ("NCM", a.ValorAntigo, a.ValorNovo),
+                "cest" => ("CEST", a.ValorAntigo, a.ValorNovo),
+                "origem" => ("Origem", Origem(a.ValorAntigo), Origem(a.ValorNovo)),
+                "tributacao_icms" => ("ICMS", Tributacao(a.ValorAntigo), Tributacao(a.ValorNovo)),
+                "aliquota_icms" => ("Alíquota de ICMS", Numero(a.ValorAntigo), Numero(a.ValorNovo)),
+                "tributacao_pis_cofins" => ("PIS/Cofins", Tributacao(a.ValorAntigo), Tributacao(a.ValorNovo)),
                 _ => (a.Campo, a.ValorAntigo, a.ValorNovo),
             };
             lista.Add(new AlteracaoDoProdutoDto(rotulo, de, para, a.Usuario, a.AlteradoEmUtc));
@@ -96,6 +105,23 @@ public class ProdutoService(
     private static string? Unidade(string? v) =>
         int.TryParse(v, out var n) && Enum.IsDefined((Domain.Enums.Unidade)n) ? ((Domain.Enums.Unidade)n).ToString() : v;
 
+    // O trigger grava o número (0 a 8); a tela mostra "0 · Nacional".
+    private static string? Origem(string? v) =>
+        byte.TryParse(v, out var n) && Enum.IsDefined((Domain.Enums.OrigemDaMercadoria)n)
+            ? $"{n} · {(Domain.Enums.OrigemDaMercadoria)n}"
+            : v;
+
+    private static string? Tributacao(string? v) => v switch
+    {
+        "Tributado" => "Tributado",
+        "SubstituicaoTributaria" => "Substituição tributária",
+        "Isento" => "Isento",
+        "Normal" => "Normal",
+        "Monofasico" => "Monofásico",
+        "AliquotaZero" => "Alíquota zero",
+        _ => v,
+    };
+
     private static string? Ativo(string? v) => v switch { "1" => "Ativo", "0" => "Inativo", _ => v };
 
     // O trigger grava "Arroz 5kg | venda 27.90" (o último " | venda " é o separador).
@@ -113,7 +139,7 @@ public class ProdutoService(
         var produto = await Carregar(id, ct);
         produto.DefinirFornecedor(await LerFornecedor(produto, fornecedorId, ct));
         await repositorio.SalvarAsync(ct);
-        return ProdutoDto.De(produto, await Despesas(ct));
+        return Dto(produto, await DaLoja(ct));
     }
 
     public async Task<ProdutoDto> CriarAsync(SalvarProdutoRequest dados, CancellationToken ct)
@@ -121,12 +147,14 @@ public class ProdutoService(
         var produto = new Produto(dados.Nome, dados.Unidade, dados.PrecoCusto, dados.PrecoVenda,
             LerCodigoBarras(dados.CodigoBarras), dados.Descricao, dados.EstoqueMinimo);
         produto.DefinirPerda(dados.PerdaPercentual);
+        if (dados.Fiscal is { } fiscal)
+            produto.DefinirFiscal(fiscal.Criar());
         await AplicarVinculos(produto, dados, ct);
         await GarantirCodigoBarrasLivre(produto, ct);
 
         repositorio.Adicionar(produto);
         await repositorio.SalvarAsync(ct);
-        return ProdutoDto.De(produto, await Despesas(ct));
+        return Dto(produto, await DaLoja(ct));
     }
 
     public async Task<ProdutoDto> AtualizarAsync(Guid id, SalvarProdutoRequest dados, CancellationToken ct)
@@ -139,11 +167,13 @@ public class ProdutoService(
         produto.DefinirEstoqueMinimo(dados.EstoqueMinimo);
         produto.DefinirPerda(dados.PerdaPercentual);
         produto.DefinirCodigoBarras(LerCodigoBarras(dados.CodigoBarras));
+        if (dados.Fiscal is { } fiscal)
+            produto.DefinirFiscal(fiscal.Criar());
         await AplicarVinculos(produto, dados, ct);
         await GarantirCodigoBarrasLivre(produto, ct);
 
         await repositorio.SalvarAsync(ct);
-        return ProdutoDto.De(produto, await Despesas(ct));
+        return Dto(produto, await DaLoja(ct));
     }
 
     /// <summary>Muda só o preço de venda; o custo continua o mesmo. Fica no histórico do produto.</summary>
@@ -152,7 +182,7 @@ public class ProdutoService(
         var produto = await Carregar(id, ct);
         produto.DefinirPrecos(produto.PrecoCusto, Arredondar.Centavos(precoVenda));
         await repositorio.SalvarAsync(ct);
-        return ProdutoDto.De(produto, await Despesas(ct));
+        return Dto(produto, await DaLoja(ct));
     }
 
     public async Task DesativarAsync(Guid id, CancellationToken ct)
@@ -167,8 +197,15 @@ public class ProdutoService(
         await repositorio.SalvarAsync(ct);
     }
 
-    private async Task<ParametrosDeVenda> Despesas(CancellationToken ct) =>
-        (await lojas.BuscarAsync(ct))?.Despesas ?? ParametrosDeVenda.Nenhuma;
+    // As despesas entram na conta do preço; o regime, nos códigos da NFC-e.
+    private async Task<(ParametrosDeVenda Despesas, Domain.Enums.RegimeTributario? Regime)> DaLoja(CancellationToken ct)
+    {
+        var loja = await lojas.BuscarAsync(ct);
+        return (loja?.Despesas ?? ParametrosDeVenda.Nenhuma, loja?.Regime);
+    }
+
+    private static ProdutoDto Dto(Produto p, (ParametrosDeVenda Despesas, Domain.Enums.RegimeTributario? Regime) loja) =>
+        ProdutoDto.De(p, loja.Despesas, loja.Regime);
 
     private async Task<Produto> Carregar(Guid id, CancellationToken ct) =>
         await repositorio.BuscarAsync(id, ct)

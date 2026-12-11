@@ -43,6 +43,16 @@ public class ProdutoConfiguration : IEntityTypeConfiguration<Produto>
         builder.Property(p => p.FornecedorId).HasColumnName("fornecedor_id");
         builder.HasOne(p => p.Fornecedor).WithMany().HasForeignKey(p => p.FornecedorId);
 
+        builder.ComplexProperty(p => p.Fiscal, f =>
+        {
+            f.Property(x => x.Ncm).HasColumnName("ncm").HasMaxLength(8).IsFixedLength();
+            f.Property(x => x.Cest).HasColumnName("cest").HasMaxLength(7).IsFixedLength();
+            f.Property(x => x.Origem).HasColumnName("origem").HasConversion<byte>().IsRequired();
+            f.Property(x => x.Icms).HasColumnName("tributacao_icms").HasConversion<string>().HasMaxLength(25).IsRequired();
+            f.Property(x => x.AliquotaIcms).HasColumnName("aliquota_icms").HasPrecision(5, 2);
+            f.Property(x => x.PisCofins).HasColumnName("tributacao_pis_cofins").HasConversion<string>().HasMaxLength(15).IsRequired();
+        });
+
         builder.Ignore(p => p.MargemPercentual);
         builder.Ignore(p => p.MarkupPercentual);
     }

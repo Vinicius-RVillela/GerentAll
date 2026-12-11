@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/fornecedor.dart';
-import '../modelos/fiscal.dart' show dataHoraBr;
+import '../modelos/fiscal.dart' show Loja, dataHoraBr;
 import '../modelos/produto.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
@@ -44,6 +44,15 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
   late Unidade _unidade = widget.produto?.unidade ?? Unidade.un;
   late String? _categoriaId = widget.produto?.categoriaId;
   late String? _fornecedorId = widget.produto?.fornecedorId ?? widget.fornecedorInicial;
+  late final _ncm = TextEditingController(
+      text: widget.produto?.fiscal.ncm == null ? '' : ncmFormatado(widget.produto!.fiscal.ncm!));
+  late final _cest = TextEditingController(
+      text: widget.produto?.fiscal.cest == null ? '' : cestFormatado(widget.produto!.fiscal.cest!));
+  late final _aliquotaIcms = TextEditingController(text: _valor(widget.produto?.fiscal.aliquotaIcms));
+  late OrigemDaMercadoria _origem = widget.produto?.fiscal.origem ?? OrigemDaMercadoria.nacional;
+  late TributacaoIcms _icms = widget.produto?.fiscal.icms ?? TributacaoIcms.tributado;
+  late TributacaoPisCofins _pisCofins = widget.produto?.fiscal.pisCofins ?? TributacaoPisCofins.normal;
+  Loja? _loja;
 
   List<Categoria> _categorias = [];
   List<Fornecedor> _fornecedores = [];
@@ -63,7 +72,7 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
 
   @override
   void dispose() {
-    for (final c in [_nome, _descricao, _ean, _custo, _venda, _minimo, _perda, _margemDesejada]) {
+    for (final c in [_nome, _descricao, _ean, _custo, _venda, _minimo, _perda, _margemDesejada, _ncm, _cest, _aliquotaIcms]) {
       c.dispose();
     }
     super.dispose();
@@ -72,9 +81,7 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
   Future<void> _carregarListas() async {
     // A loja vem junto com as listas. A conta funciona sem ela; só não
     // desconta imposto, cartão e despesas.
-    final despesas = widget.api
-        .buscarLoja()
-        .then<DespesasDaVenda?>(DespesasDaVenda.da, onError: (Object _) => null);
+    final loja = widget.api.buscarLoja().then<Loja?>((l) => l, onError: (Object _) => null);
     try {
       final (categorias, fornecedores) =
           await (widget.api.listarCategorias(), widget.api.listarFornecedores()).wait;
@@ -89,8 +96,13 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
         setState(() => _erro = 'Não deu para carregar categorias e fornecedores.');
       }
     }
-    final daLoja = await despesas;
-    if (daLoja != null && mounted) setState(() => _despesas = daLoja);
+    final daLoja = await loja;
+    if (daLoja != null && mounted) {
+      setState(() {
+        _loja = daLoja;
+        _despesas = DespesasDaVenda.da(daLoja);
+      });
+    }
   }
 
   double? get _custoLido => lerNumeroBr(_custo.text);
@@ -108,7 +120,18 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
         'precoVenda': _vendaLida ?? 0,
         'estoqueMinimo': lerNumeroBr(_minimo.text) ?? 0,
         'perdaPercentual': _perdaLida,
+        'fiscal': FiscalDoProduto(
+          ncm: _ncm.text.trim().isEmpty ? null : _ncm.text.trim(),
+          cest: _cest.text.trim().isEmpty ? null : _cest.text.trim(),
+          origem: _origem,
+          icms: _icms,
+          aliquotaIcms: _icms == TributacaoIcms.tributado ? lerNumeroBr(_aliquotaIcms.text) : null,
+          pisCofins: _pisCofins,
+        ).toJson(),
       };
+
+  /// A loja fora do Simples precisa da alíquota de ICMS no produto tributado.
+  bool get _pedeAliquota => _loja?.regime != null && !_loja!.doSimples && _icms == TributacaoIcms.tributado;
 
   void _usarPrecoSugerido(double preco) => setState(() => _venda.text = numeroBr(preco));
 
@@ -257,6 +280,8 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
             ),
           ],
         ),
+        const SizedBox(height: 20),
+        _dadosFiscais(cores, tema),
       ],
     );
 
@@ -377,6 +402,117 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _dadosFiscais(CoresGerentAll cores, ThemeData tema) {
+    final codigos = codigosDaNfce(_icms, _pisCofins, _loja?.regime);
+    final faltando = [
+      if (_ncm.text.trim().isEmpty) 'NCM',
+      if (_icms == TributacaoIcms.substituicaoTributaria && _cest.text.trim().isEmpty) 'CEST',
+      if (_pedeAliquota && lerNumeroBr(_aliquotaIcms.text) == null) 'alíquota de ICMS',
+    ];
+    return Column(
+      key: const Key('dadosFiscais'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Dados fiscais (NFC-e)', style: tema.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 2),
+        Text(
+          'Vêm sozinhos da nota de compra quando o produto ainda não tem NCM. '
+          'Na dúvida, confira com o contador.',
+          style: TextStyle(color: cores.textoSuave, fontSize: 12, height: 1.35),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('ncm'),
+                controller: _ncm,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'NCM', hintText: '1006.30.21', helperText: '8 números.'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                key: const Key('cest'),
+                controller: _cest,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                    labelText: 'CEST', hintText: '03.007.00', helperText: 'Só com substituição tributária.'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<TributacaoIcms>(
+          key: const Key('tributacaoIcms'),
+          initialValue: _icms,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'ICMS'),
+          items: [for (final t in TributacaoIcms.values) DropdownMenuItem(value: t, child: Text(t.rotulo))],
+          onChanged: (v) => setState(() => _icms = v ?? _icms),
+        ),
+        if (_pedeAliquota) ...[
+          const SizedBox(height: 12),
+          _campoNumero(_aliquotaIcms, 'Alíquota de ICMS', 'aliquotaIcms',
+              sufixo: '%', ajuda: 'A loja não é do Simples: a nota leva a alíquota.'),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<TributacaoPisCofins>(
+                key: const Key('tributacaoPisCofins'),
+                initialValue: _pisCofins,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'PIS/Cofins'),
+                items: [
+                  for (final t in TributacaoPisCofins.values)
+                    DropdownMenuItem(value: t, child: Text(t.rotulo, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) => setState(() => _pisCofins = v ?? _pisCofins),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButtonFormField<OrigemDaMercadoria>(
+                key: const Key('origem'),
+                initialValue: _origem,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Origem'),
+                items: [
+                  for (final o in OrigemDaMercadoria.values)
+                    DropdownMenuItem(value: o, child: Text(o.rotulo, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) => setState(() => _origem = v ?? _origem),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          key: const Key('codigosNfce'),
+          codigos == null
+              ? 'Informe o regime da loja em Configurações para ver o CFOP e o CSOSN.'
+              : 'Na NFC-e: CFOP ${codigos.cfop} · ${codigos.icms} · PIS/Cofins ${codigos.pisCofins}',
+          style: TextStyle(color: cores.textoSuave, fontSize: 12),
+        ),
+        if (faltando.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            key: const Key('faltaFiscal'),
+            'Para vender com NFC-e, falta: ${faltando.join(', ')}.',
+            style: TextStyle(color: tema.colorScheme.error, fontSize: 12),
+          ),
+        ],
+      ],
     );
   }
 

@@ -57,3 +57,50 @@ public enum Fornecimento
     Servicos = 2,
     Ambos = 3,
 }
+
+/// <summary>Origem da mercadoria (campo orig da nota). Os números são os da tabela da SEFAZ.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<OrigemDaMercadoria>))]
+public enum OrigemDaMercadoria : byte
+{
+    Nacional = 0,
+    EstrangeiraImportacaoDireta = 1,
+    EstrangeiraMercadoInterno = 2,
+    NacionalConteudoImportadoAcima40 = 3,
+    NacionalProcessoBasico = 4,
+    NacionalConteudoImportadoAte40 = 5,
+    EstrangeiraImportacaoDiretaSemSimilar = 6,
+    EstrangeiraMercadoInternoSemSimilar = 7,
+    NacionalConteudoImportadoAcima70 = 8,
+}
+
+/// <summary>Como o ICMS da venda é tratado. O CFOP e o CSOSN (ou CST) saem daqui e do regime da loja.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TributacaoIcms>))]
+public enum TributacaoIcms
+{
+    /// <summary>Venda normal: CFOP 5102.</summary>
+    Tributado = 1,
+    /// <summary>O ICMS já foi pago antes, por substituição tributária: CFOP 5405 e precisa do CEST.</summary>
+    SubstituicaoTributaria = 2,
+    /// <summary>Isento ou não tributado (ex.: hortifrúti).</summary>
+    Isento = 3,
+}
+
+/// <summary>Como o PIS e a Cofins da venda são tratados.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TributacaoPisCofins>))]
+public enum TributacaoPisCofins
+{
+    Normal = 1,
+    /// <summary>Pago de uma vez pelo fabricante (bebidas, remédios, cosméticos...): a revenda fica com alíquota zero.</summary>
+    Monofasico = 2,
+    /// <summary>Alíquota zero ou isento (ex.: arroz, feijão, hortifrúti).</summary>
+    AliquotaZero = 3,
+}
+
+/// <summary>Ambiente da NFC-e na SEFAZ (campo tpAmb).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AmbienteDaNfce>))]
+public enum AmbienteDaNfce
+{
+    Producao = 1,
+    /// <summary>Teste: a nota não vale como documento fiscal.</summary>
+    Homologacao = 2,
+}

@@ -267,6 +267,18 @@ class DadosDaReceita {
   );
 }
 
+/// Ambiente da NFC-e na SEFAZ.
+enum AmbienteDaNfce implements ValorDaApi {
+  homologacao('Homologacao', 'Homologação (teste)'),
+  producao('Producao', 'Produção (vale como nota)');
+
+  const AmbienteDaNfce(this.api, this.rotulo);
+  @override
+  final String api;
+  @override
+  final String rotulo;
+}
+
 /// Dados da própria loja.
 class Loja {
   const Loja({
@@ -279,6 +291,19 @@ class Loja {
     this.impostoVendaPercentual = 0,
     this.taxaCartaoPercentual = 0,
     this.despesasFixasPercentual = 0,
+    this.diasAlertaValidade = 7,
+    this.inscricaoEstadual,
+    this.cep,
+    this.logradouro,
+    this.numero,
+    this.complemento,
+    this.bairro,
+    this.ambienteNfce = AmbienteDaNfce.homologacao,
+    this.serieNfce = 1,
+    this.cscId,
+    this.csc,
+    this.cscConfigurado = false,
+    this.pendenciasNfce = const [],
   });
 
   final String nome;
@@ -293,6 +318,34 @@ class Loja {
   final double taxaCartaoPercentual;
   final double despesasFixasPercentual;
 
+  /// Lote que vence dentro destes dias entra no alerta de validade.
+  final int diasAlertaValidade;
+
+  final String? inscricaoEstadual;
+  final String? cep;
+  final String? logradouro;
+  final String? numero;
+  final String? complemento;
+  final String? bairro;
+
+  final AmbienteDaNfce ambienteNfce;
+  final int serieNfce;
+  final String? cscId;
+
+  /// Só na ida, quando alguém digita um CSC novo. A API nunca devolve o CSC.
+  final String? csc;
+
+  /// Se a loja já tem um CSC guardado.
+  final bool cscConfigurado;
+
+  /// O que falta para emitir NFC-e. Vazio = pronto.
+  final List<String> pendenciasNfce;
+
+  /// Regime do Simples ou MEI: a NFC-e usa CSOSN e não precisa da alíquota de ICMS.
+  bool get doSimples =>
+      regime == RegimeTributario.simplesNacional ||
+      regime == RegimeTributario.mei;
+
   factory Loja.fromJson(Map<String, dynamic> j) => Loja(
     nome: j['nome'] as String,
     cnpj: j['cnpj'] as String?,
@@ -300,9 +353,28 @@ class Loja {
     municipio: j['municipio'] as String?,
     codigoMunicipio: j['codigoMunicipio'] as String?,
     regime: deApi(RegimeTributario.values, j['regime']),
-    impostoVendaPercentual: (j['impostoVendaPercentual'] as num?)?.toDouble() ?? 0,
+    impostoVendaPercentual:
+        (j['impostoVendaPercentual'] as num?)?.toDouble() ?? 0,
     taxaCartaoPercentual: (j['taxaCartaoPercentual'] as num?)?.toDouble() ?? 0,
-    despesasFixasPercentual: (j['despesasFixasPercentual'] as num?)?.toDouble() ?? 0,
+    despesasFixasPercentual:
+        (j['despesasFixasPercentual'] as num?)?.toDouble() ?? 0,
+    diasAlertaValidade: j['diasAlertaValidade'] as int? ?? 7,
+    inscricaoEstadual: j['inscricaoEstadual'] as String?,
+    cep: j['cep'] as String?,
+    logradouro: j['logradouro'] as String?,
+    numero: j['numero'] as String?,
+    complemento: j['complemento'] as String?,
+    bairro: j['bairro'] as String?,
+    ambienteNfce:
+        deApi(AmbienteDaNfce.values, j['ambienteNfce']) ??
+        AmbienteDaNfce.homologacao,
+    serieNfce: j['serieNfce'] as int? ?? 1,
+    cscId: j['cscId'] as String?,
+    cscConfigurado: j['cscConfigurado'] as bool? ?? false,
+    pendenciasNfce: [
+      for (final p in (j['pendenciasNfce'] as List<dynamic>? ?? const []))
+        p as String,
+    ],
   );
 
   Map<String, Object?> toJson() => {
@@ -315,6 +387,17 @@ class Loja {
     'impostoVendaPercentual': impostoVendaPercentual,
     'taxaCartaoPercentual': taxaCartaoPercentual,
     'despesasFixasPercentual': despesasFixasPercentual,
+    'diasAlertaValidade': diasAlertaValidade,
+    'inscricaoEstadual': inscricaoEstadual,
+    'cep': cep,
+    'logradouro': logradouro,
+    'numero': numero,
+    'complemento': complemento,
+    'bairro': bairro,
+    'ambienteNfce': ambienteNfce.api,
+    'serieNfce': serieNfce,
+    'cscId': cscId,
+    'csc': csc,
   };
 }
 

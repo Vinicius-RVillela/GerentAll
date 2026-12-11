@@ -32,7 +32,13 @@ public record ItemLido(
     decimal Ipi,
     decimal IcmsSt,
     decimal CreditoIcmsSimples,
-    IReadOnlyList<RastroLido> Rastros)
+    IReadOnlyList<RastroLido> Rastros,
+    string? Cest = null,
+    /// <summary>orig do grupo ICMS (0 a 8).</summary>
+    string? Origem = null,
+    /// <summary>CST (2 números) ou CSOSN (3 números) do ICMS.</summary>
+    string? SituacaoIcms = null,
+    string? SituacaoPis = null)
 {
     /// <summary>
     /// Quanto o item custou de verdade: produtos + frete + seguro + outras
@@ -172,6 +178,7 @@ public static class LeitorDeNfe
         var imposto = det.Element(Ns + "imposto");
         var icms = imposto?.Element(Ns + "ICMS")?.Elements().FirstOrDefault();
         var ipi = imposto?.Element(Ns + "IPI")?.Element(Ns + "IPITrib");
+        var pis = imposto?.Element(Ns + "PIS")?.Elements().FirstOrDefault();
 
         var rastros = prod.Elements(Ns + "rastro").Select(r => new RastroLido(
             Texto(r, "nLote"), Numero(r, "qLote"),
@@ -197,7 +204,11 @@ public static class LeitorDeNfe
             Numero(ipi, "vIPI") ?? 0,
             Numero(icms, "vICMSST") ?? 0,
             Numero(icms, "vCredICMSSN") ?? 0,
-            rastros);
+            rastros,
+            Texto(prod, "CEST"),
+            Texto(icms, "orig"),
+            Texto(icms, "CST") ?? Texto(icms, "CSOSN"),
+            Texto(pis, "CST"));
     }
 
     // "SEM GTIN" e códigos que não são só números ficam de fora.

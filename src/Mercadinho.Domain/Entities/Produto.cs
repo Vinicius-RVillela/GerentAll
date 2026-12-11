@@ -1,4 +1,5 @@
 using Mercadinho.Domain.Enums;
+using Mercadinho.Domain.Fiscal;
 using Mercadinho.Domain.ValueObjects;
 
 namespace Mercadinho.Domain.Entities;
@@ -34,6 +35,9 @@ public class Produto
 
     /// <summary>Quanto do produto costuma estragar, vencer ou quebrar, em %.</summary>
     public decimal PerdaPercentual { get; private set; }
+
+    /// <summary>NCM, CEST, origem e tributação: o que a NFC-e precisa.</summary>
+    public FiscalDoProduto Fiscal { get; private set; } = FiscalDoProduto.Vazio;
 
     /// <summary>Margem bruta, sobre o preço de venda. Ex.: custo 10 e venda 15 = 33,33%.</summary>
     public decimal MargemPercentual => Math.Round((PrecoVenda - PrecoCusto) / PrecoVenda * 100, 2);
@@ -136,6 +140,21 @@ public class Produto
         if (minimo < 0)
             throw new ArgumentException("O estoque mínimo não pode ser negativo.", nameof(minimo));
         EstoqueMinimo = minimo;
+    }
+
+    public void DefinirFiscal(FiscalDoProduto fiscal) =>
+        Fiscal = fiscal ?? throw new ArgumentException("Informe os dados fiscais.", nameof(fiscal));
+
+    /// <summary>
+    /// Usa o que veio na nota de compra, mas só se o produto ainda não tem NCM:
+    /// o que alguém já preencheu à mão não é trocado. Devolve se mudou.
+    /// </summary>
+    public bool CompletarFiscalPelaNota(FiscalDoProduto daNota)
+    {
+        if (Fiscal.Ncm is not null || daNota.Ncm is null)
+            return false;
+        Fiscal = daNota;
+        return true;
     }
 
     /// <summary>Produto fora de linha: some das buscas, mas o histórico continua.</summary>

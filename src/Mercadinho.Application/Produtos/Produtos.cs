@@ -1,5 +1,6 @@
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Enums;
+using Mercadinho.Domain.Fiscal;
 using Mercadinho.Domain.Precos;
 using Mercadinho.Domain.ValueObjects;
 
@@ -29,7 +30,8 @@ public record ProdutoDto(
     decimal? PerdaPercentual,
     decimal EstoqueMinimo,
     bool Ativo,
-    ContaDoPrecoDto? Preco)
+    ContaDoPrecoDto? Preco,
+    FiscalDoProdutoDto? Fiscal = null)
 {
     /// <summary>O mesmo produto sem o que revela a margem da loja.</summary>
     public ProdutoDto SemCusto() => this with
@@ -37,13 +39,53 @@ public record ProdutoDto(
         PrecoCusto = null, MargemPercentual = null, MarkupPercentual = null, PerdaPercentual = null, Preco = null,
     };
 
-    public static ProdutoDto De(Produto p, ParametrosDeVenda despesas) => new(
+    public static ProdutoDto De(Produto p, ParametrosDeVenda despesas, RegimeTributario? regimeDaLoja = null) => new(
         p.Id, p.Codigo, p.Nome, p.Descricao, p.CodigoBarras?.Valor, p.Unidade,
         p.CategoriaId, p.Categoria?.Nome,
         p.FornecedorId, p.Fornecedor?.Codigo, p.Fornecedor?.NomeFantasia ?? p.Fornecedor?.RazaoSocial,
         p.PrecoCusto, p.PrecoVenda, p.MargemPercentual, p.MarkupPercentual, p.PerdaPercentual,
         p.EstoqueMinimo, p.Ativo,
-        ContaDoPrecoDto.De(new CalculoDePreco(p.PrecoCusto, p.PrecoVenda, p.PerdaPercentual, despesas)));
+        ContaDoPrecoDto.De(new CalculoDePreco(p.PrecoCusto, p.PrecoVenda, p.PerdaPercentual, despesas)),
+        FiscalDoProdutoDto.De(p.Fiscal, regimeDaLoja));
+}
+
+/// <summary>
+/// Dados fiscais do produto, com os códigos da NFC-e já calculados pelo
+/// regime da loja (null sem o regime) e o que falta para emitir.
+/// </summary>
+public record FiscalDoProdutoDto(
+    string? Ncm,
+    string? Cest,
+    OrigemDaMercadoria Origem,
+    TributacaoIcms Icms,
+    decimal? AliquotaIcms,
+    TributacaoPisCofins PisCofins,
+    string? Cfop,
+    string? SituacaoIcms,
+    string? SituacaoPisCofins,
+    IReadOnlyList<string> Pendencias)
+{
+    public static FiscalDoProdutoDto De(FiscalDoProduto f, RegimeTributario? regimeDaLoja)
+    {
+        var codigos = f.Codigos(regimeDaLoja);
+        return new(f.Ncm, f.Cest, f.Origem, f.Icms, f.AliquotaIcms, f.PisCofins,
+            codigos?.Cfop,
+            codigos is null ? null : $"{(codigos.Csosn ? "CSOSN" : "CST")} {codigos.SituacaoIcms}",
+            codigos?.SituacaoPisCofins,
+            f.Pendencias(regimeDaLoja));
+    }
+}
+
+/// <summary>O que a tela manda dos dados fiscais. Vazio no NCM e no CEST quer dizer "não sei ainda".</summary>
+public record FiscalDoProdutoRequest(
+    string? Ncm = null,
+    string? Cest = null,
+    OrigemDaMercadoria Origem = OrigemDaMercadoria.Nacional,
+    TributacaoIcms Icms = TributacaoIcms.Tributado,
+    decimal? AliquotaIcms = null,
+    TributacaoPisCofins PisCofins = TributacaoPisCofins.Normal)
+{
+    public FiscalDoProduto Criar() => FiscalDoProduto.Criar(Ncm, Cest, Origem, Icms, AliquotaIcms, PisCofins);
 }
 
 /// <summary>A conta do preço de venda, por unidade. Veja <see cref="CalculoDePreco"/>.</summary>
@@ -77,7 +119,9 @@ public record SalvarProdutoRequest(
     Guid? CategoriaId = null,
     Guid? FornecedorId = null,
     decimal EstoqueMinimo = 0,
-    decimal PerdaPercentual = 0);
+    decimal PerdaPercentual = 0,
+    // Sem os dados fiscais (null), o produto fica com os que já tinha.
+    FiscalDoProdutoRequest? Fiscal = null);
 
 /// <summary>Põe o produto na tabela de um fornecedor (ou tira, com null).</summary>
 public record TrocarFornecedorRequest(Guid? FornecedorId);
@@ -90,7 +134,8 @@ public record FiltroDeProdutos(
     string? Busca = null,
     Guid? CategoriaId = null,
     Guid? FornecedorId = null,
-    bool IncluirInativos = false);
+    bool IncluirInativos = false,
+    bool SoComPendenciaFiscal = false);
 
 /// <summary>Uma mudança do produto, como o banco gravou (campo da tabela e valores em texto).</summary>
 public record AlteracaoLida(string Campo, string? ValorAntigo, string? ValorNovo, string? Usuario, DateTime AlteradoEmUtc);

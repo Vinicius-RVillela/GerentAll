@@ -45,6 +45,11 @@ com projeção e um app de celular que funciona como coletor. O programa roda em
 - **Compras e financeiro:** pedidos de compra ao fornecedor, conferidos contra a
   nota que chega; contas a pagar (das duplicatas da nota ou lançadas à mão, com
   pagamentos parciais) e devolução ao fornecedor do que veio errado ou faltou.
+- **Dados fiscais para a NFC-e:** NCM, CEST, origem e tributação de ICMS e
+  PIS/Cofins em cada produto, preenchidos sozinhos pela nota de compra quando o
+  produto ainda não tem NCM. O programa mostra o CFOP e o CSOSN (ou CST) pelo
+  regime da loja e avisa o que falta. A loja guarda a inscrição estadual, o
+  endereço, o ambiente, a série e o CSC da NFC-e (a API nunca devolve o CSC).
 - **Banco de dados:** backup automático todo dia, backup pelo botão, verificação
   e restauração com volta automática se algo falhar (só o Admin).
 - **Usuários e perfis:** login com JWT; perfis Admin, Gerente e Operador;
@@ -135,6 +140,8 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-04_log_acesso_sem_login_inexistente.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-05_contas_a_pagar_e_devolucoes.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-05b_pedidos_de_compra.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-09_clientes_e_devolucoes.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-11_dados_fiscais.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -431,6 +438,7 @@ Dados pessoais que o GerentAll guarda e por quê:
 | Nome, e-mail e hash da senha dos usuários | `usuario` | login | enquanto o usuário existir |
 | Login digitado e IP de cada tentativa | `log_acesso` | notar quem chuta senhas | 180 dias |
 | CPF, nome e contato de fornecedor pessoa física ou MEI | `fornecedor` | cadastro e notas de compra | enquanto houver notas dele (obrigação fiscal: 5 anos) |
+| Nome, CPF (opcional), endereço e situação financeira dos clientes | `cliente` | achar o cliente no caixa, desconto e bloqueio | enquanto houver o cadastro; apagado a pedido |
 | Dados do emitente da NF-e | `nota_entrada`, `fornecedor` | importar a nota | igual ao fornecedor |
 | E-mail com código de redefinição | `~/.local/share/GerentAll/emails/` (só com `Email:Provedor = Arquivo`) | entregar o código | 7 dias |
 | Cópia de todo o banco (inclusive o que está acima) | `~/.local/share/gerentall/backups/` | backup e restauração | 14 automáticos, 10 manuais e 3 de antes de restaurar |
@@ -439,6 +447,8 @@ Dados pessoais que o GerentAll guarda e por quê:
 - Um dado apagado a pedido continua nos backups até eles serem substituídos (no máximo
   14 dias para os automáticos). Se um backup antigo for restaurado, apague de novo.
 - Nos logs, os e-mails aparecem mascarados (`a***@dominio.com`).
+- O CSC da NFC-e fica no banco (e nos backups) como texto, porque a nota precisa dele
+  para montar o QR code. A API não o devolve, mas quem abre o banco ou um backup o vê.
 - A consulta de CNPJ manda só o CNPJ para a BrasilAPI.
 - Fornecedor com notas não é apagado, só desativado, porque a nota fiscal
   precisa ser guardada (CTN, art. 173). Sem notas, dá para apagar os dados dele

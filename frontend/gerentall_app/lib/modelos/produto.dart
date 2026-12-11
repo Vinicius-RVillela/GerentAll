@@ -28,6 +28,132 @@ class Categoria {
   );
 }
 
+/// Origem da mercadoria (campo orig da nota), com os números da SEFAZ.
+enum OrigemDaMercadoria implements ValorDaApi {
+  nacional('Nacional', '0 · Nacional'),
+  estrangeiraImportacaoDireta('EstrangeiraImportacaoDireta', '1 · Estrangeira, importação direta'),
+  estrangeiraMercadoInterno('EstrangeiraMercadoInterno', '2 · Estrangeira, comprada no Brasil'),
+  nacionalConteudoImportadoAcima40('NacionalConteudoImportadoAcima40', '3 · Nacional, mais de 40% importado'),
+  nacionalProcessoBasico('NacionalProcessoBasico', '4 · Nacional, processo produtivo básico'),
+  nacionalConteudoImportadoAte40('NacionalConteudoImportadoAte40', '5 · Nacional, até 40% importado'),
+  estrangeiraImportacaoDiretaSemSimilar('EstrangeiraImportacaoDiretaSemSimilar', '6 · Estrangeira direta, sem similar'),
+  estrangeiraMercadoInternoSemSimilar('EstrangeiraMercadoInternoSemSimilar', '7 · Estrangeira no Brasil, sem similar'),
+  nacionalConteudoImportadoAcima70('NacionalConteudoImportadoAcima70', '8 · Nacional, mais de 70% importado');
+
+  const OrigemDaMercadoria(this.api, this.rotulo);
+  @override
+  final String api;
+  @override
+  final String rotulo;
+}
+
+enum TributacaoIcms implements ValorDaApi {
+  tributado('Tributado', 'Tributado (venda normal)'),
+  substituicaoTributaria('SubstituicaoTributaria', 'Substituição tributária (ICMS já pago)'),
+  isento('Isento', 'Isento ou não tributado');
+
+  const TributacaoIcms(this.api, this.rotulo);
+  @override
+  final String api;
+  @override
+  final String rotulo;
+}
+
+enum TributacaoPisCofins implements ValorDaApi {
+  normal('Normal', 'Normal'),
+  monofasico('Monofasico', 'Monofásico (bebidas, cosméticos...)'),
+  aliquotaZero('AliquotaZero', 'Alíquota zero ou isento');
+
+  const TributacaoPisCofins(this.api, this.rotulo);
+  @override
+  final String api;
+  @override
+  final String rotulo;
+}
+
+/// NCM, CEST, origem e tributação do produto: o que a NFC-e precisa.
+/// cfop, situacaoIcms, situacaoPisCofins e pendencias vêm calculados pela API.
+class FiscalDoProduto {
+  const FiscalDoProduto({
+    this.ncm,
+    this.cest,
+    this.origem = OrigemDaMercadoria.nacional,
+    this.icms = TributacaoIcms.tributado,
+    this.aliquotaIcms,
+    this.pisCofins = TributacaoPisCofins.normal,
+    this.cfop,
+    this.situacaoIcms,
+    this.situacaoPisCofins,
+    this.pendencias = const [],
+  });
+
+  final String? ncm;
+  final String? cest;
+  final OrigemDaMercadoria origem;
+  final TributacaoIcms icms;
+  final double? aliquotaIcms;
+  final TributacaoPisCofins pisCofins;
+  final String? cfop;
+
+  /// "CSOSN 102" (Simples e MEI) ou "CST 00" (outros regimes).
+  final String? situacaoIcms;
+  final String? situacaoPisCofins;
+
+  /// O que falta para o produto sair numa NFC-e. Vazio = completo.
+  final List<String> pendencias;
+
+  factory FiscalDoProduto.fromJson(Map<String, dynamic> j) => FiscalDoProduto(
+    ncm: j['ncm'] as String?,
+    cest: j['cest'] as String?,
+    origem: deApi(OrigemDaMercadoria.values, j['origem']) ?? OrigemDaMercadoria.nacional,
+    icms: deApi(TributacaoIcms.values, j['icms']) ?? TributacaoIcms.tributado,
+    aliquotaIcms: (j['aliquotaIcms'] as num?)?.toDouble(),
+    pisCofins: deApi(TributacaoPisCofins.values, j['pisCofins']) ?? TributacaoPisCofins.normal,
+    cfop: j['cfop'] as String?,
+    situacaoIcms: j['situacaoIcms'] as String?,
+    situacaoPisCofins: j['situacaoPisCofins'] as String?,
+    pendencias: [for (final p in (j['pendencias'] as List<dynamic>? ?? const [])) p as String],
+  );
+
+  Map<String, Object?> toJson() => {
+    'ncm': ncm,
+    'cest': cest,
+    'origem': origem.api,
+    'icms': icms.api,
+    'aliquotaIcms': aliquotaIcms,
+    'pisCofins': pisCofins.api,
+  };
+}
+
+/// Os códigos da NFC-e pelo regime da loja, como a API calcula
+/// (FiscalDoProduto.Codigos do C#). Sem o regime, null.
+({String cfop, String icms, String pisCofins})? codigosDaNfce(
+    TributacaoIcms icms, TributacaoPisCofins pisCofins, RegimeTributario? regime) {
+  if (regime == null) return null;
+  final simples = regime == RegimeTributario.simplesNacional || regime == RegimeTributario.mei;
+  return (
+    cfop: icms == TributacaoIcms.substituicaoTributaria ? '5405' : '5102',
+    icms: switch (icms) {
+      TributacaoIcms.substituicaoTributaria => simples ? 'CSOSN 500' : 'CST 60',
+      TributacaoIcms.isento => simples ? 'CSOSN 400' : 'CST 40',
+      TributacaoIcms.tributado => simples ? 'CSOSN 102' : 'CST 00',
+    },
+    pisCofins: switch (pisCofins) {
+      TributacaoPisCofins.monofasico => '04',
+      TributacaoPisCofins.aliquotaZero => '06',
+      TributacaoPisCofins.normal => simples ? '49' : '01',
+    },
+  );
+}
+
+/// "10063021" vira "1006.30.21".
+String ncmFormatado(String ncm) =>
+    ncm.length == 8 ? '${ncm.substring(0, 4)}.${ncm.substring(4, 6)}.${ncm.substring(6)}' : ncm;
+
+/// "0300700" vira "03.007.00".
+String cestFormatado(String cest) =>
+    cest.length == 7 ? '${cest.substring(0, 2)}.${cest.substring(2, 5)}.${cest.substring(5)}' : cest;
+
 /// Um produto, do jeito que a API devolve (o ProdutoDto do C#).
 class Produto {
   const Produto({
@@ -50,6 +176,7 @@ class Produto {
     required this.estoqueMinimo,
     required this.ativo,
     this.preco,
+    this.fiscal = const FiscalDoProduto(),
   });
 
   final String id;
@@ -79,6 +206,8 @@ class Produto {
   /// A conta completa feita pela API, com as despesas da loja.
   final ContaDoPreco? preco;
 
+  final FiscalDoProduto fiscal;
+
   factory Produto.fromJson(Map<String, dynamic> j) => Produto(
     id: j['id'] as String,
     codigo: j['codigo'] as int,
@@ -100,6 +229,9 @@ class Produto {
     estoqueMinimo: (j['estoqueMinimo'] as num).toDouble(),
     ativo: j['ativo'] as bool,
     preco: j['preco'] == null ? null : ContaDoPreco.fromJson(j['preco'] as Map<String, dynamic>),
+    fiscal: j['fiscal'] == null
+        ? const FiscalDoProduto()
+        : FiscalDoProduto.fromJson(j['fiscal'] as Map<String, dynamic>),
   );
 }
 

@@ -136,6 +136,21 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                   _Linha('Nome', _loja!.nome),
                   _Linha('Local', [?_loja!.municipio, ?_loja!.uf].join(' / ').ifEmpty('Não informado')),
                   _Linha('Regime', _loja!.regime?.rotulo ?? 'Não informado'),
+                  _Linha('Inscrição estadual', _loja!.inscricaoEstadual ?? 'Não informada'),
+                  _Linha(
+                    'NFC-e',
+                    _loja!.pendenciasNfce.isEmpty
+                        ? 'Pronta (${_loja!.ambienteNfce.rotulo.toLowerCase()})'
+                        : 'Faltam ${_loja!.pendenciasNfce.length} dados',
+                    cor: _loja!.pendenciasNfce.isEmpty ? null : tema.colorScheme.error,
+                  ),
+                  if (_loja!.pendenciasNfce.isNotEmpty)
+                    Padding(
+                      key: const Key('pendenciasNfce'),
+                      padding: const EdgeInsets.only(top: 2, bottom: 4),
+                      child: Text(_loja!.pendenciasNfce.join('\n'),
+                          style: TextStyle(color: cores.textoSuave, fontSize: 12, height: 1.4)),
+                    ),
                   _Linha(
                     'Imposto · cartão · fixas',
                     '${_pct(_loja!.impostoVendaPercentual)} · ${_pct(_loja!.taxaCartaoPercentual)} · ${_pct(_loja!.despesasFixasPercentual)}',

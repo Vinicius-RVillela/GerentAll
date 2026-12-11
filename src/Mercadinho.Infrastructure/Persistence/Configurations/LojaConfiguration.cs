@@ -1,3 +1,4 @@
+using Mercadinho.Domain.Clientes;
 using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,16 @@ public class LojaConfiguration : IEntityTypeConfiguration<Loja>
         builder.Property(l => l.Municipio).HasColumnName("municipio").HasMaxLength(60);
         builder.Property(l => l.CodigoMunicipio).HasColumnName("codigo_municipio").HasMaxLength(7).IsFixedLength();
         builder.Property(l => l.Regime).HasColumnName("regime").HasConversion<string>().HasMaxLength(20);
+        builder.Property(l => l.InscricaoEstadual).HasColumnName("inscricao_estadual").HasMaxLength(14);
+        builder.Property(l => l.Cep).HasColumnName("cep").HasMaxLength(8).IsFixedLength();
+        builder.Property(l => l.Logradouro).HasColumnName("logradouro").HasMaxLength(Endereco.TamanhoMaximoLogradouro);
+        builder.Property(l => l.Numero).HasColumnName("numero").HasMaxLength(Endereco.TamanhoMaximoNumero);
+        builder.Property(l => l.Complemento).HasColumnName("complemento").HasMaxLength(Endereco.TamanhoMaximoComplemento);
+        builder.Property(l => l.Bairro).HasColumnName("bairro").HasMaxLength(Endereco.TamanhoMaximoBairro);
+        builder.Property(l => l.AmbienteNfce).HasColumnName("nfce_ambiente").HasConversion<string>().HasMaxLength(12);
+        builder.Property(l => l.SerieNfce).HasColumnName("nfce_serie");
+        builder.Property(l => l.CscId).HasColumnName("nfce_csc_id").HasMaxLength(6);
+        builder.Property(l => l.Csc).HasColumnName("nfce_csc").HasMaxLength(36);
         builder.Property(l => l.DiasAlertaValidade).HasColumnName("dias_alerta_validade");
         builder.ComplexProperty(l => l.Despesas, d =>
         {

@@ -20,8 +20,9 @@ public class ProdutosController(ProdutoService servico) : ControllerBase
     [HttpGet]
     public async Task<List<ProdutoDto>> Listar(
         [FromQuery] string? busca, [FromQuery] Guid? categoriaId, [FromQuery] Guid? fornecedorId,
-        [FromQuery] bool incluirInativos, CancellationToken ct) =>
-        Sigilo(await servico.ListarAsync(new FiltroDeProdutos(busca, categoriaId, fornecedorId, incluirInativos), ct));
+        [FromQuery] bool incluirInativos, [FromQuery] bool soComPendenciaFiscal, CancellationToken ct) =>
+        Sigilo(await servico.ListarAsync(
+            new FiltroDeProdutos(busca, categoriaId, fornecedorId, incluirInativos, soComPendenciaFiscal), ct));
 
     [HttpGet("{id:guid}")]
     public async Task<ProdutoDto> Buscar(Guid id, CancellationToken ct) => Sigilo(await servico.BuscarAsync(id, ct));

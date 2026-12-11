@@ -121,6 +121,9 @@ public class NotaFiscalService(
                 produto.DefinirPrecos(Arredondar.Centavos(custo), produto.PrecoVenda);
             if (produto.FornecedorId is null)
                 produto.DefinirFornecedor(fornecedor);
+            // NCM, CEST, origem e tributação da nota, só no produto que ainda não tem NCM.
+            produto.CompletarFiscalPelaNota(FiscalDoProduto.DaNotaDeCompra(
+                lido.Ncm, lido.Cest, lido.Origem, lido.SituacaoIcms, lido.Cfop, lido.SituacaoPis));
             produtosDaNota[lido.NumeroItem] = produto;
         }
 
