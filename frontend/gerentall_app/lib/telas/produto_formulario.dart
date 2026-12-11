@@ -307,11 +307,11 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
                         key: const Key('codigoInterno'),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Paleta.laranja.withValues(alpha: .15),
+                          color: Paleta.destaque.withValues(alpha: .15),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text('Código ${codigoInterno(p!.codigo)}',
-                            style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w800)),
+                            style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w800)),
                       ),
                     IconButton(
                       tooltip: 'Fechar',
@@ -485,7 +485,7 @@ class _ContaDoPreco extends StatelessWidget {
         );
 
     final (titulo, corSituacao, icone) = switch (c?.situacao) {
-      SituacaoDoPreco.lucro => ('Lucro', Paleta.laranja, Icons.trending_up),
+      SituacaoDoPreco.lucro => ('Lucro', Paleta.destaque, Icons.trending_up),
       SituacaoDoPreco.empate => ('Empate: não sobra nada', cores.textoSuave, Icons.trending_flat),
       SituacaoDoPreco.prejuizoNasDespesas => ('Prejuízo depois das despesas', erro, Icons.trending_down),
       SituacaoDoPreco.prejuizoNaCompra => ('Prejuízo: vende abaixo do custo', erro, Icons.trending_down),
@@ -498,7 +498,7 @@ class _ContaDoPreco extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.calculate_outlined, size: 20, color: Paleta.laranja),
+              Icon(Icons.calculate_outlined, size: 20, color: Paleta.destaque),
               const SizedBox(width: 8),
               Expanded(
                 child: Text('Conta do preço',
@@ -553,7 +553,7 @@ class _ContaDoPreco extends StatelessWidget {
             linha('Despesas fixas (${numeroBr(despesas.fixas)}%)', dinheiro(c.valorDespesasFixas), menos: true),
             const Divider(height: 14),
             linha('Lucro líquido', dinheiro(c.lucroLiquido),
-                forte: true, cor: c.lucroLiquido < 0 ? erro : Paleta.laranja, chave: 'lucroLiquido'),
+                forte: true, cor: c.lucroLiquido < 0 ? erro : Paleta.destaque, chave: 'lucroLiquido'),
             linha('Margem líquida', '${numeroBr(c.margemLiquidaPercentual, casas: 1)}%',
                 cor: c.lucroLiquido < 0 ? erro : null),
           ],
@@ -567,7 +567,7 @@ class _ContaDoPreco extends StatelessWidget {
               child: Text(
                 'Imposto, taxa de cartão e despesas fixas estão em 0%. Preencha em '
                 'Configurações > Dados da loja para o lucro líquido ficar certo.',
-                style: TextStyle(color: Paleta.laranja, fontSize: 12, height: 1.35),
+                style: TextStyle(color: Paleta.destaque, fontSize: 12, height: 1.35),
               ),
             ),
           const Divider(height: 22),
@@ -652,7 +652,7 @@ class _HistoricoDoProdutoState extends State<HistoricoDoProduto> {
         child: _erro != null
             ? Center(child: Text(_erro!, style: TextStyle(color: tema.colorScheme.error)))
             : lista == null
-                ? const Center(child: CircularProgressIndicator(color: Paleta.laranja))
+                ? Center(child: CircularProgressIndicator(color: Paleta.destaque))
                 : lista.isEmpty
                     ? Center(child: Text('Nenhuma mudança registrada.', style: suave))
                     : ListView.separated(
@@ -667,7 +667,7 @@ class _HistoricoDoProdutoState extends State<HistoricoDoProduto> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Icon(a.campo == 'Cadastro' ? Icons.add_circle_outline : Icons.edit_outlined,
-                                    size: 18, color: Paleta.laranja),
+                                    size: 18, color: Paleta.destaque),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(

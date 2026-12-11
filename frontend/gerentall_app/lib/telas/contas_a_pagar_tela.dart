@@ -185,7 +185,7 @@ class _ContasAPagarTelaState extends State<ContasAPagarTela> {
                       _mensagem!,
                       key: const Key('mensagemContas'),
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700),
+                      style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),
@@ -202,7 +202,7 @@ class _ContasAPagarTelaState extends State<ContasAPagarTela> {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
     if (_carregando && _contas.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+      return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     }
     if (_erro != null) {
       return Center(
@@ -297,7 +297,7 @@ class _Totais extends StatelessWidget {
       runSpacing: 12,
       children: [
         total('totalVencidas', 'Vencidas', resumo.vencidas, cor: erro),
-        total('totalHoje', 'Vencem hoje', resumo.vencemHoje, cor: Paleta.laranja),
+        total('totalHoje', 'Vencem hoje', resumo.vencemHoje, cor: Paleta.destaque),
         total('totalSemana', 'Próximos 7 dias', resumo.proximosSeteDias),
         total('totalAberto', 'Tudo em aberto', resumo.emAberto),
       ],
@@ -324,7 +324,7 @@ String rotuloDoVencimento(ContaAPagar c) {
 Color? corDoVencimento(BuildContext context, ContaAPagar c) => switch (c.situacao) {
   SituacaoDaConta.paga => _corPaga,
   SituacaoDaConta.vencida => Theme.of(context).colorScheme.error,
-  _ when c.diasParaVencer <= 3 => Paleta.laranja,
+  _ when c.diasParaVencer <= 3 => Paleta.destaque,
   _ => null,
 };
 
@@ -1198,7 +1198,7 @@ class _DetalheDaContaState extends State<DetalheDaConta> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   p.ehDevolucao ? Icons.assignment_return_outlined : Icons.payments_outlined,
-                  color: Paleta.laranja,
+                  color: Paleta.destaque,
                 ),
                 title: Text('${dataBr(p.pagoEm)} · ${dinheiro(p.valor)} · ${p.forma.rotulo}'),
                 subtitle: Text(

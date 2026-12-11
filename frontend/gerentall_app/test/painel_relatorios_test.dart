@@ -209,6 +209,7 @@ void main() {
     testWidgets('"Ver no estoque" leva para a tela de Estoque', (tester) async {
       final api = await _abrir(tester);
 
+      await tester.ensureVisible(find.text('Ver no estoque').first);
       await tester.tap(find.text('Ver no estoque').first);
       await tester.pumpAndSettle();
 

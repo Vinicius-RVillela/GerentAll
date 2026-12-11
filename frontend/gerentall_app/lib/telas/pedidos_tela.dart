@@ -156,7 +156,7 @@ class _PedidosTelaState extends State<PedidosTela> {
                       _mensagem!,
                       key: const Key('mensagemPedidos'),
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700),
+                      style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),
@@ -173,7 +173,7 @@ class _PedidosTelaState extends State<PedidosTela> {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
     if (_carregando && _pedidos.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+      return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     }
     if (_erro != null) {
       return Center(
@@ -302,7 +302,7 @@ class _LinhaDoPedido extends StatelessWidget {
 
 Color _corDoStatus(StatusDoPedido s, CoresGerentAll cores) => switch (s) {
   StatusDoPedido.rascunho => cores.textoSuave,
-  StatusDoPedido.enviado => Paleta.laranja,
+  StatusDoPedido.enviado => Paleta.destaque,
   StatusDoPedido.recebido => const Color(0xFF3FB27F),
   StatusDoPedido.cancelado => cores.textoSuave,
 };
@@ -318,14 +318,14 @@ class AvisoDePreco extends StatelessWidget {
       key: const Key('avisoDePreco'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Paleta.laranja.withValues(alpha: .12),
+        color: Paleta.destaque.withValues(alpha: .12),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Paleta.laranja.withValues(alpha: .5)),
+        border: Border.all(color: Paleta.destaque.withValues(alpha: .5)),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline, color: Paleta.laranja, size: 20),
+          Icon(Icons.info_outline, color: Paleta.destaque, size: 20),
           SizedBox(width: 10),
           Expanded(child: Text(avisoDePreco)),
         ],
@@ -1222,7 +1222,7 @@ class _DetalheDoPedidoState extends State<DetalheDoPedido> {
                     _erro ?? _aviso!,
                     key: const Key('avisoDoPedido'),
                     style: TextStyle(
-                      color: _erro != null ? Theme.of(context).colorScheme.error : Paleta.laranja,
+                      color: _erro != null ? Theme.of(context).colorScheme.error : Paleta.destaque,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

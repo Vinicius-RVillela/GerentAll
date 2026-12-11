@@ -218,7 +218,7 @@ class _BancoDeDadosDialogoState extends State<BancoDeDadosDialogo> {
         _Linha('Pasta no computador da API', s.pasta),
         if (!s.backupDisponivel && s.motivo != null) ...[
           const SizedBox(height: 8),
-          _Aviso(icone: Icons.warning_amber_rounded, cor: Paleta.laranja, texto: s.motivo!),
+          _Aviso(icone: Icons.warning_amber_rounded, cor: Paleta.destaque, texto: s.motivo!),
         ],
         if (s.ultimaRestauracao case final r?) ...[
           const SizedBox(height: 8),
@@ -322,7 +322,7 @@ class _BancoDeDadosDialogoState extends State<BancoDeDadosDialogo> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.storage_outlined, color: Paleta.laranja),
+                    Icon(Icons.storage_outlined, color: Paleta.destaque),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -488,7 +488,7 @@ class _ItemDaVerificacao extends StatelessWidget {
     final cores = CoresGerentAll.of(context);
     final (icone, cor) = switch (item.situacao) {
       'ok' => (Icons.check_circle_outline, corDeAlta),
-      'aviso' => (Icons.warning_amber_rounded, Paleta.laranja),
+      'aviso' => (Icons.warning_amber_rounded, Paleta.destaque),
       _ => (Icons.error_outline, tema.colorScheme.error),
     };
     return Padding(

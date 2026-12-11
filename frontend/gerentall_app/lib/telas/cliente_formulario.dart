@@ -444,7 +444,7 @@ class _CodigoCriado extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.check_circle_outline, size: 44, color: Paleta.laranja),
+          Icon(Icons.check_circle_outline, size: 44, color: Paleta.destaque),
           const SizedBox(height: 8),
           Text('${cliente.nome} cadastrado', style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
@@ -456,7 +456,7 @@ class _CodigoCriado extends StatelessWidget {
             style: tema.textTheme.displaySmall?.copyWith(
               fontWeight: FontWeight.w900,
               letterSpacing: 8,
-              color: Paleta.laranja,
+              color: Paleta.destaque,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),

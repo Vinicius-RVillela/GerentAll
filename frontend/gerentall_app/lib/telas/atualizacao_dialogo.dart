@@ -167,7 +167,7 @@ class _AtualizacaoDialogoState extends State<AtualizacaoDialogo> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(children: [
-                  const Icon(Icons.system_update_alt, color: Paleta.laranja),
+                  Icon(Icons.system_update_alt, color: Paleta.destaque),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text('Atualizações', style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),

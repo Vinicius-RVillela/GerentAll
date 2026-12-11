@@ -197,7 +197,7 @@ class _CadastroState extends State<_Cadastro> with AutomaticKeepAliveClientMixin
   }
 
   Widget _conteudo() {
-    if (_carregando) return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+    if (_carregando) return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     if (_erro != null) {
       return _Aviso(
         icone: Icons.cloud_off,
@@ -277,8 +277,8 @@ class _CartaoCliente extends StatelessWidget {
                   child: ExcludeSemantics(
                     child: Text(
                       c.codigo,
-                      style: const TextStyle(
-                        color: Paleta.laranja,
+                      style: TextStyle(
+                        color: Paleta.destaque,
                         fontWeight: FontWeight.w900,
                         fontSize: 16,
                         letterSpacing: 2,
@@ -301,8 +301,8 @@ class _CartaoCliente extends StatelessWidget {
                 if (c.temDesconto)
                   _Etiqueta(
                     texto: '${percentual(c.descontoPercentual)} de desconto',
-                    fundo: Paleta.laranja.withValues(alpha: .16),
-                    cor: Paleta.laranja,
+                    fundo: Paleta.destaque.withValues(alpha: .16),
+                    cor: Paleta.destaque,
                   ),
               ],
             ),
@@ -457,7 +457,7 @@ class _DevolucoesState extends State<_Devolucoes> with AutomaticKeepAliveClientM
   }
 
   Widget _conteudo() {
-    if (_carregando) return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+    if (_carregando) return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     if (_erro != null) {
       return _Aviso(
         icone: Icons.cloud_off,

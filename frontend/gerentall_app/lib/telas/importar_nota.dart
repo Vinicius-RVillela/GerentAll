@@ -208,7 +208,7 @@ class _ImportarNotaState extends State<ImportarNota> {
                           ? 'Autorizada'
                           : 'Sem autorização no XML',
                       cor: _p.autorizada
-                          ? Paleta.laranja
+                          ? Paleta.destaque
                           : tema.colorScheme.error,
                     ),
                     IconButton(
@@ -266,7 +266,7 @@ class _ImportarNotaState extends State<ImportarNota> {
                         ].join('\n'),
                         cor: (pedido.valorDasContas - _p.valorTotal).abs() >=
                                 0.005
-                            ? Paleta.laranja
+                            ? Paleta.destaque
                             : null,
                       )
                     else if (_p.parcelas.isNotEmpty)
@@ -294,7 +294,7 @@ class _ImportarNotaState extends State<ImportarNota> {
                         texto: a.texto,
                         cor: switch (a.nivel) {
                           NivelDoAviso.alerta => tema.colorScheme.error,
-                          NivelDoAviso.atencao => Paleta.laranja,
+                          NivelDoAviso.atencao => Paleta.destaque,
                           NivelDoAviso.info => null,
                         },
                       ),
@@ -384,7 +384,7 @@ class _ImportarNotaState extends State<ImportarNota> {
                               ? tema.colorScheme.error
                               : faltam == 0
                               ? cores.textoSuave
-                              : Paleta.laranja,
+                              : Paleta.destaque,
                         ),
                       ),
                     ),
@@ -464,7 +464,7 @@ class _Bloco extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icone, size: 18, color: cor ?? Paleta.laranja),
+          Icon(icone, size: 18, color: cor ?? Paleta.destaque),
           const SizedBox(width: 8),
           Flexible(
             child: Column(
@@ -560,7 +560,7 @@ class _BlocoDaAssinatura extends StatelessWidget {
       (SituacaoDaAssinatura.valida, CadeiaDoCertificado.naoConferida) => (
         'Assinatura confere',
         Icons.verified_outlined,
-        Paleta.laranja,
+        Paleta.destaque,
       ),
       (SituacaoDaAssinatura.valida, _) => (
         'Certificado fora da ICP-Brasil',
@@ -713,7 +713,7 @@ class _LinhaDoItem extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               color: variacao > 0
                                   ? tema.colorScheme.error
-                                  : Paleta.laranja,
+                                  : Paleta.destaque,
                             ),
                           ),
                       ],
@@ -738,9 +738,9 @@ class _LinhaDoItem extends StatelessWidget {
                     Text(
                       '${codigoInterno(d.produto!.codigo)} · ${d.produto!.nome}',
                       key: Key('produto-${i.numeroItem}'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: Paleta.laranja,
+                        color: Paleta.destaque,
                       ),
                     ),
                     Text('achado por: ${d.produto!.comoAchou}', style: suave),
@@ -748,9 +748,9 @@ class _LinhaDoItem extends StatelessWidget {
                     Text(
                       'Novo: ${d.novo!.nome}',
                       key: Key('produto-${i.numeroItem}'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: Paleta.laranja,
+                        color: Paleta.destaque,
                       ),
                     ),
                     Text(

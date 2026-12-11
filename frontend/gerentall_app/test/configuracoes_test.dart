@@ -136,6 +136,6 @@ void main() {
     await tester.tap(find.byTooltip('Fechar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Boas-vindas, Administrador'), findsOneWidget);
+    expect(find.byKey(const Key('menuUsuario')), findsOneWidget);
   });
 }

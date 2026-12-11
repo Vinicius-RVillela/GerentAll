@@ -7,6 +7,7 @@ import 'aparencia.dart';
 import 'modelos/sessao.dart';
 import 'servidores.dart';
 import 'tema.dart';
+import 'telas/aparencia_opcoes.dart';
 import 'telas/categorias_tela.dart';
 import 'telas/clientes_tela.dart';
 import 'telas/configuracoes_tela.dart';
@@ -37,9 +38,14 @@ class GerentAllApp extends StatefulWidget {
     this.celular,
     this.abrirLeitor = abrirCamera,
     this.lerQr = lerQrCode,
+    this.aparencia,
   });
 
   final ApiCliente api;
+
+  /// Tema, cor, fonte, tamanho da letra e vidro, salvos no computador.
+  /// Sem isso (testes), começa no padrão e não salva nada.
+  final AparenciaController? aparencia;
 
   /// Servidor escolhido e endereço do servidor de teste (salvos no computador).
   /// Sem isso (testes), começa no servidor principal e não salva nada.
@@ -70,7 +76,7 @@ class GerentAllApp extends StatefulWidget {
 }
 
 class _GerentAllAppState extends State<GerentAllApp> {
-  final _aparencia = AparenciaController();
+  late final _aparencia = widget.aparencia ?? AparenciaController();
   final _mensagens = GlobalKey<ScaffoldMessengerState>();
   final _navegador = GlobalKey<NavigatorState>();
   late final _servidor = widget.servidor ?? PreferenciasDeServidor();
@@ -79,7 +85,10 @@ class _GerentAllAppState extends State<GerentAllApp> {
   @override
   void initState() {
     super.initState();
+    Paleta.destaque = _aparencia.cor.cor;
+    _aparencia.addListener(_aoMudarAparencia);
     _sessao = widget.sessaoInicial;
+    if (_sessao case final s?) _aparencia.usarDoUsuario(s.nome);
     widget.api.token = _sessao?.token;
     widget.api.sessao = _sessao;
     widget.api.aoSessaoExpirar = _sessaoExpirou;
@@ -92,7 +101,22 @@ class _GerentAllAppState extends State<GerentAllApp> {
 
   void _sair() {
     widget.api.sair();
+    _aparencia.sair();
     setState(() => _sessao = null);
+  }
+
+  // O mesmo tema enquanto modo, cor e fonte não mudam: um ThemeData novo a
+  // cada setState (login, saída) redesenharia tudo e animaria a troca à toa.
+  ThemeData? _tema;
+  Object? _chaveDoTema;
+
+  ThemeData _temaAtual() {
+    final chave = (_aparencia.modo, _aparencia.cor, _aparencia.fonte);
+    if (chave != _chaveDoTema || _tema == null) {
+      _chaveDoTema = chave;
+      _tema = temaDoApp(_aparencia);
+    }
+    return _tema!;
   }
 
   // A API recusou o token no meio do uso: fecha diálogos abertos e volta ao login.
@@ -105,15 +129,37 @@ class _GerentAllAppState extends State<GerentAllApp> {
     );
   }
 
+  /// A cor principal mudou: `Paleta.destaque` não avisa ninguém sozinha
+  /// (é um valor comum, não um tema), então todo widget é redesenhado uma vez.
+  /// Só acontece quando o usuário troca a cor; o resto do tempo não custa nada.
+  void _aoMudarAparencia() {
+    final cor = _aparencia.cor.cor;
+    if (cor == Paleta.destaque) return;
+    Paleta.destaque = cor;
+    void redesenhar(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(redesenhar);
+    }
+
+    (context as Element).visitChildren(redesenhar);
+  }
+
+  void _entrou(Sessao sessao) {
+    _aparencia.usarDoUsuario(sessao.nome);
+    setState(() => _sessao = sessao);
+  }
+
   @override
   void dispose() {
-    _aparencia.dispose();
+    _aparencia.removeListener(_aoMudarAparencia);
+    // Quem passou o controller (main, testes) cuida dele.
+    if (widget.aparencia == null) _aparencia.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // ListenableBuilder reconstrói o MaterialApp quando o modo escuro muda.
+    // ListenableBuilder reconstrói o MaterialApp quando a aparência muda.
     return ListenableBuilder(
       listenable: _aparencia,
       builder: (context, _) => Aparencia(
@@ -123,14 +169,22 @@ class _GerentAllAppState extends State<GerentAllApp> {
           navigatorKey: _navegador,
           title: 'GerentAll',
           debugShowCheckedModeBanner: false,
-          theme: temaClaro(cores: _aparencia.branco ? CoresGerentAll.branco : CoresGerentAll.claro),
-          darkTheme: temaEscuro(),
-          themeMode: _aparencia.modoEscuro ? ThemeMode.dark : ThemeMode.light,
+          theme: _temaAtual(),
+          // O tamanho da letra escolhido multiplica o do sistema.
+          builder: (context, filho) {
+            final mq = MediaQuery.of(context);
+            final escala = mq.textScaler.scale(100) / 100 * _aparencia.tamanhoDaLetra;
+            return MediaQuery(
+              data: mq.copyWith(textScaler: TextScaler.linear(escala)),
+              // Os painéis de vidro dividem um desfoque só (ver Painel).
+              child: BackdropGroup(child: filho!),
+            );
+          },
           home: _sessao == null
               ? LoginTela(
                   api: widget.api,
                   servidor: _servidor,
-                  aoEntrar: (sessao) => setState(() => _sessao = sessao),
+                  aoEntrar: _entrou,
                   lerQrCode: (widget.celular ?? _ehCelular) ? widget.lerQr : null,
                 )
               : (widget.celular ?? _ehCelular)
@@ -198,6 +252,12 @@ const _estoque = 5;
 /// Posição de Contas a pagar no menu (o indicador do Início leva para lá).
 const _contas = 8;
 
+// Posições usadas pelos atalhos do Início (mudou o menu, confira aqui).
+const _produtos = 3;
+const _clientes = 4;
+const _notas = 6;
+const _pedidos = 9;
+
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
 class ShellPrincipal extends StatefulWidget {
@@ -238,19 +298,42 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
       aoAbrirEstoque: () => setState(() => _selecionado = _estoque),
       mostrarContas: widget.sessao.ehGestao,
       aoAbrirContas: () => setState(() => _selecionado = _contas),
+      // "Boas-vindas" serve para qualquer pessoa ("bem-vindo" é só masculino).
+      saudacao: 'Boas-vindas, ${widget.sessao.ehAdministrador ? 'Administrador' : widget.sessao.nome.split(' ').first}',
+      atalhos: _atalhos(),
     ),
     1 => FornecedoresTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     2 => CategoriasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    3 => ProdutosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    4 => ClientesTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _produtos => ProdutosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _clientes => ClientesTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _estoque => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
-    6 => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _notas => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     7 => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _contas => ContasAPagarTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    9 => PedidosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _pedidos => PedidosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     10 => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
+
+  /// Os atalhos do Início ("comece por aqui"), só do que a pessoa pode abrir.
+  List<AtalhoDoInicio> _atalhos() {
+    // O título diz o que fazer (o nome da tela já está no menu).
+    AtalhoDoInicio para(int destino, String titulo, String descricao) => AtalhoDoInicio(
+          titulo: titulo,
+          descricao: descricao,
+          icone: _destinos[destino].icone,
+          aoTocar: () => setState(() => _selecionado = destino),
+        );
+    final gestao = widget.sessao.ehGestao;
+    return [
+      if (gestao) para(_notas, 'Dar entrada em nota', 'Importe o XML e lance no estoque.'),
+      if (gestao) para(_pedidos, 'Fazer um pedido', 'Monte pela tabela do fornecedor.'),
+      if (gestao) para(_contas, 'Pagar contas', 'Veja o que vence e registre pagamentos.'),
+      para(_estoque, 'Conferir o estoque', 'Saldo, lotes, validade e inventário.'),
+      if (!gestao) para(_produtos, 'Consultar produtos', 'Preço, código de barras e estoque mínimo.'),
+      if (!gestao) para(_clientes, 'Achar um cliente', 'Pelo nome, CPF ou código.'),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -259,15 +342,8 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
         children: [
           const Positioned.fill(child: Fundo()),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _corpo()),
-                const SizedBox(height: 10),
-                _BoasVindas(sessao: widget.sessao),
-              ],
-            ),
+            padding: const EdgeInsets.all(14),
+            child: _corpo(),
           ),
         ],
       ),
@@ -298,6 +374,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
                     : _destinos[_selecionado].titulo,
                 relogioAoVivo: widget.relogioAoVivo,
                 servidorDeTeste: widget.api.servidorDeTeste,
+                aoAbrirAparencia: () => showDialog<void>(context: context, builder: (_) => const AparenciaDialogo()),
               ),
               const SizedBox(height: 14),
               Expanded(child: Painel(child: _tela())),
@@ -305,31 +382,6 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// A frase de boas-vindas, centralizada embaixo de tudo.
-class _BoasVindas extends StatelessWidget {
-  const _BoasVindas({required this.sessao});
-
-  final Sessao sessao;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final quem = sessao.ehAdministrador
-        ? 'Administrador'
-        : sessao.nome.split(' ').first;
-    return Text(
-      // "Boas-vindas" serve para qualquer pessoa ("bem-vindo" é só masculino).
-      'Boas-vindas, $quem',
-      textAlign: TextAlign.center,
-      style: tema.textTheme.titleSmall?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: CoresGerentAll.of(context).textoSuave,
-        letterSpacing: 0.3,
-      ),
     );
   }
 }
@@ -365,7 +417,8 @@ class _MenuLateral extends StatelessWidget {
     return SizedBox(
       width: 236,
       child: Painel(
-        padding: const EdgeInsets.fromLTRB(12, 18, 12, 14),
+        menu: true,
+        padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -377,10 +430,10 @@ class _MenuLateral extends StatelessWidget {
                   height: 38,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Paleta.laranja, Paleta.pessego],
+                      colors: cores.faixa,
                     ),
                   ),
                   child: const Icon(
@@ -411,28 +464,36 @@ class _MenuLateral extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 26),
-            for (var i = 0; i < _destinos.length; i++)
-              if (_destinos[i].liberadoPara(sessao)) ...[
-              // Título do grupo quando ele começa (o anterior visível pode ser de outro grupo).
-              if (_primeiroDoGrupo(i))
-                Padding(
-                  padding: EdgeInsets.only(left: 10, bottom: 8, top: i == 0 ? 0 : 18),
-                  child: Text(
-                    _destinos[i].area,
-                    style: tema.textTheme.labelMedium?.copyWith(
-                      color: cores.textoSuave,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              _ItemMenu(
-                destino: _destinos[i],
-                selecionado: i == selecionado,
-                aoTocar: () => aoSelecionar(i),
+            const SizedBox(height: 22),
+            // Rola quando a letra está grande ou a janela é baixa.
+            Expanded(
+              child: ListView(
+                children: [
+                  for (var i = 0; i < _destinos.length; i++)
+                    if (_destinos[i].liberadoPara(sessao)) ...[
+                      // Título do grupo quando ele começa (o anterior visível pode ser de outro grupo).
+                      if (_primeiroDoGrupo(i))
+                        Padding(
+                          padding: EdgeInsets.only(left: 12, bottom: 6, top: i == 0 ? 0 : 16),
+                          child: Text(
+                            _destinos[i].area.toUpperCase(),
+                            style: tema.textTheme.labelSmall?.copyWith(
+                              color: cores.textoSuave,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ),
+                      _ItemMenu(
+                        destino: _destinos[i],
+                        selecionado: i == selecionado,
+                        aoTocar: () => aoSelecionar(i),
+                      ),
+                    ],
+                ],
               ),
-            ],
-            const Spacer(),
+            ),
+            const SizedBox(height: 8),
             _Usuario(
               sessao: sessao,
               aoSair: aoSair,
@@ -460,38 +521,29 @@ class _ItemMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
-    final corTexto = selecionado
-        ? tema.colorScheme.onSurface
-        : cores.textoSuave;
+    final escuro = tema.brightness == Brightness.dark;
+    // O item atual fica com a cor principal (no escuro, mais clara para ler bem).
+    final corAtual = escuro ? cores.etiquetaAtivoTexto : Paleta.destaque;
+    final corTexto = selecionado ? corAtual : tema.colorScheme.onSurface.withValues(alpha: 0.78);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Material(
         color: selecionado
-            ? Paleta.laranja.withValues(alpha: 0.18)
+            ? Paleta.destaque.withValues(alpha: escuro ? 0.22 : 0.12)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: aoTocar,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              // A barrinha laranja à esquerda marca o item atual, como no Jira.
-              border: Border(
-                left: BorderSide(
-                  color: selecionado ? Paleta.laranja : Colors.transparent,
-                  width: 3,
-                ),
-              ),
-            ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(
               children: [
                 Icon(
                   selecionado ? destino.iconeSelecionado : destino.icone,
                   size: 20,
-                  color: selecionado ? Paleta.laranja : cores.textoSuave,
+                  color: selecionado ? corAtual : cores.textoSuave,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -520,6 +572,7 @@ class _BarraSuperior extends StatelessWidget {
     required this.area,
     required this.secao,
     required this.relogioAoVivo,
+    required this.aoAbrirAparencia,
     this.servidorDeTeste = false,
   });
 
@@ -527,6 +580,9 @@ class _BarraSuperior extends StatelessWidget {
   final String secao;
   final bool relogioAoVivo;
   final bool servidorDeTeste;
+
+  /// Abre a janela de Aparência (cor, fonte, tamanho da letra, vidro).
+  final VoidCallback aoAbrirAparencia;
 
   @override
   Widget build(BuildContext context) {
@@ -584,45 +640,25 @@ class _BarraSuperior extends StatelessWidget {
                 ),
                 const SizedBox(width: 18),
               ],
-              Tooltip(
-                message: 'Estilo das janelas',
-                child: SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: true,
-                      icon: const Icon(Icons.blur_on, size: 18),
-                      label: compacto ? null : const Text('Vidro'),
-                      tooltip: compacto ? 'Vidro' : null,
+              // Cor, fonte, tamanho da letra e vidro ficam em Configurações.
+              compacto
+                  ? IconButton(
+                      key: const Key('abrirAparencia'),
+                      tooltip: 'Aparência',
+                      onPressed: aoAbrirAparencia,
+                      icon: const Icon(Icons.palette_outlined, size: 20),
+                    )
+                  : OutlinedButton.icon(
+                      key: const Key('abrirAparencia'),
+                      onPressed: aoAbrirAparencia,
+                      icon: const Icon(Icons.palette_outlined, size: 18),
+                      label: const Text('Aparência'),
                     ),
-                    ButtonSegment(
-                      value: false,
-                      icon: const Icon(Icons.crop_square, size: 18),
-                      label: compacto ? null : const Text('Comum'),
-                      tooltip: compacto ? 'Comum' : null,
-                    ),
-                  ],
-                  selected: {aparencia.vidro},
-                  onSelectionChanged: (s) => aparencia.vidro = s.first,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Tooltip(
-                message: aparencia.branco ? 'Voltar ao visual colorido' : 'Visual todo branco',
-                child: IconButton(
-                  key: const Key('modoBranco'),
-                  isSelected: aparencia.branco,
-                  onPressed: () => aparencia.branco = !aparencia.branco,
-                  icon: const Icon(Icons.crop_square_outlined, size: 20),
-                  selectedIcon: const Icon(Icons.square_rounded, size: 20, color: Paleta.laranja),
-                  style: IconButton.styleFrom(side: BorderSide(color: cores.controleBorda)),
-                ),
-              ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Icon(
                 aparencia.modoEscuro ? Icons.dark_mode : Icons.light_mode,
                 size: 20,
-                color: aparencia.modoEscuro ? Paleta.lavanda : Paleta.laranja,
+                color: aparencia.modoEscuro ? Paleta.lavanda : Paleta.destaque,
               ),
               const SizedBox(width: 6),
               Tooltip(

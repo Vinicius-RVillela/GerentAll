@@ -21,9 +21,9 @@ class EmConstrucaoTela extends StatelessWidget {
             height: 72,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Paleta.laranja.withValues(alpha: 0.16),
+              color: Paleta.destaque.withValues(alpha: 0.16),
             ),
-            child: const Icon(Icons.construction, size: 34, color: Paleta.laranja),
+            child: Icon(Icons.construction, size: 34, color: Paleta.destaque),
           ),
           const SizedBox(height: 16),
           Text(titulo,

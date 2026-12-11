@@ -348,7 +348,7 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
                             Text(
                               _aviso!,
                               key: const Key('avisoDevolucao'),
-                              style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700),
+                              style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700),
                             ),
                           if (_erro != null)
                             Text(

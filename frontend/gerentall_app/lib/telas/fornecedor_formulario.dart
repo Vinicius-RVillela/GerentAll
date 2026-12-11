@@ -348,13 +348,13 @@ class _FornecedorFormularioState extends State<FornecedorFormulario> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: Paleta.laranja.withValues(alpha: .15),
+                          color: Paleta.destaque.withValues(alpha: .15),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
                           'Código #${widget.fornecedor!.codigo}',
-                          style: const TextStyle(
-                            color: Paleta.laranja,
+                          style: TextStyle(
+                            color: Paleta.destaque,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -869,7 +869,7 @@ class _Secao extends StatelessWidget {
     padding: const EdgeInsets.only(top: 22, bottom: 12),
     child: Row(
       children: [
-        Icon(icone, size: 19, color: Paleta.laranja),
+        Icon(icone, size: 19, color: Paleta.destaque),
         const SizedBox(width: 8),
         Text(
           titulo,
@@ -956,10 +956,10 @@ class _ResumoFiscal extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.receipt_long_outlined,
                 size: 20,
-                color: Paleta.laranja,
+                color: Paleta.destaque,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1020,7 +1020,7 @@ class _ItemDoResumo extends StatelessWidget {
     final cores = CoresGerentAll.of(context);
     final (icone, cor) = switch (aviso.nivel) {
       NivelDoAviso.alerta => (Icons.report_outlined, tema.colorScheme.error),
-      NivelDoAviso.atencao => (Icons.error_outline, Paleta.laranja),
+      NivelDoAviso.atencao => (Icons.error_outline, Paleta.destaque),
       NivelDoAviso.info => (Icons.check_circle_outline, Paleta.lavanda),
     };
     return Padding(

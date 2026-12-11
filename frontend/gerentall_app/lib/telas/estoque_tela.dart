@@ -200,7 +200,7 @@ class _EstoqueTelaState extends State<EstoqueTela> {
                 icone: Icons.trending_down,
                 titulo: 'Abaixo do mínimo',
                 valor: '${_todos.where((s) => s.situacao == SituacaoDoEstoque.abaixoDoMinimo).length}',
-                cor: Paleta.laranja,
+                cor: Paleta.destaque,
                 aoTocar: () => _filtrar(FiltroDeSituacao.abaixoDoMinimo),
               ),
               _Total(
@@ -301,7 +301,7 @@ class _EstoqueTelaState extends State<EstoqueTela> {
   Widget _conteudo({bool compacta = false}) {
     final cores = CoresGerentAll.of(context);
     if (_carregando && _saldos.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+      return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     }
     if (_erro != null) {
       return Center(
@@ -384,7 +384,7 @@ class _Total extends StatelessWidget {
         child: Cartao(
           child: Row(
             children: [
-              Icon(icone, color: cor ?? Paleta.laranja),
+              Icon(icone, color: cor ?? Paleta.destaque),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -421,7 +421,7 @@ class _Linha extends StatelessWidget {
 
     final (etiqueta, corEtiqueta) = switch (s.situacao) {
       SituacaoDoEstoque.zerado => ('Zerado', erro),
-      SituacaoDoEstoque.abaixoDoMinimo => ('Abaixo do mínimo', Paleta.laranja),
+      SituacaoDoEstoque.abaixoDoMinimo => ('Abaixo do mínimo', Paleta.destaque),
       SituacaoDoEstoque.ok => ('OK', cores.textoSuave),
     };
     final vencendo = s.lotesVencendo > 0;
@@ -437,7 +437,7 @@ class _Linha extends StatelessWidget {
               SizedBox(
                 width: 72,
                 child: Text(codigoInterno(s.codigo),
-                    style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700, fontFeatures: numeros)),
+                    style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700, fontFeatures: numeros)),
               ),
               Expanded(
                 child: Text(s.nome, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -512,7 +512,7 @@ class _LinhaCompacta extends StatelessWidget {
     final erro = tema.colorScheme.error;
     final corSaldo = switch (s.situacao) {
       SituacaoDoEstoque.zerado => erro,
-      SituacaoDoEstoque.abaixoDoMinimo => Paleta.laranja,
+      SituacaoDoEstoque.abaixoDoMinimo => Paleta.destaque,
       SituacaoDoEstoque.ok => null,
     };
     final vencendo = s.lotesVencendo > 0;

@@ -180,7 +180,7 @@ class _NotasTelaState extends State<NotasTela> {
                   child: Text(_mensagem!,
                       key: const Key('mensagemNotas'),
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700)),
+                      style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700)),
                 ),
             ],
           ),
@@ -195,7 +195,7 @@ class _NotasTelaState extends State<NotasTela> {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
     if (_carregando && _notas.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+      return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     }
     if (_erro != null) return Center(child: Text(_erro!, style: TextStyle(color: tema.colorScheme.error)));
     if (_notas.isEmpty) {
@@ -243,7 +243,7 @@ class _NotasTelaState extends State<NotasTela> {
                           SizedBox(
                             width: 90,
                             child: Text('${n.numero}',
-                                style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w800)),
+                                style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w800)),
                           ),
                           Expanded(
                             child: Text(
@@ -267,7 +267,7 @@ class _NotasTelaState extends State<NotasTela> {
                                     Flexible(
                                       child: Text('Aguardando',
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(color: Paleta.laranja.withValues(alpha: .9))),
+                                          style: TextStyle(color: Paleta.destaque.withValues(alpha: .9))),
                                     ),
                                     const SizedBox(width: 8),
                                     OutlinedButton(
@@ -322,7 +322,7 @@ class _DetalheDaNota extends StatelessWidget {
                   '${d.creditoComFornecedor > 0 ? ' · crédito a receber ${dinheiro(d.creditoComFornecedor)}' : ''}',
                   key: Key('devolucaoDaNota-${d.id}'),
                   style: TextStyle(
-                    color: d.status == StatusDaDevolucao.aEmitir ? Paleta.laranja : cores.textoSuave,
+                    color: d.status == StatusDaDevolucao.aEmitir ? Paleta.destaque : cores.textoSuave,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

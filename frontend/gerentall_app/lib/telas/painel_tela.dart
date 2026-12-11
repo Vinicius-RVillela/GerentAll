@@ -23,9 +23,17 @@ class PainelTela extends StatefulWidget {
     this.aoAbrirEstoque,
     this.mostrarContas = false,
     this.aoAbrirContas,
+    this.saudacao,
+    this.atalhos = const [],
   });
 
   final ApiCliente api;
+
+  /// "Boas-vindas, Ana" na faixa do topo; sem ela, "Início".
+  final String? saudacao;
+
+  /// Cartões que levam às telas mais usadas (o shell monta pelo perfil).
+  final List<AtalhoDoInicio> atalhos;
   final VoidCallback? aoSessaoExpirar;
 
   /// Gestão vê as contas a pagar (o Operador não tem acesso a elas).
@@ -87,40 +95,38 @@ class _PainelTelaState extends State<PainelTela> {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final cores = CoresGerentAll.of(context);
     final p = _painel;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Início', style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 2),
-                    Text(
-                      p == null ? 'Como está a loja hoje' : 'Como está a loja hoje · ${dataBr(p.hoje)}',
-                      style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                key: const Key('atualizarPainel'),
-                tooltip: 'Atualizar',
-                onPressed: _carregando ? null : _carregar,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+          _Faixa(
+            titulo: widget.saudacao ?? 'Início',
+            subtitulo: p == null ? 'Como está a loja hoje' : 'Como está a loja hoje · ${dataBr(p.hoje)}',
+            aoAtualizar: _carregando ? null : _carregar,
           ),
           const SizedBox(height: 16),
-          Expanded(child: _conteudo()),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Os atalhos aparecem mesmo se o painel não carregar.
+                  if (widget.atalhos.isNotEmpty) ...[
+                    _Atalhos(atalhos: widget.atalhos),
+                    const SizedBox(height: 18),
+                    Text('Hoje na loja',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 10),
+                  ],
+                  _conteudo(),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -128,23 +134,27 @@ class _PainelTelaState extends State<PainelTela> {
 
   Widget _conteudo() {
     if (_carregando && _painel == null) {
-      return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+      return const Padding(
+        padding: EdgeInsets.only(top: 40),
+        child: Center(child: CircularProgressIndicator()),
+      );
     }
     if (_painel == null) {
-      return Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(_erro ?? 'Painel indisponível.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          const SizedBox(height: 10),
-          FilledButton(onPressed: _carregar, child: const Text('Tentar de novo')),
-        ]),
+      return Padding(
+        padding: const EdgeInsets.only(top: 40),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(_erro ?? 'Painel indisponível.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            const SizedBox(height: 10),
+            FilledButton(onPressed: _carregar, child: const Text('Tentar de novo')),
+          ]),
+        ),
       );
     }
     final p = _painel!;
     final v = p.vendas;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
@@ -213,7 +223,7 @@ class _PainelTelaState extends State<PainelTela> {
                       nome: a.nome,
                       detalhe: '${quantidade(a.saldo)} de ${quantidade(a.estoqueMinimo)} ${a.unidade.api}',
                       etiqueta: a.zerado ? 'Zerado' : 'Abaixo',
-                      cor: a.zerado ? Theme.of(context).colorScheme.error : Paleta.laranja,
+                      cor: a.zerado ? Theme.of(context).colorScheme.error : Paleta.destaque,
                     ),
                 ],
                 aoTocar: widget.aoAbrirEstoque,
@@ -234,7 +244,7 @@ class _PainelTelaState extends State<PainelTela> {
                           : a.diasParaVencer == 0
                               ? 'Vence hoje'
                               : '${a.diasParaVencer}d',
-                      cor: a.diasParaVencer <= 0 ? Theme.of(context).colorScheme.error : Paleta.laranja,
+                      cor: a.diasParaVencer <= 0 ? Theme.of(context).colorScheme.error : Paleta.destaque,
                     ),
                 ],
                 aoTocar: widget.aoAbrirEstoque,
@@ -259,7 +269,6 @@ class _PainelTelaState extends State<PainelTela> {
             );
           }),
         ],
-      ),
     );
   }
 }
@@ -299,8 +308,8 @@ class Indicador extends StatelessWidget {
         child: _tocavel(Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icone, color: cor ?? Paleta.laranja),
-            const SizedBox(width: 10),
+            IconeEmCaixa(icone, cor: cor ?? Paleta.destaque),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,6 +335,145 @@ class Indicador extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(key: chaveDoToque, onTap: aoTocar, borderRadius: BorderRadius.circular(8), child: conteudo),
         );
+}
+
+/// Ícone dentro de um quadradinho com a cor bem clara atrás.
+class IconeEmCaixa extends StatelessWidget {
+  const IconeEmCaixa(this.icone, {super.key, required this.cor, this.tamanho = 38});
+
+  final IconData icone;
+  final Color cor;
+  final double tamanho;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: tamanho,
+      height: tamanho,
+      decoration: BoxDecoration(
+        color: cor.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icone, color: cor, size: tamanho * 0.55),
+    );
+  }
+}
+
+/// Um atalho do Início: abre uma tela do menu.
+class AtalhoDoInicio {
+  const AtalhoDoInicio({required this.titulo, required this.descricao, required this.icone, required this.aoTocar});
+
+  final String titulo;
+  final String descricao;
+  final IconData icone;
+  final VoidCallback aoTocar;
+}
+
+/// A faixa colorida do topo do Início, no degradê da cor principal.
+class _Faixa extends StatelessWidget {
+  const _Faixa({required this.titulo, required this.subtitulo, required this.aoAtualizar});
+
+  final String titulo;
+  final String subtitulo;
+  final VoidCallback? aoAtualizar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 20, 14, 20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: cores.faixa,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titulo,
+                    style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: Colors.white)),
+                const SizedBox(height: 4),
+                Text(subtitulo,
+                    style: tema.textTheme.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.88))),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const Key('atualizarPainel'),
+            tooltip: 'Atualizar',
+            onPressed: aoAtualizar,
+            color: Colors.white,
+            disabledColor: Colors.white54,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Comece por aqui": cartões que abrem as telas mais usadas.
+class _Atalhos extends StatelessWidget {
+  const _Atalhos({required this.atalhos});
+
+  final List<AtalhoDoInicio> atalhos;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Atalhos', style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final a in atalhos)
+              SizedBox(
+                width: 250,
+                child: Cartao(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: a.aoTocar,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          IconeEmCaixa(a.icone, cor: Paleta.destaque),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(a.titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                const SizedBox(height: 2),
+                                Text(a.descricao, style: TextStyle(color: cores.textoSuave, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.arrow_forward, size: 16, color: cores.textoSuave),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class _Variacao extends StatelessWidget {
@@ -371,9 +519,9 @@ class _Contadores extends StatelessWidget {
   Widget build(BuildContext context) {
     final erro = Theme.of(context).colorScheme.error;
     final itens = [
-      ('Abaixo do mínimo', estoque.abaixoDoMinimo, Paleta.laranja),
+      ('Abaixo do mínimo', estoque.abaixoDoMinimo, Paleta.destaque),
       ('Zerados', estoque.zerados, erro),
-      ('Com lote vencendo', estoque.comLoteVencendo, Paleta.laranja),
+      ('Com lote vencendo', estoque.comLoteVencendo, Paleta.destaque),
       ('Com lote vencido', estoque.comLoteVencido, erro),
     ];
     return Wrap(
@@ -470,7 +618,7 @@ class _ListaDeAlertas extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(children: [
-            Icon(icone, size: 18, color: Paleta.laranja),
+            Icon(icone, size: 18, color: Paleta.destaque),
             const SizedBox(width: 8),
             Expanded(child: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w800))),
             if (aoTocar != null && linhas.isNotEmpty)
@@ -519,7 +667,7 @@ class _LinhaDeAlerta extends StatelessWidget {
         SizedBox(
           width: 52,
           child: Text(codigoInterno(codigo),
-              style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700, fontSize: 12.5)),
+              style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700, fontSize: 12.5)),
         ),
         Expanded(
           child: Column(
@@ -556,8 +704,8 @@ class _MaisVendidos extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Row(children: [
-            Icon(Icons.star_outline, size: 18, color: Paleta.laranja),
+          Row(children: [
+            Icon(Icons.star_outline, size: 18, color: Paleta.destaque),
             SizedBox(width: 8),
             Text('Mais vendidos do mês', style: TextStyle(fontWeight: FontWeight.w800)),
           ]),
@@ -586,7 +734,7 @@ class _MaisVendidos extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: maior == 0 ? 0 : p.faturamento / maior,
                       minHeight: 5,
-                      color: Paleta.laranja,
+                      color: Paleta.destaque,
                       backgroundColor: cores.textoSuave.withValues(alpha: .15),
                     ),
                   ),

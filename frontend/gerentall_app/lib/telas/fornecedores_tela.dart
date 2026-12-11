@@ -156,8 +156,8 @@ class _FornecedoresTelaState extends State<FornecedoresTela> {
 
   Widget _conteudo() {
     if (_carregando) {
-      return const Center(
-        child: CircularProgressIndicator(color: Paleta.laranja),
+      return Center(
+        child: CircularProgressIndicator(color: Paleta.destaque),
       );
     }
     if (_erro != null) {
@@ -330,7 +330,7 @@ class _CartaoFornecedor extends StatelessWidget {
             const Spacer(),
             Row(
               children: [
-                Icon(Icons.badge_outlined, size: 16, color: Paleta.laranja),
+                Icon(Icons.badge_outlined, size: 16, color: Paleta.destaque),
                 const SizedBox(width: 5),
                 // Em cartão estreito (janela de certos tamanhos) o CNPJ encolhe em vez de estourar.
                 Expanded(
@@ -349,8 +349,8 @@ class _CartaoFornecedor extends StatelessWidget {
                     padding: const EdgeInsets.only(right: 8),
                     child: Text(
                       '#${f.codigo}',
-                      style: const TextStyle(
-                        color: Paleta.laranja,
+                      style: TextStyle(
+                        color: Paleta.destaque,
                         fontWeight: FontWeight.w800,
                       ),
                     ),

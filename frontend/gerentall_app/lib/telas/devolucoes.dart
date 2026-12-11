@@ -198,7 +198,7 @@ class _DevolucoesDialogoState extends State<DevolucoesDialogo> {
   }
 
   Widget _corpo(CoresGerentAll cores, ThemeData tema) {
-    if (_carregando && _lista.isEmpty) return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+    if (_carregando && _lista.isEmpty) return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     if (_erro != null) {
       return Center(
         child: Text(_erro!, style: TextStyle(color: tema.colorScheme.error)),
@@ -221,7 +221,7 @@ class _DevolucoesDialogoState extends State<DevolucoesDialogo> {
             return ListTile(
               key: Key('devolucao-${d.id}'),
               onTap: () => _abrir(d),
-              leading: const Icon(Icons.assignment_return_outlined, color: Paleta.laranja),
+              leading: Icon(Icons.assignment_return_outlined, color: Paleta.destaque),
               title: Text('NF-e ${d.notaNumero} · ${d.fornecedor}', overflow: TextOverflow.ellipsis),
               subtitle: Text('${dataBr(d.criadaEm)} · ${d.motivo}', overflow: TextOverflow.ellipsis),
               trailing: Column(
@@ -236,7 +236,7 @@ class _DevolucoesDialogoState extends State<DevolucoesDialogo> {
                     d.status == StatusDaDevolucao.emitida ? 'NF-e ${d.numeroNota}' : d.status.rotulo,
                     style: TextStyle(
                       fontSize: 12,
-                      color: d.status == StatusDaDevolucao.aEmitir ? Paleta.laranja : cores.textoSuave,
+                      color: d.status == StatusDaDevolucao.aEmitir ? Paleta.destaque : cores.textoSuave,
                     ),
                   ),
                 ],
@@ -436,7 +436,7 @@ class _DetalheDaDevolucaoState extends State<DetalheDaDevolucao> {
                       if (_d.creditoComFornecedor > 0)
                         Text(
                           'Crédito a receber ${dinheiro(_d.creditoComFornecedor)}',
-                          style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700),
+                          style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700),
                         ),
                       Text(
                         _d.status == StatusDaDevolucao.emitida
@@ -444,7 +444,7 @@ class _DetalheDaDevolucaoState extends State<DetalheDaDevolucao> {
                             : _d.status.rotulo,
                         key: const Key('statusDevolucao'),
                         style: TextStyle(
-                          color: _d.status == StatusDaDevolucao.aEmitir ? Paleta.laranja : cores.textoSuave,
+                          color: _d.status == StatusDaDevolucao.aEmitir ? Paleta.destaque : cores.textoSuave,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -458,7 +458,7 @@ class _DetalheDaDevolucaoState extends State<DetalheDaDevolucao> {
                         child: Text(
                           _aviso!,
                           key: const Key('avisoDevolucao'),
-                          style: const TextStyle(color: Paleta.laranja),
+                          style: TextStyle(color: Paleta.destaque),
                         ),
                       ),
                     ),
@@ -748,7 +748,7 @@ class _ReceberNotaDialogoState extends State<ReceberNotaDialogo> {
                                             : '',
                                         textAlign: TextAlign.right,
                                         style: TextStyle(
-                                          color: falta == null ? tema.colorScheme.error : Paleta.laranja,
+                                          color: falta == null ? tema.colorScheme.error : Paleta.destaque,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -765,7 +765,7 @@ class _ReceberNotaDialogoState extends State<ReceberNotaDialogo> {
                   Text(
                     'Vai para a devolução: cerca de ${dinheiro(_valorDaFalta)} (o valor exato sai do custo da nota).',
                     key: const Key('resumoDaFalta'),
-                    style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   TextField(

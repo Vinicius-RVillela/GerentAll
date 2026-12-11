@@ -8,6 +8,7 @@ import '../tema.dart';
 import '../textos/privacidade.dart';
 import '../versao.dart';
 import '../widgets/fundo.dart';
+import 'aparencia_opcoes.dart';
 import 'atualizacao_dialogo.dart';
 import 'conectar_celular_dialogo.dart';
 import 'banco_de_dados_dialogo.dart';
@@ -115,7 +116,7 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
         Text('Configurações',
             style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 2),
-        Text('Loja, servidor, versão do programa e privacidade',
+        Text('Aparência, loja, servidor, versão do programa e privacidade',
             style: TextStyle(color: cores.textoSuave)),
         const SizedBox(height: 18),
         Wrap(
@@ -293,6 +294,12 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                     style: TextStyle(color: cores.textoSuave, fontSize: 12)),
               ],
             ),
+            // No fim: o botão "Aparência" da barra de cima abre o mesmo numa janela.
+            const _Bloco(
+              icone: Icons.palette_outlined,
+              titulo: 'Aparência',
+              children: [OpcoesDeAparencia()],
+            ),
           ],
         ),
       ],
@@ -318,7 +325,7 @@ class _Bloco extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icone, size: 20, color: Paleta.laranja),
+                Icon(icone, size: 20, color: Paleta.destaque),
                 const SizedBox(width: 8),
                 Text(titulo,
                     style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
@@ -408,7 +415,7 @@ class DocumentoDialogo extends StatelessWidget {
                     for (final secao in secoes) ...[
                       Text(secao.titulo,
                           style: tema.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800, color: Paleta.laranja)),
+                              fontWeight: FontWeight.w800, color: Paleta.destaque)),
                       const SizedBox(height: 4),
                       SelectableText(secao.texto, style: const TextStyle(height: 1.45)),
                       const SizedBox(height: 16),

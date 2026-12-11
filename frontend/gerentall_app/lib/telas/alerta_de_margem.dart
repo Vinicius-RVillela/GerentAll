@@ -52,7 +52,7 @@ class _CartaoDeAlertaDeMargemState extends State<CartaoDeAlertaDeMargem> {
     return Cartao(
       key: Key('alertaMargem${a.codigo}'),
       child: Row(children: [
-        Icon(Icons.trending_up, color: a.margemAgoraPercentual < 0 ? erro : Paleta.laranja),
+        Icon(Icons.trending_up, color: a.margemAgoraPercentual < 0 ? erro : Paleta.destaque),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -98,7 +98,7 @@ class AlertasDeMargemDialogo extends StatelessWidget {
     final cores = CoresGerentAll.of(context);
     return AlertDialog(
       title: Row(children: [
-        const Icon(Icons.warning_amber_rounded, color: Paleta.laranja),
+        Icon(Icons.warning_amber_rounded, color: Paleta.destaque),
         const SizedBox(width: 8),
         Text(alertas.length == 1 ? 'O custo de 1 produto subiu' : 'O custo de ${alertas.length} produtos subiu'),
       ]),

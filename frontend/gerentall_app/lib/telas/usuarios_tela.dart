@@ -124,7 +124,7 @@ class _UsuariosTelaState extends State<UsuariosTela> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in PerfilDeUsuario.values)
               Chip(
-                avatar: Icon(_icone(p), size: 16, color: Paleta.laranja),
+                avatar: Icon(_icone(p), size: 16, color: Paleta.destaque),
                 label: Text('${p.rotulo}: ${p.descricao}', style: const TextStyle(fontSize: 12)),
               ),
           ]),
@@ -138,7 +138,7 @@ class _UsuariosTelaState extends State<UsuariosTela> {
   Widget _conteudo() {
     final cores = CoresGerentAll.of(context);
     if (_carregando && _usuarios.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+      return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     }
     if (_erro != null) {
       return Center(
@@ -185,7 +185,7 @@ class _UsuariosTelaState extends State<UsuariosTela> {
         ? ('Inativo', cores.textoSuave)
         : u.bloqueado
             ? ('Bloqueado', erro)
-            : ('Ativo', Paleta.laranja);
+            : ('Ativo', Paleta.destaque);
     return InkWell(
       key: Key('usuario-${u.email}'),
       onTap: () => _abrir(u),
@@ -202,7 +202,7 @@ class _UsuariosTelaState extends State<UsuariosTela> {
             SizedBox(
               width: 130,
               child: Row(children: [
-                Icon(_icone(u.perfil), size: 16, color: Paleta.laranja),
+                Icon(_icone(u.perfil), size: 16, color: Paleta.destaque),
                 const SizedBox(width: 6),
                 Flexible(child: Text(u.perfil.rotulo, overflow: TextOverflow.ellipsis)),
               ]),

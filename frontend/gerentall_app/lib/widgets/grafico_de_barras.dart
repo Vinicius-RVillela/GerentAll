@@ -52,10 +52,10 @@ class GraficoDeBarras extends StatelessWidget {
                         decoration: BoxDecoration(
                           borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
                           color: b.destaque
-                              ? Paleta.laranja
+                              ? Paleta.destaque
                               : b.valor == 0
                                   ? cores.textoSuave.withValues(alpha: .25)
-                                  : Paleta.laranja.withValues(alpha: .55),
+                                  : Paleta.destaque.withValues(alpha: .55),
                         ),
                       ),
                     ),

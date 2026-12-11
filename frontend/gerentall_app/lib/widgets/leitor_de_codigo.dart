@@ -162,7 +162,7 @@ class _CameraPaginaState extends State<_CameraPagina> {
               width: widget.moldura.width,
               height: widget.moldura.height,
               decoration: BoxDecoration(
-                border: Border.all(color: Paleta.laranja, width: 3),
+                border: Border.all(color: Paleta.destaque, width: 3),
                 borderRadius: BorderRadius.circular(12),
               ),
             ),

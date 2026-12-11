@@ -248,8 +248,8 @@ class _AbaValidadeEPerdasState extends State<AbaValidadeEPerdas>
                   celulaDeRelatorio(
                     codigoInterno(l.codigo),
                     64,
-                    estilo: const TextStyle(
-                      color: Paleta.laranja,
+                    estilo: TextStyle(
+                      color: Paleta.destaque,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -289,9 +289,9 @@ class _AbaValidadeEPerdasState extends State<AbaValidadeEPerdas>
                         : '${dinheiro(l.precoSugerido!)} (−${percentual(l.descontoPercentual ?? 0)})',
                     130,
                     direita: true,
-                    estilo: const TextStyle(
+                    estilo: TextStyle(
                       fontWeight: FontWeight.w800,
-                      color: Paleta.laranja,
+                      color: Paleta.destaque,
                     ),
                   ),
                   SizedBox(
@@ -307,7 +307,7 @@ class _AbaValidadeEPerdasState extends State<AbaValidadeEPerdas>
                             )
                           : etiquetaDeRelatorio(l.acao.rotulo, switch (l.acao) {
                               AcaoDeValidade.liquidarNoMinimo => erro,
-                              AcaoDeValidade.promocao => Paleta.laranja,
+                              AcaoDeValidade.promocao => Paleta.destaque,
                               _ => cores.textoSuave,
                             }),
                     ),
@@ -418,8 +418,8 @@ class _AbaValidadeEPerdasState extends State<AbaValidadeEPerdas>
                   celulaDeRelatorio(
                     codigoInterno(x.codigo),
                     64,
-                    estilo: const TextStyle(
-                      color: Paleta.laranja,
+                    estilo: TextStyle(
+                      color: Paleta.destaque,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

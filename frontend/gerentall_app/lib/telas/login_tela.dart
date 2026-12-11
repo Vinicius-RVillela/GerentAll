@@ -215,10 +215,10 @@ class _LoginTelaState extends State<LoginTela> {
                             height: 56,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16),
-                              gradient: const LinearGradient(
+                              gradient: LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: [Paleta.laranja, Paleta.pessego],
+                                colors: [Paleta.destaque, Paleta.pessego],
                               ),
                             ),
                             child: const Icon(

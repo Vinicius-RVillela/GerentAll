@@ -155,12 +155,12 @@ class _TabelaDoFornecedorState extends State<TabelaDoFornecedor> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Paleta.laranja.withValues(alpha: .15),
+                          color: Paleta.destaque.withValues(alpha: .15),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text('#${_f.codigo} · ${_f.nomeExibicao}',
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w800)),
+                            style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w800)),
                       ),
                     ),
                     const Spacer(),
@@ -241,7 +241,7 @@ class _TabelaDoFornecedorState extends State<TabelaDoFornecedor> {
   Widget _tabela() {
     final cores = CoresGerentAll.of(context);
     if (_carregando && _produtos.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: Paleta.laranja));
+      return Center(child: CircularProgressIndicator(color: Paleta.destaque));
     }
     if (_erro != null) {
       return Center(child: Text(_erro!, style: TextStyle(color: Theme.of(context).colorScheme.error)));
@@ -314,7 +314,7 @@ class _Encontrado extends StatelessWidget {
       decoration: BoxDecoration(
         color: cores.controleFundo,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Paleta.laranja.withValues(alpha: .5)),
+        border: Border.all(color: Paleta.destaque.withValues(alpha: .5)),
       ),
       child: Row(
         children: [
@@ -340,7 +340,7 @@ class _Encontrado extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       'Hoje está na tabela de #${p.fornecedorCodigo} · ${p.fornecedorNome}. Ao adicionar, passa para esta.',
-                      style: const TextStyle(color: Paleta.laranja, fontSize: 12.5, fontWeight: FontWeight.w600),
+                      style: TextStyle(color: Paleta.destaque, fontSize: 12.5, fontWeight: FontWeight.w600),
                     ),
                   ),
               ],
@@ -394,7 +394,7 @@ class _LinhaDaTabela extends StatelessWidget {
               SizedBox(
                 width: 70,
                 child: Text(codigoInterno(p.codigo),
-                    style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w700, fontFeatures: numeros)),
+                    style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w700, fontFeatures: numeros)),
               ),
               Expanded(
                 child: Text(p.ativo ? p.nome : '${p.nome} (inativo)',
@@ -410,7 +410,7 @@ class _LinhaDaTabela extends StatelessWidget {
                   estilo: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontFeatures: numeros,
-                    color: (lucro ?? 0) < 0 ? tema.colorScheme.error : Paleta.laranja,
+                    color: (lucro ?? 0) < 0 ? tema.colorScheme.error : Paleta.destaque,
                   )),
               SizedBox(
                 width: 48,

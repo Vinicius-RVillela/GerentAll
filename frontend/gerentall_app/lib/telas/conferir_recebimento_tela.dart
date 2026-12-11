@@ -337,7 +337,7 @@ class _ConferirRecebimentoTelaState extends State<ConferirRecebimentoTela> {
     final (cor, rotulo) = c.bateu(item)
         ? (Colors.green.shade600, 'OK')
         : d < 0
-            ? (Paleta.laranja, 'Falta ${quantidade(-d)}')
+            ? (Paleta.destaque, 'Falta ${quantidade(-d)}')
             : (Colors.red.shade600, 'Sobra ${quantidade(d)}');
     final caixa = item.fator == 1
         ? ''
@@ -348,7 +348,7 @@ class _ConferirRecebimentoTelaState extends State<ConferirRecebimentoTela> {
       onTap: () => _corrigir(item),
       child: Container(
         decoration: item.numeroItem == _ultimoItem
-            ? BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: Paleta.laranja, width: 2))
+            ? BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: Paleta.destaque, width: 2))
             : null,
         child: Cartao(
           child: Row(

@@ -140,7 +140,7 @@ class _CategoriasTelaState extends State<CategoriasTela> {
           const SizedBox(height: 18),
           Expanded(
             child: _carregando && _categorias.isEmpty
-                ? const Center(child: CircularProgressIndicator(color: Paleta.laranja))
+                ? Center(child: CircularProgressIndicator(color: Paleta.destaque))
                 : _erro != null
                     ? Center(child: Text(_erro!, style: TextStyle(color: tema.colorScheme.error)))
                     : lista.isEmpty
@@ -206,9 +206,9 @@ class _CartaoCategoria extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor: Paleta.laranja.withValues(alpha: .18),
+                backgroundColor: Paleta.destaque.withValues(alpha: .18),
                 child: Text(c.nome.characters.first.toUpperCase(),
-                    style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w800)),
+                    style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w800)),
               ),
               const SizedBox(width: 12),
               Expanded(

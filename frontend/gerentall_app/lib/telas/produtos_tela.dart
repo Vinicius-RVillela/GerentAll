@@ -254,8 +254,8 @@ class _ProdutosTelaState extends State<ProdutosTela> {
 
   Widget _conteudo() {
     if (_carregando && _produtos.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: Paleta.laranja),
+      return Center(
+        child: CircularProgressIndicator(color: Paleta.destaque),
       );
     }
     if (_erro != null) {
@@ -367,7 +367,7 @@ class _Cabecalho extends StatelessWidget {
             Icon(
               crescente ? Icons.arrow_upward : Icons.arrow_downward,
               size: 14,
-              color: Paleta.laranja,
+              color: Paleta.destaque,
             ),
         ],
       );
@@ -449,7 +449,7 @@ class _Linha extends StatelessWidget {
                   codigoInterno(p.codigo),
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: Paleta.laranja,
+                    color: Paleta.destaque,
                     fontFeatures: numeros,
                   ),
                 ),
@@ -553,7 +553,7 @@ class _Linha extends StatelessWidget {
                   style: TextStyle(
                     fontFeatures: numeros,
                     fontWeight: FontWeight.w700,
-                    color: (p.preco?.lucroLiquido ?? 0) < 0 ? tema.colorScheme.error : Paleta.laranja,
+                    color: (p.preco?.lucroLiquido ?? 0) < 0 ? tema.colorScheme.error : Paleta.destaque,
                   ),
                 ),
               ),

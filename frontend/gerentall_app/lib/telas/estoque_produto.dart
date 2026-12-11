@@ -97,7 +97,7 @@ class _EstoqueDoProdutoState extends State<EstoqueDoProduto> {
                 Row(
                   children: [
                     Text(codigoInterno(_s.codigo),
-                        style: const TextStyle(color: Paleta.laranja, fontWeight: FontWeight.w800, fontSize: 18)),
+                        style: TextStyle(color: Paleta.destaque, fontWeight: FontWeight.w800, fontSize: 18)),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(_s.nome,
@@ -155,7 +155,7 @@ class _EstoqueDoProdutoState extends State<EstoqueDoProduto> {
                 const SizedBox(height: 14),
                 Expanded(
                   child: _carregando
-                      ? const Center(child: CircularProgressIndicator(color: Paleta.laranja))
+                      ? Center(child: CircularProgressIndicator(color: Paleta.destaque))
                       : _erro != null
                           ? Center(child: Text(_erro!, style: TextStyle(color: tema.colorScheme.error)))
                           : Row(
@@ -185,7 +185,7 @@ class _Titulo extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
-          Icon(icone, size: 18, color: Paleta.laranja),
+          Icon(icone, size: 18, color: Paleta.destaque),
           const SizedBox(width: 6),
           Text(texto, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
         ]),
@@ -227,7 +227,7 @@ class _Extrato extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(entra ? Icons.south_west : Icons.north_east,
-                            size: 18, color: entra ? Paleta.laranja : tema.colorScheme.error),
+                            size: 18, color: entra ? Paleta.destaque : tema.colorScheme.error),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Column(
@@ -254,7 +254,7 @@ class _Extrato extends StatelessWidget {
                                 style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontFeatures: numeros,
-                                    color: entra ? Paleta.laranja : tema.colorScheme.error)),
+                                    color: entra ? Paleta.destaque : tema.colorScheme.error)),
                             Text('saldo ${quantidade(m.saldoDepois)} ${unidade.api}',
                                 style: suave.copyWith(fontFeatures: numeros)),
                           ],
