@@ -8,9 +8,10 @@ com projeção e um app de celular que funciona como coletor. O programa roda em
 **Linux e Windows 10/11**, e o coletor no **Android**.
 
 > 🚧 Em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
-> (cadastros, estoque, NF-e, relatórios e usuários) estão prontas, e o
-> celular coletor também. Agora: **fase 6, polimento** (prints, dados de demonstração e
-> a primeira Release). Veja o que ainda falta em [Ainda não feito](#ainda-não-feito).
+> (cadastros, estoque, NF-e, relatórios e usuários) estão prontas, assim como o
+> celular coletor, clientes, compras e financeiro, banco de dados e o visual novo.
+> Agora: **PDV (frente de caixa) com NFC-e**. Veja em [Em andamento](#em-andamento)
+> e o que vem depois em [Próximos passos](#próximos-passos).
 
 > **Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
 > namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
@@ -52,6 +53,9 @@ com projeção e um app de celular que funciona como coletor. O programa roda em
   conectado ao computador da loja por https, com o certificado conferido pelo QR code.
 - **Instalação e atualização:** instalador para Linux e atualização pelo botão,
   com pacote assinado, backup do banco e volta automática para a versão anterior se algo falhar.
+- **Aparência por usuário:** tema claro (o padrão), escuro ou todo branco, cor
+  principal, fonte, tamanho da letra e modo vidro. Cada usuário escolhe o seu, e
+  fica salvo no computador. O vidro vem desligado para não pesar em máquina simples.
 
 ## Arquitetura
 
@@ -467,9 +471,14 @@ Os testes não precisam de senha nem de banco: a API de teste usa uma conexão
 falsa (`tests/Mercadinho.Api.Tests/ApiFactory.cs`), e os do app usam uma API
 falsa (`MockClient` do pacote `http`).
 
-## Ainda não feito
+## Em andamento
 
-- PDV (frente de caixa) com NFC-e: hoje as vendas entram pela API, sem tela de caixa.
+- **PDV (frente de caixa) com NFC-e:** tela de caixa para registrar as vendas,
+  achar o cliente pelo código e emitir a NFC-e. Hoje as vendas entram pela API,
+  sem tela de caixa.
+
+## Próximos passos
+
 - Fiado / contas a receber dos clientes.
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
 - Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.
