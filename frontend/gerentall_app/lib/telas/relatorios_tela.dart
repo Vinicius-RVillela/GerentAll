@@ -123,17 +123,20 @@ mixin Carregavel<W extends StatefulWidget, T> on State<W> {
 }
 
 /// Planilha em CSV no padrão do Excel brasileiro: ";" entre colunas, vírgula
-/// decimal e BOM para os acentos abrirem certo.
-Future<void> exportarCsv(BuildContext context, String nomeSugerido, List<List<Object?>> linhas) async {
+/// decimal e BOM para os acentos abrirem certo. Devolve false se a pessoa desistiu.
+Future<bool> exportarCsv(BuildContext context, String nomeSugerido, List<List<Object?>> linhas) async {
   final local = await getSaveLocation(
     suggestedName: nomeSugerido,
     acceptedTypeGroups: [const XTypeGroup(label: 'Planilha (CSV)', extensions: ['csv'])],
   );
-  if (local == null) return;
+  if (local == null) return false;
   String celula(Object? v) {
     final t = switch (v) {
       null => '',
       double d => d.toStringAsFixed(2).replaceAll('.', ','),
+      // Texto que começa com = + - @ viraria fórmula no Excel (nome de cliente,
+      // de produto...): o apóstrofo faz a planilha mostrar como texto.
+      String t when t.startsWith(RegExp('[=+\\-@\t\r]')) => "'$t",
       _ => '$v',
     };
     return t.contains(RegExp('[;"\n]')) ? '"${t.replaceAll('"', '""')}"' : t;
@@ -146,6 +149,7 @@ Future<void> exportarCsv(BuildContext context, String nomeSugerido, List<List<Ob
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Planilha salva em $caminho')));
   }
+  return true;
 }
 
 TextStyle cabecalhoDeRelatorio(BuildContext context) => TextStyle(

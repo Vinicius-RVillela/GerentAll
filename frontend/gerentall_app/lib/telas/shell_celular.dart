@@ -8,6 +8,7 @@ import '../widgets/leitor_de_codigo.dart';
 import 'conferir_recebimento_tela.dart';
 import 'estoque_tela.dart';
 import 'inventario_tela.dart';
+import 'leitor_do_caixa_tela.dart';
 import 'painel_tela.dart';
 
 /// Uma aba do celular.
@@ -25,6 +26,8 @@ class _Aba {
 const _abas = [
   _Aba('Início', Icons.space_dashboard_outlined, Icons.space_dashboard),
   _Aba('Estoque', Icons.warehouse_outlined, Icons.warehouse),
+  // O celular como pistola do caixa (todo perfil: o Operador fica no caixa).
+  _Aba('Caixa', Icons.point_of_sale_outlined, Icons.point_of_sale),
   _Aba('Conferir', Icons.fact_check_outlined, Icons.fact_check, soGestao: true),
   _Aba('Inventário', Icons.qr_code_scanner_outlined, Icons.qr_code_scanner, soGestao: true),
 ];
@@ -71,6 +74,7 @@ class _ShellCelularState extends State<ShellCelular> {
         'Estoque' => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
         'Conferir' => ConferirRecebimentoTela(api: widget.api, abrirLeitor: widget.abrirLeitor),
         'Inventário' => InventarioTela(api: widget.api, abrirLeitor: widget.abrirLeitor),
+        'Caixa' => LeitorDoCaixaTela(api: widget.api, abrirLeitor: widget.abrirLeitor),
         _ => PainelTela(api: widget.api, aoSessaoExpirar: widget.aoSair, aoAbrirEstoque: () => _abrir('Estoque')),
       };
 

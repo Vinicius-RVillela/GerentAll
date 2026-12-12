@@ -69,8 +69,7 @@ public class MovimentacaoDeEstoqueConfiguration : IEntityTypeConfiguration<Movim
         builder.Property(m => m.NotaEntradaId).HasColumnName("nota_entrada_id");
         builder.HasOne<NotaDeEntrada>().WithMany().HasForeignKey(m => m.NotaEntradaId);
 
-        // Sem HasOne: o domínio ainda não tem a entidade Venda. A chave
-        // estrangeira fk_mov_venda é conferida pelo banco.
+        // A venda do caixa (as saídas dela ficam em Venda.Saidas; veja VendaConfiguration).
         builder.Property(m => m.VendaId).HasColumnName("venda_id");
         builder.Property(m => m.DevolucaoDeClienteId).HasColumnName("devolucao_cliente_id");
 

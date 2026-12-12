@@ -383,7 +383,7 @@ CREATE TABLE nota_entrada_item_lote (
 ) ENGINE=InnoDB;
 
 -- =====================================================================
--- 5. PDV (frente de caixa) — sem emissão fiscal (NFC-e fica fora do MVP)
+-- 5. PDV (frente de caixa) — a NFC-e ainda não é emitida
 -- =====================================================================
 
 CREATE TABLE caixa (
@@ -424,6 +424,7 @@ CREATE TABLE venda (
     numero               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Número para as pessoas: Venda nº 1532',
     sessao_caixa_id      UUID            NOT NULL,
     usuario_id           UUID            NOT NULL COMMENT 'Operador que fez a venda',
+    cliente_id           UUID            NULL COMMENT 'Cliente identificado no caixa (opcional)',
     status               ENUM('ABERTA','FINALIZADA','CANCELADA') NOT NULL DEFAULT 'ABERTA',
     subtotal             DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Soma dos itens (gravada pela aplicação)',
     desconto             DECIMAL(12,2)   NOT NULL DEFAULT 0,
@@ -436,8 +437,11 @@ CREATE TABLE venda (
     PRIMARY KEY (id),
     UNIQUE KEY uq_venda_numero (numero),
     KEY ix_venda_status_data (status, finalizada_em),
+    KEY ix_venda_cliente (cliente_id),
     CONSTRAINT fk_venda_sessao     FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
     CONSTRAINT fk_venda_usuario    FOREIGN KEY (usuario_id)      REFERENCES usuario (id),
+    -- Apagar o cliente (pedido do titular, LGPD) deixa a venda sem ele: a venda fica.
+    CONSTRAINT fk_venda_cliente    FOREIGN KEY (cliente_id)      REFERENCES cliente (id) ON DELETE SET NULL,
     CONSTRAINT fk_venda_cancelou   FOREIGN KEY (cancelada_por)   REFERENCES usuario (id),
     CONSTRAINT ck_venda_valores    CHECK (subtotal >= 0 AND desconto >= 0 AND desconto <= subtotal),
     CONSTRAINT ck_venda_finalizada CHECK ((status = 'FINALIZADA') = (finalizada_em IS NOT NULL)),
@@ -1137,4 +1141,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-05_contas_a_pagar_e_devolucoes.sql'),
     ('2026-12-05b_pedidos_de_compra.sql'),
     ('2026-12-09_clientes_e_devolucoes.sql'),
-    ('2026-12-11_dados_fiscais.sql');
+    ('2026-12-11_dados_fiscais.sql'),
+    ('2026-12-12_pdv.sql');

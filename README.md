@@ -10,7 +10,7 @@ com projeção e um app de celular que funciona como coletor. O programa roda em
 > 🚧 Em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
 > (cadastros, estoque, NF-e, relatórios e usuários) estão prontas, assim como o
 > celular coletor, clientes, compras e financeiro, banco de dados e o visual novo.
-> Agora: **PDV (frente de caixa) com NFC-e**. Veja em [Em andamento](#em-andamento)
+> Agora: **NFC-e no PDV** (a frente de caixa já vende). Veja em [Em andamento](#em-andamento)
 > e o que vem depois em [Próximos passos](#próximos-passos).
 
 > **Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
@@ -26,6 +26,16 @@ com projeção e um app de celular que funciona como coletor. O programa roda em
   financeiro e desconto (10, 15, 20% ou personalizado). Cada cliente ganha um
   código de 4 letras e números, sorteado no cadastro, para o caixa achá-lo.
   O Operador só consulta, com o CPF parcialmente escondido.
+- **PDV (frente de caixa), 1ª versão:** abre o caixa com o troco inicial e
+  pergunta se o cliente tem código (Enter digita o código, Esc busca pelo CPF);
+  o desconto do cliente entra sozinho. Lista com código de barras, quantidade,
+  preço e total de cada item, volumes, subtotal, desconto e total a pagar.
+  Leitor de código de barras, `3*código` para multiplicar, peso para KG,
+  pagamento misto (dinheiro, Pix, débito, crédito, vale) com troco, e o estoque
+  sai do lote que vence primeiro. Teclas F1 a F12 (F1 mostra todas). A seta
+  mostra o relatório de vendas do turno, salva em planilha e volta ao programa;
+  F12 fecha o caixa com a contagem da gaveta. Em todo o caixa, Enter confirma e
+  Esc volta. A NFC-e ainda não é emitida. Veja [Leitor de código de barras no caixa](#leitor-de-código-de-barras-no-caixa).
 - **Devolução de cliente:** pelo número do cupom, devolve de uma vez os
   produtos da venda ao estoque (no lote de onde saíram), com o valor pago,
   a forma de ressarcimento (dinheiro, Pix, troca ou crédito) e o histórico
@@ -142,6 +152,7 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-05b_pedidos_de_compra.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-09_clientes_e_devolucoes.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-11_dados_fiscais.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-12_pdv.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -289,6 +300,23 @@ sem a chave; outro job, que só usa `openssl` e `gh`, assina e publica. Ele prec
 `CHAVE_ATUALIZACAO` no GitHub (Settings → Secrets → Actions) com o conteúdo de
 `~/.config/gerentall/chave-atualizacao.pem`. Essa chave nunca vai para o Git:
 sem ela ninguém consegue publicar uma atualização que o programa aceite.
+
+### Leitor de código de barras no caixa
+
+- **Pistola USB (ou sem fio com receptor USB):** é só conectar. Ela funciona
+  como um teclado, sem driver nem configuração no programa. Deixe a pistola
+  mandando **Enter** no fim da leitura (o padrão da maioria); **Tab** também
+  serve. No PDV o código cai sempre no campo do caixa, mesmo que o foco tenha
+  saído dele, e as leituras rápidas entram em fila, na ordem. Se a pistola ler
+  com a janela de pagamento, quantidade ou troco aberta, o caixa recusa ("Isso é
+  um código de barras, não um valor"): um código nunca vira valor recebido.
+- **Celular como pistola (para testar sem pistola):** no app do celular, aba
+  **Caixa**, toque em **Ler pela câmera** (ou digite o código). O celular manda
+  o código para a API, e o PDV aberto no computador recebe e lança o produto,
+  como se fosse a pistola. O celular mostra o produto e o preço, ou o erro
+  (produto que não existe, caixa fechado). Precisa do celular conectado à loja
+  (abaixo) e do caixa aberto no computador. As leituras ficam só na memória da
+  API e valem 30 segundos: um código esquecido não entra numa venda depois.
 
 ### Celular coletor na rede da loja
 
@@ -483,9 +511,10 @@ falsa (`MockClient` do pacote `http`).
 
 ## Em andamento
 
-- **PDV (frente de caixa) com NFC-e:** tela de caixa para registrar as vendas,
-  achar o cliente pelo código e emitir a NFC-e. Hoje as vendas entram pela API,
-  sem tela de caixa.
+- **NFC-e no PDV:** a frente de caixa já registra as vendas (botão "Abrir o
+  caixa" no menu, para todos os perfis); falta emitir a NFC-e, sangria e
+  suprimento, venda em espera, fiado e a balança (as teclas já estão
+  reservadas na ajuda F1, em "Em breve").
 
 ## Próximos passos
 

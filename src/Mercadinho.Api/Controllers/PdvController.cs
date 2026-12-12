@@ -1,0 +1,59 @@
+using Mercadinho.Application.Comum;
+using Mercadinho.Application.Vendas;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Mercadinho.Api.Controllers;
+
+/// <summary>
+/// Frente de caixa (PDV). Todo perfil logado usa: o Operador é quem fica no
+/// caixa. Os preços e o desconto do cliente quem calcula é a API.
+/// </summary>
+[ApiController]
+[Route("api/pdv")]
+public class PdvController(PdvService servico, IUsuarioAtual usuario) : ControllerBase
+{
+    /// <summary>O turno aberto do caixa. Sem turno aberto: 204, sem corpo.</summary>
+    [HttpGet("caixa")]
+    public async Task<IActionResult> Caixa(CancellationToken ct) =>
+        await servico.SessaoAtualAsync(ct) is { } sessao ? Ok(sessao) : NoContent();
+
+    [HttpPost("caixa/abrir")]
+    public Task<SessaoDeCaixaDto> Abrir(AbrirCaixaRequest dados, CancellationToken ct) =>
+        servico.AbrirCaixaAsync(dados, usuario.IdObrigatorio(), ct);
+
+    [HttpPost("caixa/fechar")]
+    public Task<FechamentoDeCaixaDto> Fechar(FecharCaixaRequest dados, CancellationToken ct) =>
+        servico.FecharCaixaAsync(dados, usuario.IdObrigatorio(), ct);
+
+    /// <summary>Relatório de vendas do turno aberto, ao sair do caixa.</summary>
+    [HttpGet("caixa/relatorio")]
+    public Task<RelatorioDoTurnoDto> Relatorio(CancellationToken ct) => servico.RelatorioDoTurnoAsync(ct);
+
+    /// <summary>O celular como pistola: manda o código lido pela câmera para o caixa.</summary>
+    [HttpPost("leitor")]
+    public Task<LeituraEnviadaDto> EnviarDoCelular(LeituraDoCelularRequest dados, CancellationToken ct) =>
+        servico.EnviarDoCelularAsync(dados, ct);
+
+    /// <summary>O PDV espera (até 10 s) pelos códigos que o celular ler depois de <c>depois</c>.</summary>
+    [HttpGet("leitor")]
+    public Task<LeiturasDoCelularDto> LeiturasDoCelular([FromQuery] long depois, CancellationToken ct) =>
+        servico.LeiturasDoCelularAsync(depois, ct);
+
+    /// <summary>Pelo código de barras (EAN-13) ou pelo código interno.</summary>
+    [HttpGet("produtos/{codigo}")]
+    public Task<ProdutoDoPdvDto> Produto(string codigo, CancellationToken ct) => servico.ProdutoAsync(codigo, ct);
+
+    /// <summary>Busca pelo nome (F2 no caixa).</summary>
+    [HttpGet("produtos")]
+    public Task<List<ProdutoDoPdvDto>> Buscar([FromQuery] string? busca, CancellationToken ct) =>
+        servico.BuscarProdutosAsync(busca, ct);
+
+    /// <summary>O cliente pelo código ou CPF. POST para o CPF não ir parar na URL (e nos logs).</summary>
+    [HttpPost("cliente")]
+    public Task<ClienteDoPdvDto> Cliente(ClienteDoPdvRequest dados, CancellationToken ct) =>
+        servico.ClienteAsync(dados, ct);
+
+    [HttpPost("vendas")]
+    public Task<VendaFinalizadaDto> Finalizar(NovaVendaRequest dados, CancellationToken ct) =>
+        servico.FinalizarAsync(dados, usuario.IdObrigatorio(), ct);
+}

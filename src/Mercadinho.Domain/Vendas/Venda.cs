@@ -1,0 +1,312 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.Estoque;
+using Mercadinho.Domain.Precos;
+
+namespace Mercadinho.Domain.Vendas;
+
+/// <summary>Como o cliente pagou. Os nomes do ENUM da tabela pagamento.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<FormaDePagamento>))]
+public enum FormaDePagamento { Dinheiro, Pix, Debito, Credito, Vale }
+
+/// <summary>Situação da venda na tabela venda (ABERTA, FINALIZADA, CANCELADA).</summary>
+public enum StatusDaVenda { Aberta, Finalizada, Cancelada }
+
+/// <summary>Valores em dinheiro do caixa: nunca negativos, no máximo dois centavos de casas.</summary>
+internal static class ValoresDoCaixa
+{
+    public const decimal Maximo = 1_000_000m;
+
+    public static void Conferir(decimal valor, string campo, string nome)
+    {
+        if (valor < 0)
+            throw new ArgumentException($"O {nome} não pode ser negativo.", campo);
+        if (valor > Maximo)
+            throw new ArgumentException($"O {nome} passa do máximo (R$ 1.000.000,00).", campo);
+        if (decimal.Round(valor, 2) != valor)
+            throw new ArgumentException($"Use no máximo dois centavos de casas no {nome}.", campo);
+    }
+}
+
+/// <summary>
+/// Turno do caixa: abre com o troco inicial e fecha com o dinheiro contado na
+/// gaveta. Espelha a tabela <c>sessao_caixa</c>; o banco não deixa duas
+/// sessões abertas no mesmo caixa (uq_sessao_um_caixa_aberto).
+/// </summary>
+public class SessaoDeCaixa
+{
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+    public byte CaixaId { get; private set; }
+    public Guid AbertaPor { get; private set; }
+    public DateTime AbertaEm { get; private set; }
+    public decimal ValorAbertura { get; private set; }
+    public Guid? FechadaPor { get; private set; }
+    public DateTime? FechadaEm { get; private set; }
+
+    /// <summary>O dinheiro que o operador contou na gaveta ao fechar.</summary>
+    public decimal? ValorFechamentoInformado { get; private set; }
+
+    public bool Aberta => FechadaEm is null;
+
+    private SessaoDeCaixa() { }
+
+    public SessaoDeCaixa(byte caixaId, decimal valorAbertura, Guid usuarioId, DateTime quando)
+    {
+        ValoresDoCaixa.Conferir(valorAbertura, nameof(valorAbertura), "troco inicial");
+        CaixaId = caixaId;
+        ValorAbertura = valorAbertura;
+        AbertaPor = usuarioId;
+        AbertaEm = quando;
+    }
+
+    public void Fechar(decimal valorContado, Guid usuarioId, DateTime quando)
+    {
+        if (!Aberta)
+            throw new InvalidOperationException("O caixa já está fechado.");
+        ValoresDoCaixa.Conferir(valorContado, nameof(valorContado), "dinheiro contado");
+
+        ValorFechamentoInformado = valorContado;
+        FechadaPor = usuarioId;
+        // O banco exige fechada_em >= aberta_em (relógio que voltou não quebra o fechamento).
+        FechadaEm = quando < AbertaEm ? AbertaEm : quando;
+    }
+}
+
+/// <summary>Um produto da venda, com o preço copiado na hora. Espelha a tabela <c>venda_item</c>.</summary>
+public class ItemDaVenda
+{
+    public long Id { get; private set; }
+    public Guid VendaId { get; private set; }
+    public Guid ProdutoId { get; private set; }
+    public Guid? LoteId { get; private set; }
+    public decimal Quantidade { get; private set; }
+    public decimal PrecoUnitario { get; private set; }
+
+    /// <summary>O mesmo cálculo da coluna total do banco: ROUND(quantidade × preço, 2).</summary>
+    public decimal Total => Arredondar.Centavos(Quantidade * PrecoUnitario);
+
+    private ItemDaVenda() { }
+
+    internal ItemDaVenda(Guid vendaId, Guid produtoId, Guid? loteId, decimal quantidade, decimal preco)
+    {
+        VendaId = vendaId;
+        ProdutoId = produtoId;
+        LoteId = loteId;
+        Quantidade = quantidade;
+        PrecoUnitario = preco;
+    }
+}
+
+/// <summary>Um pagamento da venda. Só o dinheiro tem troco. Espelha a tabela <c>pagamento</c>.</summary>
+public class PagamentoDaVenda
+{
+    public long Id { get; private set; }
+    public Guid VendaId { get; private set; }
+    public FormaDePagamento Forma { get; private set; }
+
+    /// <summary>O que o cliente entregou (no dinheiro, pode passar do que faltava).</summary>
+    public decimal Valor { get; private set; }
+
+    public decimal Troco { get; private set; }
+    public DateTime RecebidoEm { get; private set; }
+
+    private PagamentoDaVenda() { }
+
+    internal PagamentoDaVenda(Guid vendaId, FormaDePagamento forma, decimal valor, decimal troco, DateTime quando)
+    {
+        VendaId = vendaId;
+        Forma = forma;
+        Valor = valor;
+        Troco = troco;
+        RecebidoEm = quando;
+    }
+}
+
+/// <summary>
+/// Venda do caixa (PDV). Espelha a tabela <c>venda</c>. Nesta versão a venda
+/// nasce e fecha numa requisição só: o caixa manda os produtos e os
+/// pagamentos, e a API lança tudo (itens, pagamentos e as saídas do estoque
+/// pelos lotes que vencem primeiro). O preço é o do cadastro, nunca o que o
+/// caixa mandou, e o desconto é o do cliente identificado.
+/// </summary>
+public class Venda
+{
+    public const int MaximoDeProdutos = 500;
+    public const decimal QuantidadeMaxima = 9_999m;
+
+    // Mensagens com valores sempre no jeito brasileiro (5,00), seja qual for a cultura do servidor.
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+
+    /// <summary>Número para as pessoas (Venda nº 1532). Quem dá é o banco, ao gravar.</summary>
+    public long Numero { get; private set; }
+
+    public Guid SessaoDeCaixaId { get; private set; }
+
+    /// <summary>O operador que fez a venda.</summary>
+    public Guid UsuarioId { get; private set; }
+
+    /// <summary>O cliente identificado no caixa (opcional). Some se o cadastro for apagado.</summary>
+    public Guid? ClienteId { get; private set; }
+
+    public StatusDaVenda Status { get; private set; } = StatusDaVenda.Aberta;
+
+    /// <summary>A soma dos itens.</summary>
+    public decimal Subtotal { get; private set; }
+
+    public decimal Desconto { get; private set; }
+    public decimal Total => Subtotal - Desconto;
+    public DateTime IniciadaEm { get; private set; }
+    public DateTime? FinalizadaEm { get; private set; }
+
+    private decimal _descontoPercentual;
+
+    private readonly List<ItemDaVenda> _itens = [];
+    public IReadOnlyList<ItemDaVenda> Itens => _itens;
+
+    private readonly List<PagamentoDaVenda> _pagamentos = [];
+    public IReadOnlyList<PagamentoDaVenda> Pagamentos => _pagamentos;
+
+    // As saídas do livro-razão desta venda: gravam junto com ela.
+    private readonly List<MovimentacaoDeEstoque> _saidas = [];
+    public IReadOnlyList<MovimentacaoDeEstoque> Saidas => _saidas;
+
+    public decimal Troco => _pagamentos.Sum(p => p.Troco);
+
+    private Venda() { }
+
+    public Venda(Guid sessaoDeCaixaId, Guid usuarioId, DateTime quando)
+    {
+        if (sessaoDeCaixaId == Guid.Empty)
+            throw new ArgumentException("Abra o caixa antes de vender.", nameof(sessaoDeCaixaId));
+        SessaoDeCaixaId = sessaoDeCaixaId;
+        UsuarioId = usuarioId;
+        IniciadaEm = quando;
+    }
+
+    /// <summary>O cliente da venda e o desconto dele (0 a 99,99%), aplicado sobre o subtotal ao finalizar.</summary>
+    public void IdentificarCliente(Guid clienteId, decimal descontoPercentual)
+    {
+        ExigirAberta();
+        if (clienteId == Guid.Empty)
+            throw new ArgumentException("Cliente inválido.", nameof(clienteId));
+        if (descontoPercentual is < 0 or >= 100)
+            throw new ArgumentException("O desconto do cliente tem que ficar entre 0 e 99,99%.", nameof(descontoPercentual));
+        ClienteId = clienteId;
+        _descontoPercentual = descontoPercentual;
+    }
+
+    /// <summary>
+    /// Lança o produto e tira do estoque, primeiro dos lotes que vencem antes
+    /// (os sem validade por último) e depois do saldo sem lote.
+    /// </summary>
+    /// <param name="saldo">O saldo do produto agora (com a linha dele travada).</param>
+    /// <param name="lotes">Os lotes do produto com o saldo de cada um.</param>
+    public void Vender(Produto produto, decimal quantidade, decimal saldo, IReadOnlyCollection<(Lote Lote, decimal Saldo)> lotes)
+    {
+        ExigirAberta();
+        if (!produto.Ativo)
+            throw new ArgumentException($"{produto.Nome} está desativado e não pode ser vendido.", "itens");
+        if (_saidas.Any(m => m.ProdutoId == produto.Id))
+            throw new ArgumentException($"{produto.Nome} aparece duas vezes na venda.", "itens");
+        if (_saidas.Select(m => m.ProdutoId).Distinct().Count() >= MaximoDeProdutos)
+            throw new ArgumentException($"Uma venda pode ter no máximo {MaximoDeProdutos} produtos.", "itens");
+        if (quantidade <= 0)
+            throw new ArgumentException($"{produto.Nome}: a quantidade tem que ser maior que zero.", "itens");
+        if (quantidade > QuantidadeMaxima)
+            throw new ArgumentException($"{produto.Nome}: a quantidade passa do máximo ({QuantidadeMaxima:0}).", "itens");
+        if (saldo < quantidade)
+            throw new ArgumentException(string.Create(Br,
+                $"{produto.Nome}: só tem {Math.Max(saldo, 0):0.###} {produto.Unidade} no estoque. ") +
+                "Confira a prateleira e acerte o estoque antes de vender.", "itens");
+
+        var partes = new List<(Lote? Lote, decimal Quantidade)>();
+        var restante = quantidade;
+        foreach (var (lote, saldoDoLote) in lotes.Where(l => l.Saldo > 0)
+                     .OrderBy(l => l.Lote.Validade ?? DateOnly.MaxValue).ThenBy(l => l.Lote.Id))
+        {
+            var parte = Math.Min(restante, saldoDoLote);
+            partes.Add((lote, parte));
+            restante -= parte;
+            if (restante == 0)
+                break;
+        }
+        if (restante > 0)
+            partes.Add((null, restante));
+
+        var saldoAgora = saldo;
+        foreach (var (lote, parte) in partes)
+        {
+            var saldoDoLote = lote is null ? (decimal?)null : lotes.First(l => l.Lote.Id == lote.Id).Saldo;
+            _saidas.Add(MovimentacaoDeEstoque.Venda(produto, parte, saldoAgora, UsuarioId, IniciadaEm, lote,
+                saldoDoLote, vendaId: Id));
+            saldoAgora -= parte;
+        }
+
+        // Um item por lote. Com fração (KG, L) e mais de um lote, um item só sem
+        // lote: arredondar cada pedaço podia mudar o total em um centavo e o
+        // caixa cobraria diferente do que mostrou (as saídas guardam os lotes).
+        if (partes.Count > 1 && produto.Unidade.AceitaFracao())
+            _itens.Add(new ItemDaVenda(Id, produto.Id, null, quantidade, produto.PrecoVenda));
+        else
+            foreach (var (lote, parte) in partes)
+                _itens.Add(new ItemDaVenda(Id, produto.Id, lote?.Id, parte, produto.PrecoVenda));
+    }
+
+    /// <summary>
+    /// Fecha a venda: calcula o desconto do cliente e confere os pagamentos.
+    /// Cartão, Pix e vale não passam do total; o que o dinheiro passar volta de troco.
+    /// </summary>
+    public void Finalizar(IReadOnlyCollection<(FormaDePagamento Forma, decimal Valor)> pagamentos, DateTime quando)
+    {
+        ExigirAberta();
+        if (_itens.Count == 0)
+            throw new ArgumentException("Passe pelo menos um produto antes de finalizar.", "itens");
+        if (pagamentos.Count == 0)
+            throw new ArgumentException("Informe como o cliente pagou.", "pagamentos");
+        foreach (var (forma, valor) in pagamentos)
+        {
+            if (!Enum.IsDefined(forma))
+                throw new ArgumentException("Forma de pagamento inválida.", "pagamentos");
+            if (valor <= 0)
+                throw new ArgumentException("Cada pagamento tem que ser maior que zero.", "pagamentos");
+            ValoresDoCaixa.Conferir(valor, "pagamentos", "pagamento");
+        }
+
+        Subtotal = _itens.Sum(i => i.Total);
+        Desconto = Arredondar.Centavos(Subtotal * _descontoPercentual / 100m);
+
+        // A mesma forma duas vezes vira um pagamento só.
+        var porForma = pagamentos.GroupBy(p => p.Forma).ToDictionary(g => g.Key, g => g.Sum(p => p.Valor));
+        var dinheiro = porForma.GetValueOrDefault(FormaDePagamento.Dinheiro);
+        var outros = porForma.Where(p => p.Key != FormaDePagamento.Dinheiro).Sum(p => p.Value);
+
+        if (outros > Total)
+            throw new ArgumentException(string.Create(Br,
+                $"Cartão, Pix e vale somam {outros:N2} e passam do total ({Total:N2}): não há troco nessas formas."),
+                "pagamentos");
+        var faltaNoDinheiro = Total - outros;
+        if (dinheiro < faltaNoDinheiro)
+            throw new ArgumentException(string.Create(Br, $"Falta receber R$ {faltaNoDinheiro - dinheiro:N2}."),
+                "pagamentos");
+        if (dinheiro > 0 && faltaNoDinheiro == 0)
+            throw new ArgumentException("As outras formas já pagam tudo: tire o dinheiro do pagamento.", "pagamentos");
+
+        foreach (var (forma, valor) in porForma)
+        {
+            var troco = forma == FormaDePagamento.Dinheiro ? dinheiro - faltaNoDinheiro : 0;
+            _pagamentos.Add(new PagamentoDaVenda(Id, forma, valor, troco, quando));
+        }
+
+        Status = StatusDaVenda.Finalizada;
+        FinalizadaEm = quando;
+    }
+
+    private void ExigirAberta()
+    {
+        if (Status != StatusDaVenda.Aberta)
+            throw new InvalidOperationException("Esta venda já foi fechada.");
+    }
+}

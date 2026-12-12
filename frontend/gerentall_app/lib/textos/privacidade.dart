@@ -1,7 +1,7 @@
 // RASCUNHO. Os dados entre colchetes precisam ser preenchidos, e os textos
 // devem passar por revisão jurídica antes de o GerentAll ser vendido.
 
-const String dataDosTextos = '10/12/2026';
+const String dataDosTextos = '12/12/2026';
 
 /// Um trecho dos textos: título e parágrafos.
 class Secao {
@@ -28,6 +28,10 @@ const List<Secao> politicaDePrivacidade = [
       'por motivo financeiro (e o motivo), o desconto combinado e um código de 4 letras '
       'e números para achar o cliente no caixa. O operador de caixa vê só o nome, a '
       'cidade, o código, a situação, o desconto e o CPF parcialmente escondido.\n'
+      '• Vendas do caixa: produtos, valores, formas de pagamento, quem vendeu e, se o '
+      'cliente se identificou pelo código ou CPF, qual cliente (para aplicar o desconto '
+      'dele). O CPF não fica gravado na venda. Se o cliente for apagado, a venda continua '
+      'para o fisco, mas sem o cliente.\n'
       '• Devoluções de clientes: venda de origem, produtos, valor, como o cliente foi '
       'ressarcido, motivo e quem registrou. A devolução não guarda dados do cliente.\n'
       '• Notas fiscais de compra: número, chave de acesso, emitente e itens. '
@@ -67,7 +71,7 @@ const List<Secao> politicaDePrivacidade = [
       'sem nota importada e sem conta a pagar pode ser apagado a pedido dele.\n'
       '• Clientes: enquanto o mercadinho mantiver o cadastro. Gerente ou administrador '
       'apaga o cliente a pedido dele, e o código deixa de valer.\n'
-      '• Devoluções de clientes: junto com as vendas, pelo prazo fiscal de 5 anos.\n'
+      '• Vendas e devoluções de clientes: pelo prazo fiscal de 5 anos.\n'
       '• Cópias de segurança (backup) do banco: uma por dia, guardada por 14 dias, e '
       'até 10 feitas à mão (mais as 3 guardadas antes de cada restauração). Um dado '
       'apagado continua nessas cópias até elas serem '

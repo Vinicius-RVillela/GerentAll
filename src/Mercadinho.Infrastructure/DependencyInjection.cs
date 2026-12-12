@@ -9,6 +9,7 @@ using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Notas;
 using Mercadinho.Application.Produtos;
 using Mercadinho.Application.Relatorios;
+using Mercadinho.Application.Vendas;
 using Mercadinho.Infrastructure.Email;
 using Mercadinho.Infrastructure.Persistence;
 using Mercadinho.Infrastructure.Persistence.Repositorios;
@@ -36,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<ILojaRepositorio, LojaRepositorio>();
         services.AddScoped<IProdutoRepositorio, ProdutoRepositorio>();
         services.AddScoped<IEstoqueRepositorio, EstoqueRepositorio>();
+        services.AddScoped<IPdvRepositorio, PdvRepositorio>();
         services.AddScoped<INotaRepositorio, NotaRepositorio>();
         services.AddScoped<IContaAPagarRepositorio, ContaAPagarRepositorio>();
         services.AddScoped<IDevolucaoRepositorio, DevolucaoRepositorio>();

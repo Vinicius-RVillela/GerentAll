@@ -1,0 +1,408 @@
+import 'estoque.dart';
+import 'fiscal.dart';
+import 'produto.dart';
+
+/// Como o cliente pagou. A tecla é a que escolhe a forma na tela de pagamento.
+enum FormaDePagamento implements ValorDaApi {
+  dinheiro('Dinheiro', 'Dinheiro', '1'),
+  pix('Pix', 'Pix', '2'),
+  debito('Debito', 'Débito', '3'),
+  credito('Credito', 'Crédito', '4'),
+  vale('Vale', 'Vale', '5');
+
+  const FormaDePagamento(this.api, this.rotulo, this.tecla);
+  @override
+  final String api;
+  @override
+  final String rotulo;
+  final String tecla;
+}
+
+/// O turno aberto do caixa.
+class SessaoDeCaixa {
+  const SessaoDeCaixa({
+    required this.id,
+    required this.caixa,
+    required this.abertaEm,
+    required this.valorAbertura,
+    required this.vendas,
+    required this.totalVendido,
+  });
+
+  final String id;
+  final String caixa;
+  final DateTime abertaEm;
+  final double valorAbertura;
+  final int vendas;
+  final double totalVendido;
+
+  factory SessaoDeCaixa.fromJson(Map<String, dynamic> j) => SessaoDeCaixa(
+    id: j['id'] as String,
+    caixa: j['caixa'] as String,
+    abertaEm: DateTime.parse(j['abertaEm'] as String).toLocal(),
+    valorAbertura: (j['valorAbertura'] as num).toDouble(),
+    vendas: j['vendas'] as int,
+    totalVendido: (j['totalVendido'] as num).toDouble(),
+  );
+}
+
+/// O resumo do turno que acabou de fechar.
+class FechamentoDeCaixa {
+  const FechamentoDeCaixa({
+    required this.caixa,
+    required this.vendas,
+    required this.totalVendido,
+    required this.porForma,
+    required this.dinheiroEsperado,
+    required this.valorContado,
+    required this.diferenca,
+  });
+
+  final String caixa;
+  final int vendas;
+  final double totalVendido;
+  final Map<FormaDePagamento, double> porForma;
+  final double dinheiroEsperado;
+  final double valorContado;
+  final double diferenca;
+
+  factory FechamentoDeCaixa.fromJson(Map<String, dynamic> j) => FechamentoDeCaixa(
+    caixa: j['caixa'] as String,
+    vendas: j['vendas'] as int,
+    totalVendido: (j['totalVendido'] as num).toDouble(),
+    porForma: {
+      for (final f in (j['porForma'] as List<dynamic>).cast<Map<String, dynamic>>())
+        ?deApi(FormaDePagamento.values, f['forma']): (f['valor'] as num).toDouble(),
+    },
+    dinheiroEsperado: (j['dinheiroEsperado'] as num).toDouble(),
+    valorContado: (j['valorContado'] as num).toDouble(),
+    diferenca: (j['diferenca'] as num).toDouble(),
+  );
+}
+
+/// Uma venda do turno, no relatório de vendas do caixa.
+class VendaDoTurno {
+  const VendaDoTurno({
+    required this.numero,
+    required this.finalizadaEm,
+    this.cliente,
+    required this.produtos,
+    required this.subtotal,
+    required this.desconto,
+    required this.total,
+    required this.formas,
+  });
+
+  final int numero;
+  final DateTime finalizadaEm;
+  final String? cliente;
+  final int produtos;
+  final double subtotal;
+  final double desconto;
+  final double total;
+  final String formas;
+
+  factory VendaDoTurno.fromJson(Map<String, dynamic> j) => VendaDoTurno(
+    numero: j['numero'] as int,
+    finalizadaEm: DateTime.parse(j['finalizadaEm'] as String).toLocal(),
+    cliente: j['cliente'] as String?,
+    produtos: j['produtos'] as int,
+    subtotal: (j['subtotal'] as num).toDouble(),
+    desconto: (j['desconto'] as num).toDouble(),
+    total: (j['total'] as num).toDouble(),
+    formas: j['formas'] as String,
+  );
+}
+
+/// O relatório de vendas do turno aberto (ao sair do caixa).
+class RelatorioDoTurno {
+  const RelatorioDoTurno({
+    required this.caixa,
+    required this.abertaEm,
+    required this.valorAbertura,
+    required this.vendas,
+    required this.totalVendido,
+    required this.totalDeDescontos,
+    required this.porForma,
+    required this.dinheiroEsperado,
+    required this.lista,
+  });
+
+  final String caixa;
+  final DateTime abertaEm;
+  final double valorAbertura;
+  final int vendas;
+  final double totalVendido;
+  final double totalDeDescontos;
+  final Map<FormaDePagamento, double> porForma;
+  final double dinheiroEsperado;
+  final List<VendaDoTurno> lista;
+
+  factory RelatorioDoTurno.fromJson(Map<String, dynamic> j) => RelatorioDoTurno(
+    caixa: j['caixa'] as String,
+    abertaEm: DateTime.parse(j['abertaEm'] as String).toLocal(),
+    valorAbertura: (j['valorAbertura'] as num).toDouble(),
+    vendas: j['vendas'] as int,
+    totalVendido: (j['totalVendido'] as num).toDouble(),
+    totalDeDescontos: (j['totalDeDescontos'] as num).toDouble(),
+    porForma: {
+      for (final f in (j['porForma'] as List<dynamic>).cast<Map<String, dynamic>>())
+        ?deApi(FormaDePagamento.values, f['forma']): (f['valor'] as num).toDouble(),
+    },
+    dinheiroEsperado: (j['dinheiroEsperado'] as num).toDouble(),
+    lista: [for (final v in j['lista'] as List<dynamic>) VendaDoTurno.fromJson(v as Map<String, dynamic>)],
+  );
+
+  /// As linhas da planilha (CSV): o resumo e depois cada venda.
+  List<List<Object?>> paraPlanilha() => [
+    ['Relatório de vendas do turno', caixa],
+    ['Aberto em', _dataHora(abertaEm)],
+    ['Troco inicial', valorAbertura],
+    ['Vendas', vendas],
+    ['Total vendido', totalVendido],
+    ['Descontos dados', totalDeDescontos],
+    for (final f in FormaDePagamento.values)
+      if (porForma[f] case final v?) ['Recebido em ${f.rotulo.toLowerCase()}', v],
+    ['Dinheiro esperado na gaveta', dinheiroEsperado],
+    [],
+    ['Venda', 'Hora', 'Cliente', 'Produtos', 'Subtotal', 'Desconto', 'Total', 'Pagamento'],
+    for (final v in lista)
+      [v.numero, horaCurta(v.finalizadaEm), v.cliente ?? '', v.produtos, v.subtotal, v.desconto, v.total, v.formas],
+  ];
+}
+
+String _dois(int n) => n.toString().padLeft(2, '0');
+/// "08:05": 24 horas, como no Brasil (o app não depende do idioma do sistema).
+String horaCurta(DateTime d) => '${_dois(d.hour)}:${_dois(d.minute)}';
+String _dataHora(DateTime d) => '${_dois(d.day)}/${_dois(d.month)}/${d.year} ${horaCurta(d)}';
+
+/// Um produto achado pelo caixa: preço do cadastro e saldo de agora.
+class ProdutoDoPdv {
+  const ProdutoDoPdv({
+    required this.id,
+    required this.codigo,
+    this.codigoBarras,
+    required this.nome,
+    required this.unidade,
+    required this.preco,
+    required this.saldo,
+  });
+
+  final String id;
+  final int codigo;
+  final String? codigoBarras;
+  final String nome;
+  final Unidade unidade;
+  final double preco;
+  final double saldo;
+
+  /// O código de barras ou, sem ele, o código interno (00007).
+  String get codigoParaMostrar => codigoBarras ?? codigoInterno(codigo);
+
+  factory ProdutoDoPdv.fromJson(Map<String, dynamic> j) => ProdutoDoPdv(
+    id: j['id'] as String,
+    codigo: j['codigo'] as int,
+    codigoBarras: j['codigoBarras'] as String?,
+    nome: j['nome'] as String,
+    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    preco: (j['preco'] as num).toDouble(),
+    saldo: (j['saldo'] as num).toDouble(),
+  );
+}
+
+/// O cliente identificado no caixa (CPF já vem mascarado).
+class ClienteDoPdv {
+  const ClienteDoPdv({
+    required this.id,
+    required this.codigo,
+    required this.nome,
+    this.cpf,
+    required this.bloqueado,
+    required this.descontoPercentual,
+  });
+
+  final String id;
+  final String codigo;
+  final String nome;
+  final String? cpf;
+  final bool bloqueado;
+  final double descontoPercentual;
+
+  factory ClienteDoPdv.fromJson(Map<String, dynamic> j) => ClienteDoPdv(
+    id: j['id'] as String,
+    codigo: j['codigo'] as String,
+    nome: j['nome'] as String,
+    cpf: j['cpf'] as String?,
+    bloqueado: j['bloqueado'] as bool,
+    descontoPercentual: (j['descontoPercentual'] as num).toDouble(),
+  );
+}
+
+/// A venda que a API acabou de fechar.
+class VendaFinalizada {
+  const VendaFinalizada({
+    required this.numero,
+    required this.subtotal,
+    required this.desconto,
+    required this.total,
+    required this.troco,
+    this.cliente,
+    required this.finalizadaEm,
+  });
+
+  final int numero;
+  final double subtotal;
+  final double desconto;
+  final double total;
+  final double troco;
+  final String? cliente;
+  final DateTime finalizadaEm;
+
+  factory VendaFinalizada.fromJson(Map<String, dynamic> j) => VendaFinalizada(
+    numero: j['numero'] as int,
+    subtotal: (j['subtotal'] as num).toDouble(),
+    desconto: (j['desconto'] as num).toDouble(),
+    total: (j['total'] as num).toDouble(),
+    troco: (j['troco'] as num).toDouble(),
+    cliente: j['cliente'] as String?,
+    finalizadaEm: DateTime.parse(j['finalizadaEm'] as String).toLocal(),
+  );
+}
+
+// ------------------------------------------------------------------ contas
+
+/// Reais em centavos inteiros: 5.99 vira 599 (sem erro de vírgula do double).
+int emCentavos(double reais) => (reais * 100).round();
+
+/// Quantidade em milésimos: 0.355 kg vira 355.
+int emMilesimos(double quantidade) => (quantidade * 1000).round();
+
+double deCentavos(int centavos) => centavos / 100;
+
+/// O mesmo arredondamento da API (meio para cima): ROUND(qtd × preço, 2).
+int totalDaLinha(int milesimos, int precoEmCentavos) => (milesimos * precoEmCentavos + 500) ~/ 1000;
+
+/// Desconto do cliente sobre o subtotal, arredondado como na API.
+int descontoEmCentavos(int subtotal, double percentual) {
+  final centesimosDePorcento = (percentual * 100).round();   // 12,5% vira 1250
+  return (subtotal * centesimosDePorcento + 5000) ~/ 10000;
+}
+
+/// Uma linha da venda: o mesmo produto passado de novo soma na mesma linha.
+class ItemDoCaixa {
+  ItemDoCaixa(this.produto, this.milesimos);
+
+  final ProdutoDoPdv produto;
+  int milesimos;
+
+  double get quantidade => milesimos / 1000;
+  int get precoEmCentavos => emCentavos(produto.preco);
+  int get totalEmCentavos => totalDaLinha(milesimos, precoEmCentavos);
+  bool get fracionado => aceitaFracao(produto.unidade);
+
+  /// "3 UN" ou "0,355 KG".
+  String get quantidadeComUnidade => '${quantidade3(quantidade)} ${produto.unidade.api}';
+}
+
+/// 3 vira "3"; 0.355 vira "0,355".
+String quantidade3(double v) => numeroBr(v, casas: 3);
+
+/// O carrinho do caixa: os itens, o cliente e as contas, iguais às da API.
+class CarrinhoDoCaixa {
+  /// O mesmo máximo da API (Venda.QuantidadeMaxima = 9999), em milésimos.
+  static const quantidadeMaximaEmMilesimos = 9999 * 1000;
+
+  final List<ItemDoCaixa> itens = [];
+  ClienteDoPdv? cliente;
+
+  bool get vazio => itens.isEmpty;
+
+  /// Volumes: quantas peças passaram (o que é pesado conta 1 por linha).
+  int get volumes => itens.fold(0, (s, i) => s + (i.fracionado ? 1 : i.milesimos ~/ 1000));
+
+  int get subtotalEmCentavos => itens.fold(0, (s, i) => s + i.totalEmCentavos);
+  int get descontoEmCentavosDoCliente =>
+      cliente == null ? 0 : descontoEmCentavos(subtotalEmCentavos, cliente!.descontoPercentual);
+  int get totalEmCentavos => subtotalEmCentavos - descontoEmCentavosDoCliente;
+
+  /// Quanto deste produto já está na venda (para não passar do saldo).
+  int milesimosDe(String produtoId) =>
+      itens.where((i) => i.produto.id == produtoId).fold(0, (s, i) => s + i.milesimos);
+
+  /// Lança o produto. Já na venda: soma na linha dele. Devolve a linha.
+  ItemDoCaixa adicionar(ProdutoDoPdv produto, int milesimos) {
+    for (final i in itens) {
+      if (i.produto.id == produto.id) {
+        i.milesimos += milesimos;
+        return i;
+      }
+    }
+    final novo = ItemDoCaixa(produto, milesimos);
+    itens.add(novo);
+    return novo;
+  }
+
+  void limpar() {
+    itens.clear();
+    cliente = null;
+  }
+
+  Map<String, Object?> paraApi(Map<FormaDePagamento, int> pagamentosEmCentavos) => {
+    'clienteId': cliente?.id,
+    'itens': [
+      for (final i in itens) {'produtoId': i.produto.id, 'quantidade': i.quantidade},
+    ],
+    'pagamentos': [
+      for (final p in pagamentosEmCentavos.entries)
+        if (p.value > 0) {'forma': p.key.api, 'valor': deCentavos(p.value)},
+    ],
+  };
+}
+
+/// Quantidade digitada antes do código: "3*7891000100103" ou "0,355*12".
+/// Sem asterisco, a quantidade é 1.
+({double quantidade, String codigo})? lerEntradaDoCaixa(String texto) {
+  final t = texto.trim();
+  if (t.isEmpty) return null;
+  final asterisco = t.indexOf('*');
+  if (asterisco < 0) return (quantidade: 1, codigo: t);
+  final qtd = lerNumeroBr(t.substring(0, asterisco));
+  final codigo = t.substring(asterisco + 1).trim();
+  if (qtd == null || qtd <= 0 || codigo.isEmpty) return null;
+  return (quantidade: qtd, codigo: codigo);
+}
+
+/// A pistola "digita" o código e aperta Enter. Num campo de valor ou de
+/// quantidade isso viraria R\$ 78.910.001.001,03: oito números ou mais, sem
+/// vírgula, é código de barras, nunca valor ou quantidade de mercadinho.
+bool pareceCodigoDeBarras(String texto) => RegExp(r'^\d{8,}$').hasMatch(texto.trim());
+
+const avisoDeCodigoNoCampo = 'Isso é um código de barras, não um valor. Apague, ou volte (Esc) e leia o produto na venda.';
+
+/// O celular leu um código e mandou ao caixa.
+class LeituraEnviada {
+  const LeituraEnviada({required this.caixa, required this.produto, required this.preco});
+
+  final String caixa;
+  final String produto;
+  final double preco;
+
+  factory LeituraEnviada.fromJson(Map<String, dynamic> j) => LeituraEnviada(
+    caixa: j['caixa'] as String,
+    produto: j['produto'] as String,
+    preco: (j['preco'] as num).toDouble(),
+  );
+}
+
+/// O que o caixa recebe do celular: os códigos novos e o número da última leitura.
+class LeiturasDoCelular {
+  const LeiturasDoCelular({required this.ultima, required this.codigos});
+
+  final int ultima;
+  final List<String> codigos;
+
+  factory LeiturasDoCelular.fromJson(Map<String, dynamic> j) => LeiturasDoCelular(
+    ultima: j['ultima'] as int,
+    codigos: [for (final c in j['codigos'] as List<dynamic>) c as String],
+  );
+}

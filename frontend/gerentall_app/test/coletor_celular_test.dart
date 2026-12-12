@@ -71,6 +71,10 @@ class _ApiFalsa {
       '/api/estoque/p1/ajuste' => _json({'id': 5, 'tipo': 'Ajuste', 'quantidade': -2, 'saldoDepois': 18,
           'motivo': 'Inventário pelo celular', 'ocorridoEm': '2026-12-03T15:00:00Z'}),
       '/api/categorias' || '/api/fornecedores' => _json([]),
+      '/api/pdv/leitor' when req.method == 'POST' => switch ((jsonDecode(req.body) as Map)['codigo']) {
+          _eanArroz => _json({'caixa': 'Caixa 1', 'produto': 'Arroz 5kg', 'preco': 27.9}),
+          final c => _json({'title': 'Erro', 'detail': 'Nenhum produto com o código $c.'}, status: 404),
+        },
       _ => http.Response('', 404),
     };
   });
@@ -116,7 +120,7 @@ void main() {
       await _abrir(tester);
 
       final barra = find.byType(NavigationBar);
-      for (final aba in ['Início', 'Estoque', 'Conferir', 'Inventário']) {
+      for (final aba in ['Início', 'Estoque', 'Caixa', 'Conferir', 'Inventário']) {
         expect(find.descendant(of: barra, matching: find.text(aba)), findsOneWidget);
       }
       expect(find.text('Fornecedores'), findsNothing);
@@ -129,6 +133,7 @@ void main() {
 
       final barra = find.byType(NavigationBar);
       expect(find.descendant(of: barra, matching: find.text('Estoque')), findsOneWidget);
+      expect(find.descendant(of: barra, matching: find.text('Caixa')), findsOneWidget);
       expect(find.descendant(of: barra, matching: find.text('Conferir')), findsNothing);
       expect(find.descendant(of: barra, matching: find.text('Inventário')), findsNothing);
     });
@@ -258,6 +263,27 @@ void main() {
 
       expect(_texto(tester, 'recado'), 'Seu perfil não pode receber notas.');
       expect(find.byKey(const Key('receberNota')), findsOneWidget);
+    });
+  });
+
+  group('Pistola do caixa', () {
+    testWidgets('a câmera manda cada código ao caixa e mostra o produto ou o erro', (tester) async {
+      final recados = <String>[];
+      final api = await _abrir(tester, sessao: _operador, leitor: _leitor([_eanArroz, '999'], recados));
+      await _aba(tester, 'Caixa');
+      await tester.tap(find.byKey(const Key('lerParaOCaixa')));
+      await tester.pumpAndSettle();
+
+      expect(recados, [r'Arroz 5kg · R$ 27,90 → Caixa 1', 'Nenhum produto com o código 999.']);
+      expect(find.text(r'Arroz 5kg · R$ 27,90 → Caixa 1'), findsOneWidget);
+      final enviados = [for (final p in api.pedidos) if (p.url.path == '/api/pdv/leitor') jsonDecode(p.body)];
+      expect(enviados, [{'codigo': _eanArroz}, {'codigo': '999'}]);
+
+      // Sem câmera (ou no emulador): digita o código.
+      await tester.enterText(find.byKey(const Key('codigoParaOCaixa')), ' $_eanArroz ');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      expect(find.text(r'Arroz 5kg · R$ 27,90 → Caixa 1'), findsNWidgets(2));
     });
   });
 

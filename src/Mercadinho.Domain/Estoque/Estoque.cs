@@ -155,18 +155,21 @@ public class MovimentacaoDeEstoque
     }
 
     /// <summary>
-    /// Venda lançada à mão (sem cupom do caixa). A quantidade vem positiva e
-    /// sai do estoque. Não entra no faturamento: isso é da venda do caixa.
+    /// Saída por venda. A quantidade vem positiva e sai do estoque. Sem
+    /// <paramref name="vendaId"/> é a venda lançada à mão (não entra no
+    /// faturamento); com ele, é a saída de uma venda do caixa.
     /// </summary>
     public static MovimentacaoDeEstoque Venda(Produto produto, decimal quantidade, decimal saldoAtual,
-        Guid usuarioId, DateTime quando, Lote? lote = null, decimal? saldoDoLote = null, string? motivo = null)
+        Guid usuarioId, DateTime quando, Lote? lote = null, decimal? saldoDoLote = null, string? motivo = null,
+        Guid? vendaId = null)
     {
         if (!produto.Ativo)
             throw new ArgumentException("Produto desativado não pode ser vendido.", nameof(produto));
 
         ExigirQuantidadePositiva("venda", quantidade);
         ExigirSaldoSuficiente(quantidade, saldoAtual, lote, saldoDoLote);
-        return new(produto, TipoDeMovimentacao.Venda, -quantidade, usuarioId, quando, motivo, lote: lote);
+        return new(produto, TipoDeMovimentacao.Venda, -quantidade, usuarioId, quando, motivo, lote: lote,
+            vendaId: vendaId);
     }
 
     /// <summary>

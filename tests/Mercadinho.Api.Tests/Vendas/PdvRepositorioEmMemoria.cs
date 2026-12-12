@@ -1,0 +1,49 @@
+using Mercadinho.Api.Tests.Estoque;
+using Mercadinho.Application.Vendas;
+using Mercadinho.Domain.Vendas;
+
+namespace Mercadinho.Api.Tests.Vendas;
+
+/// <summary>Repositório falso do PDV. As saídas da venda vão para o estoque de mentira, como faria o EF.</summary>
+public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdvRepositorio
+{
+    public readonly List<SessaoDeCaixa> Sessoes = [];
+    public readonly List<Venda> Vendas = [];
+
+    public Task<(byte Id, string Nome)> CaixaAsync(CancellationToken ct) => Task.FromResult(((byte)1, "Caixa 1"));
+
+    public Task<SessaoDeCaixa?> SessaoAbertaAsync(byte caixaId, CancellationToken ct) =>
+        Task.FromResult(Sessoes.FirstOrDefault(s => s.CaixaId == caixaId && s.Aberta));
+
+    public Task<ResumoDaSessao> ResumoAsync(Guid sessaoId, CancellationToken ct)
+    {
+        var vendas = Vendas.Where(v => v.SessaoDeCaixaId == sessaoId && v.Status == StatusDaVenda.Finalizada).ToList();
+        return Task.FromResult(new ResumoDaSessao(vendas.Count, vendas.Sum(v => v.Total),
+            vendas.SelectMany(v => v.Pagamentos).GroupBy(p => p.Forma)
+                .ToDictionary(g => g.Key, g => g.Sum(p => p.Valor - p.Troco))));
+    }
+
+    /// <summary>Nome dos clientes por id (o "join" que o banco faria).</summary>
+    public Func<Guid, string?> NomeDoCliente { get; set; } = _ => null;
+
+    public Task<List<VendaDoTurnoDto>> VendasAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Vendas.Where(v => v.SessaoDeCaixaId == sessaoId && v.Status == StatusDaVenda.Finalizada)
+            .OrderByDescending(v => v.Numero)
+            .Select(v => Pdv.VendaDoTurno(v, v.ClienteId is { } id ? NomeDoCliente(id) : null))
+            .ToList());
+
+    public void Adicionar(SessaoDeCaixa sessao) => Sessoes.Add(sessao);
+
+    public void Adicionar(Venda venda)
+    {
+        typeof(Venda).GetProperty(nameof(Venda.Numero))!.SetValue(venda, (long)Vendas.Count + 1);
+        Vendas.Add(venda);
+        foreach (var saida in venda.Saidas)
+            estoque.Adicionar(saida);
+    }
+
+    public Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
+        Func<Task<T>> acao, CancellationToken ct) => acao();
+
+    public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
+}

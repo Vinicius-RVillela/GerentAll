@@ -12,6 +12,7 @@ import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../modelos/nota.dart';
+import '../modelos/pdv.dart';
 import '../modelos/pedidos.dart';
 import '../modelos/produto.dart';
 import '../modelos/relatorios.dart';
@@ -376,6 +377,49 @@ class ApiCliente {
       Cliente.fromJson(await _enviar('PUT', '/api/clientes/$id', corpo: dados) as Map<String, dynamic>);
 
   Future<void> apagarCliente(String id) => _enviar('DELETE', '/api/clientes/$id');
+
+  // ---------------------------------------------------------------- PDV (caixa)
+
+  /// O turno aberto do caixa, ou null se o caixa está fechado (204).
+  Future<SessaoDeCaixa?> caixaAtual() async {
+    final json = await _enviar('GET', '/api/pdv/caixa');
+    return json == null ? null : SessaoDeCaixa.fromJson(json as Map<String, dynamic>);
+  }
+
+  Future<SessaoDeCaixa> abrirCaixa(double valorAbertura) async => SessaoDeCaixa.fromJson(
+      await _enviar('POST', '/api/pdv/caixa/abrir', corpo: {'valorAbertura': valorAbertura}) as Map<String, dynamic>);
+
+  Future<FechamentoDeCaixa> fecharCaixa(double valorContado) async => FechamentoDeCaixa.fromJson(
+      await _enviar('POST', '/api/pdv/caixa/fechar', corpo: {'valorContado': valorContado}) as Map<String, dynamic>);
+
+  /// O celular como pistola: manda ao caixa aberto o código lido pela câmera.
+  Future<LeituraEnviada> enviarAoCaixa(String codigo) async => LeituraEnviada.fromJson(
+      await _enviar('POST', '/api/pdv/leitor', corpo: {'codigo': codigo}) as Map<String, dynamic>);
+
+  /// O PDV espera (a API segura até 10 s) pelos códigos lidos no celular.
+  Future<LeiturasDoCelular> leiturasDoCelular({required int depois}) async => LeiturasDoCelular.fromJson(
+      await _enviar('GET', '/api/pdv/leitor', consulta: {'depois': '$depois'}, tempo: const Duration(seconds: 25))
+          as Map<String, dynamic>);
+
+  /// Relatório de vendas do turno aberto (o caixa continua aberto).
+  Future<RelatorioDoTurno> relatorioDoTurno() async => RelatorioDoTurno.fromJson(
+      await _enviar('GET', '/api/pdv/caixa/relatorio') as Map<String, dynamic>);
+
+  /// Pelo código de barras (EAN-13) ou pelo código interno do produto.
+  Future<ProdutoDoPdv> produtoDoCaixa(String codigo) async => ProdutoDoPdv.fromJson(
+      await _enviar('GET', '/api/pdv/produtos/${Uri.encodeComponent(codigo.trim())}') as Map<String, dynamic>);
+
+  Future<List<ProdutoDoPdv>> buscarProdutosDoCaixa(String busca) async {
+    final lista = await _enviar('GET', '/api/pdv/produtos', consulta: {'busca': busca.trim()}) as List<dynamic>;
+    return lista.map((p) => ProdutoDoPdv.fromJson(p as Map<String, dynamic>)).toList();
+  }
+
+  /// Pelo código (K7QM) ou pelo CPF. O CPF vai no corpo, nunca na URL.
+  Future<ClienteDoPdv> clienteDoCaixa({String? codigo, String? cpf}) async => ClienteDoPdv.fromJson(
+      await _enviar('POST', '/api/pdv/cliente', corpo: {'codigo': codigo, 'cpf': cpf}) as Map<String, dynamic>);
+
+  Future<VendaFinalizada> finalizarVenda(Map<String, Object?> venda) async => VendaFinalizada.fromJson(
+      await _enviar('POST', '/api/pdv/vendas', corpo: venda) as Map<String, dynamic>);
 
   // ---------------------------------------------------- usuários (só o Admin)
 

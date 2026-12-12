@@ -6,6 +6,7 @@ using Mercadinho.Domain.Entities;
 using Mercadinho.Domain.Estoque;
 using Mercadinho.Domain.Financeiro;
 using Mercadinho.Domain.Notas;
+using Mercadinho.Domain.Vendas;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mercadinho.Infrastructure.Persistence;
@@ -30,6 +31,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<ContaAPagar> ContasAPagar => Set<ContaAPagar>();
     public DbSet<Devolucao> Devolucoes => Set<Devolucao>();
     public DbSet<PedidoDeCompra> Pedidos => Set<PedidoDeCompra>();
+    public DbSet<SessaoDeCaixa> SessoesDeCaixa => Set<SessaoDeCaixa>();
+    public DbSet<Venda> Vendas => Set<Venda>();
 
     internal DbSet<LinhaDoHistorico> Historico => Set<LinhaDoHistorico>();
 
@@ -100,6 +103,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
         ["uq_usuario_email"] = "Já existe um usuário com este e-mail.",
         ["uq_cliente_cpf"] = "Já existe um cliente com este CPF.",
         ["uq_cliente_codigo"] = "Outro cliente acabou de pegar este código. Tente salvar de novo.",
+        ["uq_sessao_um_caixa_aberto"] = "O caixa acabou de ser aberto em outro computador.",
     };
 
     /// <summary>

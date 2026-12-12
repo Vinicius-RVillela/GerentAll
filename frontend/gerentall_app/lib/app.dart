@@ -18,6 +18,7 @@ import 'telas/login_tela.dart';
 import 'telas/estoque_tela.dart';
 import 'telas/notas_tela.dart';
 import 'telas/painel_tela.dart';
+import 'telas/pdv_tela.dart';
 import 'telas/pedidos_tela.dart';
 import 'telas/produtos_tela.dart';
 import 'telas/relatorios_tela.dart';
@@ -315,6 +316,11 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 
+  /// A frente de caixa abre na janela toda, por cima do programa.
+  Future<void> _abrirCaixa() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => PdvTela(api: widget.api, sessao: widget.sessao, relogioAoVivo: widget.relogioAoVivo),
+      ));
+
   /// Os atalhos do Início ("comece por aqui"), só do que a pessoa pode abrir.
   List<AtalhoDoInicio> _atalhos() {
     // O título diz o que fazer (o nome da tela já está no menu).
@@ -326,6 +332,12 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
         );
     final gestao = widget.sessao.ehGestao;
     return [
+      AtalhoDoInicio(
+        titulo: 'Abrir o caixa (PDV)',
+        descricao: 'Vender pelo leitor, com o desconto do cliente.',
+        icone: Icons.point_of_sale,
+        aoTocar: _abrirCaixa,
+      ),
       if (gestao) para(_notas, 'Dar entrada em nota', 'Importe o XML e lance no estoque.'),
       if (gestao) para(_pedidos, 'Fazer um pedido', 'Monte pela tabela do fornecedor.'),
       if (gestao) para(_contas, 'Pagar contas', 'Veja o que vence e registre pagamentos.'),
@@ -361,6 +373,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
           aoSair: widget.aoSair,
           aoAbrirConfiguracoes: () =>
               setState(() => _selecionado = _configuracoes),
+          aoAbrirCaixa: _abrirCaixa,
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -393,9 +406,11 @@ class _MenuLateral extends StatelessWidget {
     required this.sessao,
     required this.aoSair,
     required this.aoAbrirConfiguracoes,
+    required this.aoAbrirCaixa,
   });
 
   final int selecionado;
+  final VoidCallback aoAbrirCaixa;
   final ValueChanged<int> aoSelecionar;
   final Sessao sessao;
   final VoidCallback aoSair;
@@ -464,7 +479,19 @@ class _MenuLateral extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 18),
+            // O caixa abre na janela toda: é a tarefa do dia a dia, fica em destaque.
+            FilledButton.icon(
+              key: const Key('abrirCaixa'),
+              onPressed: aoAbrirCaixa,
+              icon: const Icon(Icons.point_of_sale, size: 20),
+              label: const Text('Abrir o caixa'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 18),
             // Rola quando a letra está grande ou a janela é baixa.
             Expanded(
               child: ListView(

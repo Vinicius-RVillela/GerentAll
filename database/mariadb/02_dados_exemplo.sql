@@ -108,8 +108,8 @@ INSERT INTO movimentacao_estoque (produto_id, lote_id, tipo, quantidade, custo_u
 -- PDV: um procedimento TEMPORÁRIO que faz uma venda completa de 1 item
 -- (venda + item + pagamento + saída no estoque). Ele é apagado no fim.
 -- ---------------------------------------------------------------------
-INSERT INTO caixa (nome) VALUES ('Caixa 1');
-SET @caixa = LAST_INSERT_ID();
+INSERT IGNORE INTO caixa (nome) VALUES ('Caixa 1');
+SET @caixa = (SELECT id FROM caixa WHERE nome = 'Caixa 1');
 
 DELIMITER $$
 CREATE PROCEDURE tmp_vender(

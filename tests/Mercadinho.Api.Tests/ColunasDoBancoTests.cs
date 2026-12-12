@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Mercadinho.Domain.Entities;
+using Mercadinho.Domain.Vendas;
 using Mercadinho.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 namespace Mercadinho.Api.Tests;
 
 /// <summary>
-/// Confere que toda coluna que o EF usa em produto e loja_config existe no
+/// Confere que toda coluna que o EF usa em produto, loja_config e nas tabelas do PDV existe no
 /// 01_estrutura.sql. Pega coluna esquecida no SQL antes de dar erro no banco.
 /// Só monta o modelo: não abre conexão com o banco.
 /// </summary>
@@ -50,6 +51,10 @@ public partial class ColunasDoBancoTests
     [Theory]
     [InlineData(typeof(Produto), "produto")]
     [InlineData(typeof(Loja), "loja_config")]
+    [InlineData(typeof(SessaoDeCaixa), "sessao_caixa")]
+    [InlineData(typeof(Venda), "venda")]
+    [InlineData(typeof(ItemDaVenda), "venda_item")]
+    [InlineData(typeof(PagamentoDaVenda), "pagamento")]
     public void Toda_coluna_do_ef_existe_na_tabela(Type entidade, string tabela)
     {
         var noSql = ColunasNoSql(tabela);
