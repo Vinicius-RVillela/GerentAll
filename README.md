@@ -19,7 +19,7 @@ o visual novo e a primeira versão do PDV. Agora: emissão da NFC-e no caixa. Ve
 namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
 porque descrevem o domínio do sistema, que é o mercadinho.
 
-*English summary at the [end of this page](#english-summary).*
+*Read in English: [README.en.md](README.en.md).*
 
 <!-- Prints (Fase 6): PDV, Painel e o app coletor no Android -->
 
@@ -717,34 +717,6 @@ scripts/                      instalar, empacotar, atualizar e subir a API
 docs/
   PLANO_MVP.md
 ```
-
-## English summary
-
-GerentAll is a back-office and point-of-sale system for small Brazilian grocery
-stores. It runs on Linux and Windows, with an Android companion app used as a
-barcode collector.
-
-- **Stack:** ASP.NET Core (.NET 10) with a layered architecture (Domain,
-  Application, Infrastructure, Api), MariaDB with EF Core, Flutter for desktop
-  and Android, xUnit, Docker Compose and GitHub Actions.
-- **Inventory as a ledger:** stock is never edited directly; it is the sum of
-  movements, each one recording who, when and why. A database trigger enforces
-  the same rules and locks the product row to prevent race conditions.
-- **Brazilian electronic invoices (NF-e):** XML import with offline signature
-  verification, item matching and receiving workflow.
-- **Security:** JWT with per-request security stamp, account lockout, HTTPS
-  with certificate pinning (via QR code) for the mobile app, and signed
-  self-updates with automatic rollback.
-- **Privacy:** personal data is mapped with purpose and retention, following
-  the Brazilian data protection law (LGPD).
-
-Development was assisted by Claude Code (code and security review, LGPD
-policy, the Flutter UI and delivery tooling); product and architecture
-decisions are the author's. The project is also the author's way of
-improving in C#, and to a lesser extent in Dart and Flutter.
-
-The documentation above is in Portuguese because the domain (tax rules,
-invoices, SEFAZ) is specific to Brazil.
 
 ## Desenvolvimento com IA
 
