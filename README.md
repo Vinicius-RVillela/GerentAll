@@ -375,9 +375,52 @@ docker compose exec -T db sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" 
 
 ### Subir a API pela Área de Trabalho
 
-`scripts/subir-api.sh` liga o serviço da versão instalada ou, sem ela, abre um
-terminal "GerentAll API" rodando pelo código-fonte (fechar a janela desliga).
-O atalho "GerentAll - Subir API" da Área de Trabalho chama esse script.
+O atalho "GerentAll - Subir API" da Área de Trabalho chama `scripts/subir-api.sh`,
+que abre um terminal "GerentAll API" (Konsole no KDE, gnome-terminal no GNOME/Mint)
+com um menu:
+
+```
+GerentAll API
+-------------
+Modo: código-fonte (/home/.../My_Gerent_App)
+Endereço: http://localhost:5272
+A API está desligada.
+
+  1) Iniciar a API
+  2) Desativar a API
+  3) Ver se está rodando
+  4) Ver o registro (log)
+  0) Sair
+```
+
+Digite o número e aperte Enter. O menu funciona com qualquer versão:
+
+- **Versão instalada** (existe o serviço `gerentall-api`): iniciar e desativar ligam
+  e desligam o serviço, no endereço do `~/.config/gerentall/api.env` (padrão
+  `http://localhost:5280`). Desativado, ele volta a ligar sozinho no próximo
+  login.
+- **Sem a versão instalada**: iniciar roda `dotnet run` pelo código-fonte
+  (`http://localhost:5272`) num serviço temporário do usuário
+  (`gerentall-api-dev`). A primeira vez compila e demora um pouco.
+
+Nos dois modos a API continua no ar depois de fechar o menu (0 ou fechar a
+janela); para desligar, abra o atalho de novo e escolha 2. Na opção 4, Ctrl+C
+volta ao menu. "Ver se está rodando" diz também se a API está falando com o banco.
+
+Sem menu, para usar num terminal ou em outro script:
+
+```bash
+scripts/subir-api.sh iniciar
+```
+
+(também `desativar` e `status`). Para criar ou refazer o atalho na Área de Trabalho:
+
+```bash
+scripts/subir-api.sh --instalar-atalho
+```
+
+Com `GERENTALL_RAIZ=/outra/pasta` na frente, o modo código-fonte roda a API daquela
+pasta (o atalho guarda essa escolha).
 
 ### Assinatura digital da NF-e
 
