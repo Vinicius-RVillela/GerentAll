@@ -38,6 +38,7 @@ porque descrevem o domínio do sistema, que é o mercadinho.
 - [Testes](#testes)
 - [Roadmap](#roadmap)
 - [Estrutura](#estrutura)
+- [Licença](#licença)
 
 ## Módulos
 
@@ -738,3 +739,9 @@ barcode collector.
 
 The documentation above is in Portuguese because the domain (tax rules,
 invoices, SEFAZ) is specific to Brazil.
+
+## Licença
+
+Distribuído sob a [Licença Apache 2.0](LICENSE). Quem redistribuir este
+software, modificado ou não, deve manter o aviso do arquivo [NOTICE](NOTICE),
+com o nome do autor.
