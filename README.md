@@ -587,3 +587,10 @@ scripts/                      instalar, empacotar, atualizar e subir a API
 docs/
   PLANO_MVP.md
 ```
+
+## Material de consulta
+
+Para estudar e desenvolver o programa, há um livro didático de **C#, Dart e
+Flutter** (PDF), feito a partir deste projeto: vai do básico da linguagem até
+a API (ASP.NET Core + EF Core) e o app Flutter, com exemplos do próprio
+GerentAll. Ele fica fora do repositório.
