@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
 
-Sistema de retaguarda para mercadinhos: cadastro de produtos, controle de
+Sistema de retaguarda para comercios/mercadinhos: cadastro de produtos, controle de
 estoque por lote e validade, importação de NF-e por XML, relatórios de venda
 com projeção e um app de celular que funciona como coletor. O programa roda em
 **Linux e Windows 10/11**, e o coletor no **Android**.
