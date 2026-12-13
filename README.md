@@ -1,76 +1,88 @@
-# GerentAll — Controle de Estoque para Mercadinhos
+# GerentAll
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
+![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
+![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
 
-Sistema de retaguarda para comercios/mercadinhos: cadastro de produtos, controle de
-estoque por lote e validade, importação de NF-e por XML, relatórios de venda
-com projeção e um app de celular que funciona como coletor. O programa roda em
+Sistema de retaguarda e frente de caixa (PDV) para comércios e mercadinhos:
+cadastro de produtos, estoque por lote e validade, importação de NF-e por XML
+com a assinatura digital conferida, contas a pagar, relatórios com projeção de
+compras e um app de celular que funciona como coletor. O programa roda em
 **Linux e Windows 10/11**, e o coletor no **Android**.
 
-> 🚧 Em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
-> (cadastros, estoque, NF-e, relatórios e usuários) estão prontas, assim como o
-> celular coletor, clientes, compras e financeiro, banco de dados e o visual novo.
-> Agora: **NFC-e no PDV** (a frente de caixa já vende). Veja em [Em andamento](#em-andamento)
-> e o que vem depois em [Próximos passos](#próximos-passos).
+**Situação:** em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
+estão prontas, além do coletor, clientes, compras e financeiro, backup do banco,
+o visual novo e a primeira versão do PDV. Agora: emissão da NFC-e no caixa. Veja o [Roadmap](#roadmap).
 
-> **Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
-> namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
-> porque descrevem o domínio do sistema, que é o mercadinho.
+**Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
+namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
+porque descrevem o domínio do sistema, que é o mercadinho.
 
-## O que já faz
+*English summary at the [end of this page](#english-summary).*
 
-- **Cadastros:** fornecedores (consulta de CNPJ na BrasilAPI, dados fiscais,
-  empresa, MEI ou pessoa física), categorias e produtos (código sequencial,
-  EAN, unidades UN/KG/L/CX/FD, fornecedor principal, histórico de alterações).
-- **Clientes:** nome, CPF opcional, endereço completo, bloqueio por motivo
-  financeiro e desconto (10, 15, 20% ou personalizado). Cada cliente ganha um
-  código de 4 letras e números, sorteado no cadastro, para o caixa achá-lo.
-  O Operador só consulta, com o CPF parcialmente escondido.
-- **PDV (frente de caixa), 1ª versão:** abre o caixa com o troco inicial e
-  pergunta se o cliente tem código (Enter digita o código, Esc busca pelo CPF);
-  o desconto do cliente entra sozinho. Lista com código de barras, quantidade,
-  preço e total de cada item, volumes, subtotal, desconto e total a pagar.
-  Leitor de código de barras, `3*código` para multiplicar, peso para KG,
-  pagamento misto (dinheiro, Pix, débito, crédito, vale) com troco, e o estoque
-  sai do lote que vence primeiro. Teclas F1 a F12 (F1 mostra todas). A seta
-  mostra o relatório de vendas do turno, salva em planilha e volta ao programa;
-  F12 fecha o caixa com a contagem da gaveta. Em todo o caixa, Enter confirma e
-  Esc volta. A NFC-e ainda não é emitida. Veja [Leitor de código de barras no caixa](#leitor-de-código-de-barras-no-caixa).
-- **Devolução de cliente:** pelo número do cupom, devolve de uma vez os
-  produtos da venda ao estoque (no lote de onde saíram), com o valor pago,
-  a forma de ressarcimento (dinheiro, Pix, troca ou crédito) e o histórico
-  por período, na aba Clientes.
-- **Estoque como livro-razão:** o saldo não é editável, ele é a soma das
-  movimentações (entrada, venda, avaria e ajuste). Cada uma registra quem fez,
-  quando e por quê. Há saldo por lote e validade e alertas de estoque mínimo e
-  de vencimento (os dias de aviso ficam nos dados da loja).
-- **NF-e por XML:** prévia com a assinatura digital conferida, os itens ligados
-  aos produtos e um alerta quando a margem cai pelo novo custo. A nota fica
-  "a chegar" até alguém conferir o recebimento, caixa por caixa; aí entra no
-  estoque, com lote e validade. A mesma nota não entra duas vezes.
-- **Painel e relatórios:** vendas de hoje e dos últimos 30 dias, mais vendidos,
-  curva ABC, margens, compras do mês (projeção por média móvel ponderada),
-  validade e perdas (com sugestão de promoção) e preço por fornecedor. Cada
-  aba exporta CSV para o Excel.
-- **Compras e financeiro:** pedidos de compra ao fornecedor, conferidos contra a
-  nota que chega; contas a pagar (das duplicatas da nota ou lançadas à mão, com
-  pagamentos parciais) e devolução ao fornecedor do que veio errado ou faltou.
-- **Dados fiscais para a NFC-e:** NCM, CEST, origem e tributação de ICMS e
-  PIS/Cofins em cada produto, preenchidos sozinhos pela nota de compra quando o
-  produto ainda não tem NCM. O programa mostra o CFOP e o CSOSN (ou CST) pelo
-  regime da loja e avisa o que falta. A loja guarda a inscrição estadual, o
-  endereço, o ambiente, a série e o CSC da NFC-e (a API nunca devolve o CSC).
-- **Banco de dados:** backup automático todo dia, backup pelo botão, verificação
-  e restauração com volta automática se algo falhar (só o Admin).
-- **Usuários e perfis:** login com JWT; perfis Admin, Gerente e Operador;
-  bloqueio após 5 senhas erradas; troca de senha por código enviado por e-mail.
-- **Celular coletor (Android):** conferência de nota e inventário pela câmera,
-  conectado ao computador da loja por https, com o certificado conferido pelo QR code.
-- **Instalação e atualização:** instalador para Linux e atualização pelo botão,
-  com pacote assinado, backup do banco e volta automática para a versão anterior se algo falhar.
-- **Aparência por usuário:** tema claro (o padrão), escuro ou todo branco, cor
-  principal, fonte, tamanho da letra e modo vidro. Cada usuário escolhe o seu, e
-  fica salvo no computador. O vidro vem desligado para não pesar em máquina simples.
+<!-- Prints (Fase 6): PDV, Painel e o app coletor no Android -->
+
+## Sumário
+
+- [Módulos](#módulos)
+- [Decisões técnicas](#decisões-técnicas)
+- [Arquitetura](#arquitetura)
+- [Como rodar](#como-rodar)
+- [Login e usuários](#login-e-usuários)
+- [Regras de negócio em detalhe](#regras-de-negócio-em-detalhe)
+- [Celular coletor na rede da loja](#celular-coletor-na-rede-da-loja)
+- [Backup e restauração](#backup-e-restauração)
+- [Instalação e atualização](#instalação-e-atualização)
+- [Privacidade (LGPD)](#privacidade-lgpd)
+- [Testes](#testes)
+- [Roadmap](#roadmap)
+- [Estrutura](#estrutura)
+
+## Módulos
+
+| Módulo | O que faz |
+|---|---|
+| Cadastros | Fornecedores (CNPJ pela BrasilAPI), categorias e produtos com EAN, unidades e histórico de alterações |
+| Clientes | Cadastro com código para o caixa, desconto, bloqueio financeiro e CPF opcional |
+| PDV | Frente de caixa com leitor de código de barras, pagamento misto e teclas F1 a F12 |
+| Devolução de cliente | Pelo número do cupom, com a forma de ressarcimento e o histórico |
+| Estoque | Livro-razão: o saldo é a soma das movimentações, com lote, validade e alertas |
+| NF-e por XML | Assinatura conferida, itens ligados aos produtos e conferência do recebimento |
+| Painel e relatórios | Vendas, curva ABC, margens, projeção de compras, perdas e preço por fornecedor |
+| Compras e financeiro | Pedidos de compra conferidos contra a nota, contas a pagar e devolução ao fornecedor do que veio errado ou faltou |
+| Dados fiscais | NCM, CEST, ICMS e PIS/Cofins por produto, para a NFC-e |
+| Banco de dados | Backup automático, verificação e restauração com volta automática |
+| Usuários e perfis | Login com JWT, perfis Admin, Gerente e Operador, troca de senha por e-mail |
+| Celular coletor | Conferência de nota e inventário pela câmera, por https na rede da loja |
+| Instalação e atualização | Instalador Linux e atualização pelo botão, com pacote assinado e volta automática |
+| Aparência | Tema, cor, fonte e tamanho da letra escolhidos por usuário |
+
+Cada módulo está explicado em [Regras de negócio em detalhe](#regras-de-negócio-em-detalhe)
+e nas seções seguintes.
+
+## Decisões técnicas
+
+- **O saldo do estoque não é um campo editável.** Ele é a soma das
+  movimentações, e cada uma registra quem fez, quando e por quê. O banco
+  repete as regras num trigger (`tg_mov_valida`) que trava a linha do produto:
+  duas vendas ao mesmo tempo não leem o mesmo saldo antigo, e nenhuma saída
+  deixa o estoque negativo.
+- **As regras de negócio ficam no `Domain`,** sem depender de banco nem de
+  framework. A API só traduz HTTP para os casos de uso da `Application`.
+- **A NF-e é conferida sem internet:** a assinatura XML, o CNPJ do certificado
+  e a validade na data da nota. XML alterado não entra.
+- **O celular fala com o computador por https com o certificado fixado.** O QR
+  code leva a impressão digital do certificado, então ninguém no mesmo Wi-Fi
+  consegue se passar pela API, sem depender de uma autoridade certificadora.
+- **A atualização é assinada e volta sozinha se falhar.** O build roda num job
+  sem a chave; outro job assina. O programa confere a assinatura e o SHA-256
+  de cada pacote, faz backup do banco antes e restaura tudo se a API nova não
+  responder em 60 segundos.
+- **A conta da API no banco tem o mínimo de permissão** (sem apagar tabelas),
+  e trocar a senha ou o perfil derruba na hora os logins abertos.
+- **Os dados pessoais estão mapeados** na seção [Privacidade (LGPD)](#privacidade-lgpd),
+  com o motivo e o prazo de cada um.
 
 ## Arquitetura
 
@@ -172,7 +184,8 @@ do .NET guarda fora da pasta do projeto. Use a mesma senha do passo 2
 dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost;Port=3306;Database=gerentall;Uid=gerentall_app;Pwd=SUA_SENHA" --project src/Mercadinho.Api
 ```
 
-Depois, rode a API:
+**4. Configure o login** (chave do JWT e primeiro administrador), como em
+[Login e usuários](#login-e-usuários). Depois, rode a API:
 
 ```bash
 dotnet run --project src/Mercadinho.Api
@@ -205,7 +218,7 @@ No Flutter 3.47.9, essa otimização troca os desenhos de alguns ícones (a lua
 do modo escuro vira uma cruz, os ícones do botão Vidro/Comum somem). No
 `flutter run` não acontece, porque ele não otimiza.
 
-### Login
+## Login e usuários
 
 Todas as rotas da API exigem login, menos `/api/autenticacao/*` e os health checks.
 O login devolve um token JWT, que o app manda no cabeçalho `Authorization`.
@@ -234,24 +247,29 @@ errado), o registro guarda só `(login não cadastrado)`, o IP e a hora.
 Cada requisição confere o carimbo de segurança do token: trocar a senha ou o
 perfil, ou desativar o usuário, derruba na hora os logins abertos.
 
-**Perfis:** o Operador só consulta (sem custo, margem e dados fiscais). Cadastros, notas,
-entrada, venda, avaria e ajuste de estoque são do Gerente (e do Admin). Os dados da loja e a
-atualização do sistema, só do Admin.
+### Perfis
 
-**Esqueci minha senha:** o app pede um código de 6 dígitos, que vai para o e-mail
-cadastrado. Ele vale 15 minutos e só pode ser usado uma vez. Por hora, cada
-usuário recebe no máximo 3 códigos e tem 5 tentativas no total: pedir um código
-novo não dá mais chances de chutar. O envio vai para uma
-fila em segundo plano, com até 3 tentativas.
+O Operador só consulta (sem custo, margem e dados fiscais). Cadastros, notas,
+entrada, venda, avaria e ajuste de estoque são do Gerente (e do Admin). Os dados
+da loja e a atualização do sistema, só do Admin.
+
+### Esqueci minha senha
+
+O app pede um código de 6 dígitos, que vai para o e-mail cadastrado. Ele vale
+15 minutos e só pode ser usado uma vez. Por hora, cada usuário recebe no máximo
+3 códigos e tem 5 tentativas no total: pedir um código novo não dá mais chances
+de chutar. O envio vai para uma fila em segundo plano, com até 3 tentativas.
 
 Em desenvolvimento, sem SMTP, o e-mail é salvo em `~/.local/share/GerentAll/emails/`
 (um `.txt` e um `.html` para ver como ele chega). A pasta só abre para o usuário
-que roda a API, e os e-mails com mais de 7 dias são apagados. Fora do desenvolvimento, a API não
-sobe sem e-mail configurado, a não ser com `Email:Provedor = Arquivo`.
+que roda a API, e os e-mails com mais de 7 dias são apagados. Fora do desenvolvimento,
+a API não sobe sem e-mail configurado, a não ser com `Email:Provedor = Arquivo`.
 
-**E-mail em produção (Brevo):** crie a conta em brevo.com, verifique o domínio
-(SPF e DKIM) ou ao menos o endereço remetente, gere uma chave SMTP em
-*SMTP & API* e configure no servidor (variáveis de ambiente, nunca no repositório):
+### E-mail em produção (Brevo)
+
+Crie a conta em brevo.com, verifique o domínio (SPF e DKIM) ou ao menos o
+endereço remetente, gere uma chave SMTP em *SMTP & API* e configure no servidor
+(variáveis de ambiente, nunca no repositório):
 
 ```bash
 Email__Host=smtp-relay.brevo.com
@@ -263,45 +281,42 @@ Email__Remetente=nao-responda@seu-dominio.com.br
 
 Trocar de provedor (Amazon SES, Gmail...) é só trocar esses valores.
 
-### Instalar nesta máquina e atualizar pelo botão
+## Regras de negócio em detalhe
 
-```bash
-scripts/instalar-linux.sh
-```
+Clique em cada assunto para abrir.
 
-Empacota a versão atual, instala em `~/.local/share/gerentall`, cria o
-serviço `gerentall-api` (porta 5280, sobe sozinho com o computador), o atalho
-do programa no menu e a configuração em `~/.config/gerentall/api.env`
-(copiada do user-secrets, com permissão 600).
+<details>
+<summary><b>Cadastros e clientes</b></summary>
 
-Depois disso, em **Configurações → Procurar atualizações** (só o Admin), o
-programa procura a versão nova no GitHub e, se você confirmar:
+- **Fornecedores:** consulta de CNPJ na BrasilAPI, dados fiscais, empresa, MEI
+  ou pessoa física.
+- **Categorias e produtos:** código sequencial, EAN, unidades UN/KG/L/CX/FD,
+  fornecedor principal e histórico de alterações.
+- **Clientes:** nome, CPF opcional, endereço completo, bloqueio por motivo
+  financeiro e desconto (10, 15, 20% ou personalizado). Cada cliente ganha um
+  código de 4 letras e números, sorteado no cadastro, para o caixa achá-lo.
+  O Operador só consulta, com o CPF parcialmente escondido.
 
-1. a API baixa os pacotes e confere a assinatura do manifesto e o SHA-256 de cada pacote;
-2. o programa fecha e o `atualizador.sh` para a API, faz um backup do banco,
-   roda os scripts novos do banco, troca a API e o programa (só o que mudou) e
-   sobe tudo de novo;
-3. se a API nova não responder em 60 s, a anterior volta sozinha, e o banco
-   volta para o backup (ficam os 3 últimos em `atualizacao/banco-antes-*.sql`).
+</details>
 
-O que aconteceu fica em `~/.local/share/gerentall/atualizacao/atualizador.log`.
-Para os scripts do banco, o atualizador usa um usuário próprio, gravado em
-`~/.config/gerentall/migracao.cnf` (o instalador mostra como criar).
+<details>
+<summary><b>PDV (frente de caixa), 1ª versão</b></summary>
 
-**Publicar uma versão:** aumente a `<Version>` da API e/ou a `version` do
-`pubspec.yaml`, faça o commit e crie a tag:
+Abre o caixa com o troco inicial e pergunta se o cliente tem código (Enter
+digita o código, Esc busca pelo CPF); o desconto do cliente entra sozinho.
+Lista com código de barras, quantidade, preço e total de cada item, volumes,
+subtotal, desconto e total a pagar.
 
-```bash
-git tag -a v1.1.0 -m "O que mudou nesta versão" && git push origin v1.1.0
-```
+- Leitor de código de barras, `3*código` para multiplicar e peso para KG.
+- Pagamento misto (dinheiro, Pix, débito, crédito, vale) com troco.
+- O estoque sai do lote que vence primeiro.
+- Teclas F1 a F12 (F1 mostra todas). A seta mostra o relatório de vendas do
+  turno, salva em planilha e volta ao programa; F12 fecha o caixa com a
+  contagem da gaveta.
+- Em todo o caixa, Enter confirma e Esc volta.
+- A NFC-e ainda não é emitida.
 
-O workflow `Versão` empacota, assina e cria a Release. O build roda num job
-sem a chave; outro job, que só usa `openssl` e `gh`, assina e publica. Ele precisa do segredo
-`CHAVE_ATUALIZACAO` no GitHub (Settings → Secrets → Actions) com o conteúdo de
-`~/.config/gerentall/chave-atualizacao.pem`. Essa chave nunca vai para o Git:
-sem ela ninguém consegue publicar uma atualização que o programa aceite.
-
-### Leitor de código de barras no caixa
+**Leitor de código de barras no caixa**
 
 - **Pistola USB (ou sem fio com receptor USB):** é só conectar. Ela funciona
   como um teclado, sem driver nem configuração no programa. Deixe a pistola
@@ -314,11 +329,156 @@ sem ela ninguém consegue publicar uma atualização que o programa aceite.
   **Caixa**, toque em **Ler pela câmera** (ou digite o código). O celular manda
   o código para a API, e o PDV aberto no computador recebe e lança o produto,
   como se fosse a pistola. O celular mostra o produto e o preço, ou o erro
-  (produto que não existe, caixa fechado). Precisa do celular conectado à loja
-  (abaixo) e do caixa aberto no computador. As leituras ficam só na memória da
-  API e valem 30 segundos: um código esquecido não entra numa venda depois.
+  (produto que não existe, caixa fechado). Precisa do celular
+  [conectado à loja](#celular-coletor-na-rede-da-loja) e do caixa aberto no
+  computador. As leituras ficam só na memória da API e valem 30 segundos: um
+  código esquecido não entra numa venda depois.
 
-### Celular coletor na rede da loja
+</details>
+
+<details>
+<summary><b>Devolução de cliente</b></summary>
+
+Pelo número do cupom, devolve de uma vez os produtos da venda ao estoque (no
+lote de onde saíram), com o valor pago, a forma de ressarcimento (dinheiro,
+Pix, troca ou crédito) e o histórico por período, na aba Clientes.
+
+</details>
+
+<details>
+<summary><b>Estoque como livro-razão</b></summary>
+
+O saldo não é editável: ele é a soma das movimentações (entrada, venda, avaria
+e ajuste). Cada uma registra quem fez, quando e por quê. Há saldo por lote e
+validade e alertas de estoque mínimo e de vencimento (os dias de aviso ficam
+nos dados da loja).
+
+</details>
+
+<details>
+<summary><b>NF-e por XML e assinatura digital</b></summary>
+
+A importação mostra uma prévia com a assinatura digital conferida, os itens
+ligados aos produtos e um alerta quando a margem cai pelo novo custo. A nota
+fica "a chegar" até alguém conferir o recebimento, caixa por caixa; aí entra no
+estoque, com lote e validade. A mesma nota não entra duas vezes.
+
+**Assinatura digital:** ao importar o XML, a API confere a assinatura do
+fornecedor, sem internet. O XML não pode ter sido alterado, o certificado tem
+que ser do CNPJ do emitente e valer na data da nota. XML alterado, de outro
+CNPJ ou com certificado vencido não entra.
+
+Para conferir também se o certificado é mesmo da **ICP-Brasil**, coloque os
+certificados das ACs (raízes e intermediárias) na pasta
+`src/Mercadinho.Api/certificados-icp-brasil/` (ou aponte outra em
+`Nfe:CertificadosIcpBrasil`). O pacote oficial é o `ACcompactado.zip` do ITI:
+<https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip>.
+Descompacte na pasta e reinicie a API. Sem eles, a prévia avisa que a cadeia
+não foi conferida. A pasta fica fora do Git.
+
+A consulta na SEFAZ (situação da nota, download automático e manifestação)
+precisa do certificado digital A1 da loja e não está feita.
+
+</details>
+
+<details>
+<summary><b>Painel e relatórios</b></summary>
+
+Vendas de hoje e dos últimos 30 dias, mais vendidos, curva ABC, margens,
+compras do mês (projeção por média móvel ponderada), validade e perdas (com
+sugestão de promoção) e preço por fornecedor. Cada aba exporta CSV para o Excel.
+
+</details>
+
+<details>
+<summary><b>Contas a pagar e devolução ao fornecedor</b></summary>
+
+**Contas a pagar** (menu Gestão, só Admin e Gerente):
+
+- **Da nota:** a importação do XML cria uma conta para cada duplicata
+  (`<cobr><dup>`), com o vencimento e o valor da nota. Nota sem duplicata vira
+  uma conta só, do valor total, vencendo na data da emissão.
+- **Forma de pagamento:** vem do `<pag><detPag><tPag>` da nota (boleto, PIX,
+  dinheiro...) e pode ser trocada.
+- **Código para pagar:** a conta guarda a linha digitável do boleto ou o PIX
+  copia e cola, com botão para copiar.
+- **À mão:** aluguel, luz e o resto você lança na tela. A conta lançada à mão
+  pode ser ligada a uma nota já importada do mesmo fornecedor (frete, boleto
+  separado) ou a um pedido de compra.
+- **Pagamentos:** podem ser parciais. Cada um registra a data, a forma usada e
+  os juros ou multa, à parte do que abate a dívida. Um pagamento lançado
+  errado pode ser desfeito.
+- **Painel:** o Início mostra quanto vence em 7 dias e quantas contas estão
+  vencidas.
+
+**Devolução ao fornecedor:** ao dar entrada numa nota (Notas de entrada →
+"Dar entrada"), confira o que chegou.
+
+- **Só entra o que chegou:** só o que foi contado entra no estoque.
+- **O que faltou:** o que faltou dos itens ligados a produtos vira uma
+  **devolução ao fornecedor**, pelo custo do item na nota (com impostos e
+  frete).
+- **Abatimento:** a devolução já abate a conta da nota que vence primeiro. Se
+  as contas já estavam pagas, o valor fica como crédito com o fornecedor.
+- **Emissão da NF-e de devolução:** o sistema não a emite na SEFAZ (precisa do
+  certificado A1). A tela de Devoluções gera o documento para imprimir ou
+  mandar ao contador, com a chave da nota de compra para referenciar. Depois
+  que a nota for emitida, registre o número dela.
+- **Cancelar:** cancelar uma devolução ainda não emitida tira o abatimento das
+  contas.
+
+Pela API, `POST /api/notas/{id}/receber` aceita
+`{"itens":[{"numeroItem":1,"quantidadeNaLoja":10}],"motivoDaDevolucao":"..."}`.
+A quantidade vai na unidade da loja, e item fora da lista chegou inteiro. Sem
+corpo, recebe tudo, como antes.
+
+</details>
+
+<details>
+<summary><b>Pedidos de compra</b></summary>
+
+Menu Gestão, só Admin e Gerente.
+
+- **Tabela do fornecedor:** o pedido só tem produtos da tabela do fornecedor.
+  Entram os que já vieram nas notas dele, na unidade (CX, FD...) e com o preço
+  da última compra, e os que têm ele como fornecedor principal. O botão "Pedir
+  o que está abaixo do mínimo" preenche o que falta para o estoque mínimo.
+- **Aviso de preço:** o preço é só referência. A tela avisa para consultar o
+  fornecedor, porque o preço de compra pode ter mudado.
+- **Mandar ao fornecedor:** "Salvar documento" grava um HTML para imprimir ou
+  anexar. "Copiar texto" copia o pedido para colar no WhatsApp ou no e-mail.
+  Depois, marque o pedido como enviado.
+- **Contas do pedido:** dá para lançar a conta do pedido antes de a nota
+  chegar, como um boleto antecipado. Ao importar o XML, escolha o pedido na
+  importação: o pedido fica recebido e as contas dele passam para a nota. As
+  duplicatas do XML não viram conta de novo. Se o valor for diferente do total
+  da nota, a importação avisa.
+- **Sem conta pendente:** o pedido com conta ainda sem nota não é cancelado.
+  O rascunho pode ser excluído. O que já foi enviado é cancelado, não apagado.
+
+</details>
+
+<details>
+<summary><b>Dados fiscais para a NFC-e</b></summary>
+
+NCM, CEST, origem e tributação de ICMS e PIS/Cofins em cada produto,
+preenchidos sozinhos pela nota de compra quando o produto ainda não tem NCM.
+O programa mostra o CFOP e o CSOSN (ou CST) pelo regime da loja e avisa o que
+falta. A loja guarda a inscrição estadual, o endereço, o ambiente, a série e o
+CSC da NFC-e (a API nunca devolve o CSC).
+
+</details>
+
+<details>
+<summary><b>Aparência por usuário</b></summary>
+
+Tema claro (o padrão), escuro ou todo branco, cor principal, fonte, tamanho da
+letra e modo vidro. Cada usuário escolhe o seu, e fica salvo no computador. O
+vidro vem desligado para não pesar em máquina simples.
+
+</details>
+
+## Celular coletor na rede da loja
 
 O celular (conferir nota e inventário pela câmera) fala com a API do computador
 pelo Wi-Fi da loja, **sempre por https**. O instalador já liga isso
@@ -340,7 +500,7 @@ Se o firewall estiver ligado, libere a porta (`sudo ufw allow 5281/tcp`). Para
 testar sem instalar, rode a API com `RedeDaLoja__Ativa=true` (o certificado fica em
 `~/.local/share/GerentAll/rede-da-loja/`; `RedeDaLoja__Pasta` troca o lugar).
 
-### Banco de dados: backup, verificação e restauração
+## Backup e restauração
 
 Em **Configurações → Backup e restauração** (só o Admin), sem SQL livre:
 
@@ -372,6 +532,50 @@ Docker, faça pelo container do banco:
 ```bash
 docker compose exec -T db sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers gerentall' | gzip > gerentall.sql.gz
 ```
+
+## Instalação e atualização
+
+### Instalar nesta máquina
+
+```bash
+scripts/instalar-linux.sh
+```
+
+Empacota a versão atual, instala em `~/.local/share/gerentall`, cria o
+serviço `gerentall-api` (porta 5280, sobe sozinho com o computador), o atalho
+do programa no menu e a configuração em `~/.config/gerentall/api.env`
+(copiada do user-secrets, com permissão 600).
+
+### Atualizar pelo botão
+
+Em **Configurações → Procurar atualizações** (só o Admin), o programa procura a
+versão nova no GitHub e, se você confirmar:
+
+1. a API baixa os pacotes e confere a assinatura do manifesto e o SHA-256 de cada pacote;
+2. o programa fecha e o `atualizador.sh` para a API, faz um backup do banco,
+   roda os scripts novos do banco, troca a API e o programa (só o que mudou) e
+   sobe tudo de novo;
+3. se a API nova não responder em 60 s, a anterior volta sozinha, e o banco
+   volta para o backup (ficam os 3 últimos em `atualizacao/banco-antes-*.sql`).
+
+O que aconteceu fica em `~/.local/share/gerentall/atualizacao/atualizador.log`.
+Para os scripts do banco, o atualizador usa um usuário próprio, gravado em
+`~/.config/gerentall/migracao.cnf` (o instalador mostra como criar).
+
+### Publicar uma versão
+
+Aumente a `<Version>` da API e/ou a `version` do `pubspec.yaml`, faça o commit e
+crie a tag:
+
+```bash
+git tag -a v1.1.0 -m "O que mudou nesta versão" && git push origin v1.1.0
+```
+
+O workflow `Versão` empacota, assina e cria a Release. O build roda num job
+sem a chave; outro job, que só usa `openssl` e `gh`, assina e publica. Ele precisa do segredo
+`CHAVE_ATUALIZACAO` no GitHub (Settings → Secrets → Actions) com o conteúdo de
+`~/.config/gerentall/chave-atualizacao.pem`. Essa chave nunca vai para o Git:
+sem ela ninguém consegue publicar uma atualização que o programa aceite.
 
 ### Subir a API pela Área de Trabalho
 
@@ -422,85 +626,7 @@ scripts/subir-api.sh --instalar-atalho
 Com `GERENTALL_RAIZ=/outra/pasta` na frente, o modo código-fonte roda a API daquela
 pasta (o atalho guarda essa escolha).
 
-### Assinatura digital da NF-e
-
-Ao importar o XML, a API confere a assinatura digital do fornecedor, sem
-internet: o XML não pode ter sido alterado, o certificado tem que ser do CNPJ
-do emitente e valer na data da nota. XML alterado, de outro CNPJ ou com
-certificado vencido não entra.
-
-Para conferir também se o certificado é mesmo da **ICP-Brasil**, coloque os
-certificados das ACs (raízes e intermediárias) na pasta
-`src/Mercadinho.Api/certificados-icp-brasil/` (ou aponte outra em
-`Nfe:CertificadosIcpBrasil`). O pacote oficial é o `ACcompactado.zip` do ITI:
-<https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip>.
-Descompacte na pasta e reinicie a API. Sem eles, a prévia avisa que a cadeia
-não foi conferida. A pasta fica fora do Git.
-
-A consulta na SEFAZ (situação da nota, download automático e manifestação)
-precisa do certificado digital A1 da loja e não está feita.
-
-### Contas a pagar e devoluções
-
-**Contas a pagar** (menu Gestão, só Admin e Gerente):
-
-- **Da nota:** a importação do XML cria uma conta para cada duplicata
-  (`<cobr><dup>`), com o vencimento e o valor da nota. Nota sem duplicata vira
-  uma conta só, do valor total, vencendo na data da emissão.
-- **Forma de pagamento:** vem do `<pag><detPag><tPag>` da nota (boleto, PIX,
-  dinheiro...) e pode ser trocada.
-- **Código para pagar:** a conta guarda a linha digitável do boleto ou o PIX
-  copia e cola, com botão para copiar.
-- **À mão:** aluguel, luz e o resto você lança na tela. A conta lançada à mão
-  pode ser ligada a uma nota já importada do mesmo fornecedor (frete, boleto
-  separado) ou a um pedido de compra.
-- **Pagamentos:** podem ser parciais. Cada um registra a data, a forma usada e
-  os juros ou multa, à parte do que abate a dívida. Um pagamento lançado
-  errado pode ser desfeito.
-- **Painel:** o Início mostra quanto vence em 7 dias e quantas contas estão
-  vencidas.
-
-**Devoluções:** ao dar entrada numa nota (Notas de entrada → "Dar entrada"),
-confira o que chegou.
-
-- **Só entra o que chegou:** só o que foi contado entra no estoque.
-- **O que faltou:** o que faltou dos itens ligados a produtos vira uma
-  **devolução ao fornecedor**, pelo custo do item na nota (com impostos e
-  frete).
-- **Abatimento:** a devolução já abate a conta da nota que vence primeiro. Se
-  as contas já estavam pagas, o valor fica como crédito com o fornecedor.
-- **Emissão da NF-e de devolução:** o sistema não a emite na SEFAZ (precisa do
-  certificado A1). A tela de Devoluções gera o documento para imprimir ou
-  mandar ao contador, com a chave da nota de compra para referenciar. Depois
-  que a nota for emitida, registre o número dela.
-- **Cancelar:** cancelar uma devolução ainda não emitida tira o abatimento das
-  contas.
-
-**Pedidos de compra** (menu Gestão, só Admin e Gerente):
-
-- **Tabela do fornecedor:** o pedido só tem produtos da tabela do fornecedor.
-  Entram os que já vieram nas notas dele, na unidade (CX, FD...) e com o preço
-  da última compra, e os que têm ele como fornecedor principal. O botão "Pedir
-  o que está abaixo do mínimo" preenche o que falta para o estoque mínimo.
-- **Aviso de preço:** o preço é só referência. A tela avisa para consultar o
-  fornecedor, porque o preço de compra pode ter mudado.
-- **Mandar ao fornecedor:** "Salvar documento" grava um HTML para imprimir ou
-  anexar. "Copiar texto" copia o pedido para colar no WhatsApp ou no e-mail.
-  Depois, marque o pedido como enviado.
-- **Contas do pedido:** dá para lançar a conta do pedido antes de a nota
-  chegar, como um boleto antecipado. Ao importar o XML, escolha o pedido na
-  importação: o pedido fica recebido e as contas dele passam para a nota. As
-  duplicatas do XML não viram conta de novo. Se o valor for diferente do total
-  da nota, a importação avisa.
-- **Sem conta pendente:** o pedido com conta ainda sem nota não é cancelado.
-  O rascunho pode ser excluído. O que já foi enviado é cancelado, não apagado.
-
-Pela API, `POST /api/notas/{id}/receber` aceita
-`{"itens":[{"numeroItem":1,"quantidadeNaLoja":10}],"motivoDaDevolucao":"..."}`.
-A quantidade vai na unidade da loja, e item fora da lista chegou inteiro. Sem
-corpo, recebe tudo, como antes.
-
-### Privacidade (LGPD)
+## Privacidade (LGPD)
 
 Dados pessoais que o GerentAll guarda e por quê:
 
@@ -528,6 +654,17 @@ Dados pessoais que o GerentAll guarda e por quê:
 Isto descreve o que o código faz. Política de privacidade, encarregado (ou o
 canal de contato para pequeno porte) e contratos com terceiros ficam com a loja.
 
+## Testes
+
+```bash
+dotnet test
+cd frontend/gerentall_app && flutter test
+```
+
+Os testes não precisam de senha nem de banco: a API de teste usa uma conexão
+falsa (`tests/Mercadinho.Api.Tests/ApiFactory.cs`), e os do app usam uma API
+falsa (`MockClient` do pacote `http`). O CI roda os dois a cada push.
+
 ### Servidor de teste (ZimaOS, pelo Tailscale)
 
 Opção reserva para testar fora desta máquina. No servidor, com Docker, copie o
@@ -541,25 +678,16 @@ A API só atende pelo IP do Tailscale, que já criptografa o tráfego. No app, n
 de login, ligue **Usar servidor de teste**, informe `http://<IP do Tailscale>:8090`
 e use **Testar conexão**. O endereço fica salvo só no seu computador.
 
-### Testes
+## Roadmap
 
-```bash
-dotnet test
-cd frontend/gerentall_app && flutter test
-```
-
-Os testes não precisam de senha nem de banco: a API de teste usa uma conexão
-falsa (`tests/Mercadinho.Api.Tests/ApiFactory.cs`), e os do app usam uma API
-falsa (`MockClient` do pacote `http`).
-
-## Em andamento
+### Em andamento
 
 - **NFC-e no PDV:** a frente de caixa já registra as vendas (botão "Abrir o
   caixa" no menu, para todos os perfis); falta emitir a NFC-e, sangria e
   suprimento, venda em espera, fiado e a balança (as teclas já estão
   reservadas na ajuda F1, em "Em breve").
 
-## Próximos passos
+### Próximos passos
 
 - Fiado / contas a receber dos clientes.
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
@@ -588,9 +716,25 @@ docs/
   PLANO_MVP.md
 ```
 
-## Material de consulta
+## English summary
 
-Para estudar e desenvolver o programa, há um livro didático de **C#, Dart e
-Flutter** (PDF), feito a partir deste projeto: vai do básico da linguagem até
-a API (ASP.NET Core + EF Core) e o app Flutter, com exemplos do próprio
-GerentAll. Ele fica fora do repositório.
+GerentAll is a back-office and point-of-sale system for small Brazilian grocery
+stores. It runs on Linux and Windows, with an Android companion app used as a
+barcode collector.
+
+- **Stack:** ASP.NET Core (.NET 10) with a layered architecture (Domain,
+  Application, Infrastructure, Api), MariaDB with EF Core, Flutter for desktop
+  and Android, xUnit, Docker Compose and GitHub Actions.
+- **Inventory as a ledger:** stock is never edited directly; it is the sum of
+  movements, each one recording who, when and why. A database trigger enforces
+  the same rules and locks the product row to prevent race conditions.
+- **Brazilian electronic invoices (NF-e):** XML import with offline signature
+  verification, item matching and receiving workflow.
+- **Security:** JWT with per-request security stamp, account lockout, HTTPS
+  with certificate pinning (via QR code) for the mobile app, and signed
+  self-updates with automatic rollback.
+- **Privacy:** personal data is mapped with purpose and retention, following
+  the Brazilian data protection law (LGPD).
+
+The documentation above is in Portuguese because the domain (tax rules,
+invoices, SEFAZ) is specific to Brazil.
