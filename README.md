@@ -38,6 +38,7 @@ porque descrevem o domínio do sistema, que é o mercadinho.
 - [Testes](#testes)
 - [Roadmap](#roadmap)
 - [Estrutura](#estrutura)
+- [Desenvolvimento com IA](#desenvolvimento-com-ia)
 - [Licença](#licença)
 
 ## Módulos
@@ -737,8 +738,35 @@ barcode collector.
 - **Privacy:** personal data is mapped with purpose and retention, following
   the Brazilian data protection law (LGPD).
 
+Development was assisted by Claude Code (code and security review, LGPD
+policy, the Flutter UI and delivery tooling); product and architecture
+decisions are the author's. The project is also the author's way of
+improving in C#, and to a lesser extent in Dart and Flutter.
+
 The documentation above is in Portuguese because the domain (tax rules,
 invoices, SEFAZ) is specific to Brazil.
+
+## Desenvolvimento com IA
+
+O projeto foi desenvolvido com o auxílio do [Claude Code](https://claude.com/claude-code),
+da Anthropic, usado para:
+
+- revisar o código e apontar problemas antes do commit;
+- revisar a segurança (autenticação, certificados, atualização assinada);
+- montar e revisar a política de privacidade e o mapeamento de dados pessoais (LGPD);
+- criar a parte visual do app em Flutter, a partir de referências que o autor
+  reuniu de outros programas do ramo. O código dessas telas foi revisado pelo autor;
+- organizar a entrega do programa (instalador, atualização, scripts e documentação),
+  para que a mesma base sirva em projetos futuros e nos estudos pessoais do autor.
+
+As decisões de produto e de arquitetura, as regras de negócio e a validação de
+cada entrega são do autor. A ideia do GerentAll é ser um sistema de código
+aberto, mais fácil de usar e mais dinâmico que os programas que serviram de
+referência, para que qualquer pessoa consiga usar no dia a dia da loja.
+
+O projeto também serve para o autor praticar e melhorar nas linguagens usadas,
+com foco principal em C# (a API e as regras de negócio) e, em menor parte, em
+Dart e Flutter.
 
 ## Licença
 
