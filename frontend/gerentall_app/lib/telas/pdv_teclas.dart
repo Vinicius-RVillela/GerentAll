@@ -18,7 +18,7 @@ class GrupoDeTeclas {
   final List<TeclaDoCaixa> teclas;
 }
 
-/// As 40 teclas do caixa. Mudou uma tecla na tela? Mude aqui também.
+/// As teclas do caixa. Mudou uma tecla na tela? Mude aqui também.
 const mapaDeTeclas = [
   GrupoDeTeclas('Na venda', [
     TeclaDoCaixa('Enter', 'Lança o produto digitado'),
@@ -31,6 +31,8 @@ const mapaDeTeclas = [
     TeclaDoCaixa('F5', 'Repetir o item escolhido (mais 1)'),
     TeclaDoCaixa('F6', 'Cancelar o item escolhido'),
     TeclaDoCaixa('F7', 'Desconto no item escolhido (com a senha do gerente)'),
+    TeclaDoCaixa('Ctrl + D', 'Desconto na venda toda (com a senha do gerente)'),
+    TeclaDoCaixa('Ctrl + L', 'Conferência: a compra até agora em letra grande para o cliente'),
     TeclaDoCaixa('Delete', 'Cancelar o item escolhido (o mesmo que F6)'),
     TeclaDoCaixa('F8', 'Cancelar a venda inteira'),
     TeclaDoCaixa('F9', 'Consultar o preço sem lançar'),
@@ -48,7 +50,7 @@ const mapaDeTeclas = [
     TeclaDoCaixa('Ctrl + S', 'Sangria: tirar dinheiro da gaveta'),
     TeclaDoCaixa('Ctrl + U', 'Suprimento: reforçar o troco'),
     TeclaDoCaixa('Ctrl + O', 'Pôr a venda em espera / retomar (caixa livre)'),
-    TeclaDoCaixa('Ctrl + R', 'Imprimir o cupom da última venda'),
+    TeclaDoCaixa('Ctrl + R', 'Reimprimir o cupom (a última venda ou pelo número)'),
   ]),
   GrupoDeTeclas('No cliente', [
     TeclaDoCaixa('Enter', 'Sim, o cliente tem código: digitar o código'),
@@ -84,5 +86,6 @@ const teclasDaBarra = [
   ('F9', 'Preço'),
   ('F10', 'Pagamento'),
   ('F12', 'Fechar caixa'),
+  ('Ctrl+L', 'Conferência'),
   ('Ctrl+O', 'Espera'),
 ];

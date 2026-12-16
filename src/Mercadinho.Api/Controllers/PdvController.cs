@@ -84,6 +84,10 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
     public Task<ClienteDoPdvDto> Cliente(ClienteDoPdvRequest dados, CancellationToken ct) =>
         servico.ClienteAsync(dados, ct);
 
+    /// <summary>O cupom (não fiscal) de uma venda já fechada, para reimprimir.</summary>
+    [HttpGet("vendas/{numero:long}/cupom")]
+    public Task<CupomDaVendaDto> Cupom(long numero, CancellationToken ct) => servico.CupomAsync(numero, ct);
+
     [HttpPost("vendas")]
     public Task<VendaFinalizadaDto> Finalizar(NovaVendaRequest dados, CancellationToken ct) =>
         servico.FinalizarAsync(dados, usuario.IdObrigatorio(), ct);

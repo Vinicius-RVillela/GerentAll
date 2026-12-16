@@ -427,7 +427,9 @@ CREATE TABLE venda (
     cliente_id           UUID            NULL COMMENT 'Cliente identificado no caixa (opcional)',
     status               ENUM('ABERTA','FINALIZADA','CANCELADA') NOT NULL DEFAULT 'ABERTA',
     subtotal             DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Soma dos itens (gravada pela aplicação)',
-    desconto             DECIMAL(12,2)   NOT NULL DEFAULT 0,
+    desconto             DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Do cliente + o da venda toda (sem os dos itens)',
+    desconto_na_venda    DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Desconto na venda toda (Ctrl+D), já dentro de desconto',
+    desconto_autorizado_por UUID         NULL COMMENT 'Gerente ou Admin que autorizou o desconto na venda toda',
     total                DECIMAL(12,2)   AS (subtotal - desconto) PERSISTENT,
     iniciada_em          DATETIME(3)     NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     finalizada_em        DATETIME(3)     NULL,
@@ -443,6 +445,9 @@ CREATE TABLE venda (
     -- Apagar o cliente (pedido do titular, LGPD) deixa a venda sem ele: a venda fica.
     CONSTRAINT fk_venda_cliente    FOREIGN KEY (cliente_id)      REFERENCES cliente (id) ON DELETE SET NULL,
     CONSTRAINT fk_venda_cancelou   FOREIGN KEY (cancelada_por)   REFERENCES usuario (id),
+    CONSTRAINT fk_venda_autorizou  FOREIGN KEY (desconto_autorizado_por) REFERENCES usuario (id),
+    CONSTRAINT ck_venda_desconto_na_venda CHECK (desconto_na_venda >= 0 AND desconto_na_venda <= desconto
+        AND (desconto_na_venda = 0 OR desconto_autorizado_por IS NOT NULL)),
     CONSTRAINT ck_venda_valores    CHECK (subtotal >= 0 AND desconto >= 0 AND desconto <= subtotal),
     CONSTRAINT ck_venda_finalizada CHECK ((status = 'FINALIZADA') = (finalizada_em IS NOT NULL)),
     CONSTRAINT ck_venda_cancelada  CHECK ((status = 'CANCELADA') =
@@ -1271,4 +1276,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-11_dados_fiscais.sql'),
     ('2026-12-12_pdv.sql'),
     ('2026-12-13_sangria_caixa.sql'),
-    ('2026-12-16_suprimento_e_desconto_no_item.sql');
+    ('2026-12-16_suprimento_e_desconto_no_item.sql'),
+    ('2026-12-16b_desconto_na_venda.sql');

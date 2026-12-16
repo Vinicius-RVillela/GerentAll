@@ -177,6 +177,7 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-12_pdv.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-13_sangria_caixa.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16_suprimento_e_desconto_no_item.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16b_desconto_na_venda.sql
 ```
 
 **2. Create a user just for the API**, which reads and writes data but cannot
@@ -336,8 +337,11 @@ each item, item count, subtotal, discount and amount due.
   reason; both count in the expected cash when closing the register.
 - Ctrl+O parks the sale to serve another customer; with the register free,
   Ctrl+O resumes it.
-- Ctrl+R shows and prints the last sale's receipt (non-fiscal, on the
-  computer's default printer).
+- Ctrl+D: discount on the whole sale (in R$ or %), also with the manager's password.
+- Ctrl+L: review screen for the customer, with name, quantity and price of
+  everything scanned so far in large print; scanning keeps working.
+- Ctrl+R reprints the receipt of any sale by number (the last one comes
+  filled in; non-fiscal, on the computer's default printer).
 - The NFC-e is not issued yet.
 
 **Barcode scanner at the checkout**
@@ -736,7 +740,7 @@ connection). The address is saved only on your computer.
 ### In progress
 
 - **NFC-e at the POS:** the checkout already records sales ("Abrir o caixa",
-  open the register, in the menu, for every role), with item discount, cash
+  open the register, in the menu, for every role), with item and sale discounts, cash
   withdrawal and top-up, parked sales and a non-fiscal receipt; still missing:
   issuing the NFC-e, store credit and the scale (the keys are already reserved
   in the F1 help, under "Em breve", coming soon).

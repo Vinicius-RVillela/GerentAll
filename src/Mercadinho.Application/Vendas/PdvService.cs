@@ -2,6 +2,7 @@ using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Clientes;
 using Mercadinho.Application.Comum;
 using Mercadinho.Application.Estoque;
+using Mercadinho.Application.Lojas;
 using Mercadinho.Application.Produtos;
 using Mercadinho.Domain.Clientes;
 using Mercadinho.Domain.Entities;
@@ -19,6 +20,7 @@ public class PdvService(
     IProdutoRepositorio produtos,
     IClienteRepositorio clientes,
     IEstoqueRepositorio estoque,
+    ILojaRepositorio lojas,
     LeitorDoCelular leitor,
     AutenticacaoService autenticacao,
     AutorizacoesDeDesconto autorizacoes,
@@ -259,9 +261,9 @@ public class PdvService(
         var quantidades = dados.Itens.GroupBy(i => i.ProdutoId).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantidade));
         var descontos = dados.Itens.GroupBy(i => i.ProdutoId).ToDictionary(g => g.Key, g => g.Sum(i => i.Desconto));
 
-        // Desconto no item só com a autorização do gerente (F7), ainda dentro da validade.
+        // Desconto no item (F7) ou na venda toda (Ctrl+D) só com a autorização do gerente, ainda dentro da validade.
         Guid? gerente = null;
-        if (descontos.Values.Any(d => d != 0))
+        if (descontos.Values.Any(d => d != 0) || dados.DescontoNaVenda != 0)
             gerente = autorizacoes.Conferir(dados.AutorizacaoDeDesconto)
                 ?? throw new ArgumentException(
                     "A autorização do gerente para o desconto venceu ou não vale. Dê F7 no item e peça a senha de novo.",
@@ -282,6 +284,8 @@ public class PdvService(
         var venda = new Venda(sessao.Id, usuarioId, Agora());
         if (cliente is not null)
             venda.IdentificarCliente(cliente.Id, cliente.DescontoPercentual);
+        if (dados.DescontoNaVenda != 0)
+            venda.DarDescontoNaVenda(dados.DescontoNaVenda, gerente!.Value);
 
         return await pdv.ComProdutosTravadosAsync(sessao.Id, quantidades.Keys, async () =>
         {
@@ -303,6 +307,32 @@ public class PdvService(
                 venda.Desconto + venda.DescontoNosItens, venda.Total, venda.Troco, cliente?.Nome,
                 venda.FinalizadaEm!.Value);
         }, ct);
+    }
+
+    /// <summary>O cupom de uma venda já fechada, pelo número, para reimprimir (Ctrl+R no caixa).</summary>
+    public async Task<CupomDaVendaDto> CupomAsync(long numero, CancellationToken ct)
+    {
+        var venda = await pdv.VendaFinalizadaAsync(numero, ct)
+            ?? throw new RecursoNaoEncontradoException($"Nenhuma venda finalizada com o número {numero}.");
+
+        var itens = new List<ItemDoCupomDto>();
+        // Na ordem em que foram gravados; os pedaços de lotes diferentes do mesmo produto viram uma linha.
+        foreach (var grupo in venda.Itens.OrderBy(i => i.Id).GroupBy(i => i.ProdutoId))
+        {
+            var produto = await produtos.BuscarAsync(grupo.Key, ct);
+            itens.Add(new ItemDoCupomDto(produto?.Nome ?? "Produto apagado", grupo.Sum(i => i.Quantidade),
+                produto?.Unidade ?? Domain.Enums.Unidade.UN, grupo.First().PrecoUnitario,
+                grupo.Sum(i => i.Bruto), grupo.Sum(i => i.Desconto)));
+        }
+
+        var cliente = venda.ClienteId is { } id ? await clientes.BuscarAsync(id, ct) : null;
+        var loja = await lojas.BuscarAsync(ct);
+        return new CupomDaVendaDto(venda.Numero, venda.FinalizadaEm ?? venda.IniciadaEm,
+            await pdv.NomeDoUsuarioAsync(venda.UsuarioId, ct), cliente?.Nome, loja?.Nome,
+            loja?.Cnpj is { EstaPreenchido: true } cnpj ? cnpj.Formatado : null, itens,
+            venda.Subtotal + venda.DescontoNosItens, venda.Desconto + venda.DescontoNosItens, venda.Total,
+            venda.Pagamentos.OrderBy(p => p.Forma).Select(p => new PagamentoDoCupomDto(p.Forma, p.Valor)).ToList(),
+            venda.Troco);
     }
 
     private async Task<SessaoDeCaixaDto> Dto(SessaoDeCaixa sessao, string caixa, CancellationToken ct)

@@ -320,7 +320,6 @@ class VendaFinalizada {
     required this.troco,
     this.cliente,
     required this.finalizadaEm,
-    this.pagamentos = const {},
   });
 
   final int numero;
@@ -330,20 +329,6 @@ class VendaFinalizada {
   final double troco;
   final String? cliente;
   final DateTime finalizadaEm;
-
-  /// O que o cliente entregou em cada forma (guardado pelo caixa, para o cupom).
-  final Map<FormaDePagamento, double> pagamentos;
-
-  VendaFinalizada comPagamentos(Map<FormaDePagamento, double> recebidos) => VendaFinalizada(
-    numero: numero,
-    subtotal: subtotal,
-    desconto: desconto,
-    total: total,
-    troco: troco,
-    cliente: cliente,
-    finalizadaEm: finalizadaEm,
-    pagamentos: recebidos,
-  );
 
   factory VendaFinalizada.fromJson(Map<String, dynamic> j) => VendaFinalizada(
     numero: j['numero'] as int,
@@ -433,8 +418,14 @@ class CarrinhoDoCaixa {
   final List<ItemDoCaixa> itens = [];
   ClienteDoPdv? cliente;
 
-  /// A autorização do gerente usada nos descontos dos itens desta venda.
+  /// A autorização do gerente usada nos descontos (itens e venda toda) desta venda.
   AutorizacaoDeDesconto? autorizacao;
+
+  // Desconto na venda toda (Ctrl+D): vale só enquanto o total de antes dele não
+  // mudar. Passou outro produto, mudou quantidade ou cliente: sai (o gerente
+  // autorizou aquele valor para aquela compra).
+  int _descontoNaVenda = 0;
+  int _baseDoDescontoNaVenda = -1;
 
   bool get vazio => itens.isEmpty;
 
@@ -447,7 +438,21 @@ class CarrinhoDoCaixa {
   int get subtotalEmCentavos => itens.fold(0, (s, i) => s + i.totalEmCentavos);
   int get descontoEmCentavosDoCliente =>
       cliente == null ? 0 : descontoEmCentavos(subtotalEmCentavos, cliente!.descontoPercentual);
-  int get totalEmCentavos => subtotalEmCentavos - descontoEmCentavosDoCliente;
+  /// O total antes do desconto na venda toda: é sobre ele que o Ctrl+D calcula.
+  int get totalAntesDoDescontoNaVenda => subtotalEmCentavos - descontoEmCentavosDoCliente;
+
+  int get descontoNaVendaEmCentavos =>
+      _baseDoDescontoNaVenda == totalAntesDoDescontoNaVenda ? _descontoNaVenda : 0;
+
+  /// Havia desconto na venda toda, mas a compra mudou e ele saiu.
+  bool get descontoNaVendaSaiu => _descontoNaVenda > 0 && descontoNaVendaEmCentavos == 0;
+
+  void darDescontoNaVenda(int centavos) {
+    _descontoNaVenda = centavos;
+    _baseDoDescontoNaVenda = totalAntesDoDescontoNaVenda;
+  }
+
+  int get totalEmCentavos => totalAntesDoDescontoNaVenda - descontoNaVendaEmCentavos;
 
   /// Quanto deste produto já está na venda (para não passar do saldo).
   int milesimosDe(String produtoId) =>
@@ -470,6 +475,7 @@ class CarrinhoDoCaixa {
     itens.clear();
     cliente = null;
     autorizacao = null;
+    darDescontoNaVenda(0);
   }
 
   /// Leva os itens, o cliente e a autorização para outro carrinho (venda em espera) e fica vazio.
@@ -478,6 +484,7 @@ class CarrinhoDoCaixa {
       ..itens.addAll(itens)
       ..cliente = cliente
       ..autorizacao = autorizacao;
+    outro.darDescontoNaVenda(descontoNaVendaEmCentavos);
     limpar();
     return outro;
   }
@@ -488,6 +495,7 @@ class CarrinhoDoCaixa {
     itens.addAll(outro.itens);
     cliente = outro.cliente;
     autorizacao = outro.autorizacao;
+    darDescontoNaVenda(outro.descontoNaVendaEmCentavos);
   }
 
   Map<String, Object?> paraApi(Map<FormaDePagamento, int> pagamentosEmCentavos) => {
@@ -504,7 +512,8 @@ class CarrinhoDoCaixa {
       for (final p in pagamentosEmCentavos.entries)
         if (p.value > 0) {'forma': p.key.api, 'valor': deCentavos(p.value)},
     ],
-    if (descontoEmCentavosDosItens > 0) 'autorizacaoDeDesconto': autorizacao?.token,
+    if (descontoNaVendaEmCentavos > 0) 'descontoNaVenda': deCentavos(descontoNaVendaEmCentavos),
+    if (descontoEmCentavosDosItens > 0 || descontoNaVendaEmCentavos > 0) 'autorizacaoDeDesconto': autorizacao?.token,
   };
 }
 

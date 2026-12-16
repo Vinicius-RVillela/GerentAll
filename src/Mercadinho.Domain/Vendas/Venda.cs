@@ -281,7 +281,15 @@ public class Venda
     /// <summary>A soma dos itens.</summary>
     public decimal Subtotal { get; private set; }
 
+    /// <summary>Todo o desconto da venda: o do cliente mais o dado na venda toda (sem os dos itens).</summary>
     public decimal Desconto { get; private set; }
+
+    /// <summary>Desconto na venda toda (Ctrl+D no caixa), em reais, já dentro de <see cref="Desconto"/>.</summary>
+    public decimal DescontoNaVenda { get; private set; }
+
+    /// <summary>O gerente (ou Admin) que autorizou o desconto na venda toda.</summary>
+    public Guid? DescontoAutorizadoPor { get; private set; }
+
     public decimal Total => Subtotal - Desconto;
     public DateTime IniciadaEm { get; private set; }
     public DateTime? FinalizadaEm { get; private set; }
@@ -321,6 +329,23 @@ public class Venda
             throw new ArgumentException("O desconto do cliente tem que ficar entre 0 e 99,99%.", nameof(descontoPercentual));
         ClienteId = clienteId;
         _descontoPercentual = descontoPercentual;
+    }
+
+    /// <summary>
+    /// Desconto na venda toda, em reais, com a autorização do gerente. Entra
+    /// depois do desconto do cliente e é conferido ao finalizar (não zera a venda).
+    /// </summary>
+    public void DarDescontoNaVenda(decimal valor, Guid autorizadoPor)
+    {
+        ExigirAberta();
+        if (valor < 0)
+            throw new ArgumentException("O desconto na venda não pode ser negativo.", "descontoNaVenda");
+        if (decimal.Round(valor, 2) != valor)
+            throw new ArgumentException("Use no máximo dois centavos de casas no desconto na venda.", "descontoNaVenda");
+        if (valor > 0 && autorizadoPor == Guid.Empty)
+            throw new ArgumentException("O desconto na venda precisa da senha do gerente.", "descontoNaVenda");
+        DescontoNaVenda = valor;
+        DescontoAutorizadoPor = valor > 0 ? autorizadoPor : null;
     }
 
     /// <summary>
@@ -434,7 +459,12 @@ public class Venda
         }
 
         Subtotal = _itens.Sum(i => i.Total);
-        Desconto = Arredondar.Centavos(Subtotal * _descontoPercentual / 100m);
+        var doCliente = Arredondar.Centavos(Subtotal * _descontoPercentual / 100m);
+        if (DescontoNaVenda > 0 && DescontoNaVenda >= Subtotal - doCliente)
+            throw new ArgumentException(string.Create(Br,
+                $"O desconto na venda (R$ {DescontoNaVenda:N2}) tem que ser menor que o total (R$ {Subtotal - doCliente:N2})."),
+                "descontoNaVenda");
+        Desconto = doCliente + DescontoNaVenda;
 
         // A mesma forma duas vezes vira um pagamento só.
         var porForma = pagamentos.GroupBy(p => p.Forma).ToDictionary(g => g.Key, g => g.Sum(p => p.Valor));

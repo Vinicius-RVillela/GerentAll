@@ -83,6 +83,10 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
         return lista.Select(x => Pdv.VendaDoTurno(x.Venda, x.Cliente)).ToList();
     }
 
+    public Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct) =>
+        db.Vendas.AsNoTracking().Include(v => v.Itens).Include(v => v.Pagamentos)
+            .FirstOrDefaultAsync(v => v.Numero == numero && v.Status == StatusDaVenda.Finalizada, ct);
+
     public void Adicionar(SessaoDeCaixa sessao) => db.SessoesDeCaixa.Add(sessao);
     public void Adicionar(SangriaDeCaixa sangria) => db.SangriasDeCaixa.Add(sangria);
     public void Adicionar(SuprimentoDeCaixa suprimento) => db.SuprimentosDeCaixa.Add(suprimento);

@@ -1,20 +1,87 @@
+import 'fiscal.dart';
 import 'pdv.dart';
 import 'produto.dart';
 
-/// O cupom (comprovante NÃO fiscal) de uma venda do caixa, em texto de largura
-/// fixa: serve na impressora térmica de 40 colunas (80 mm) e na comum.
+/// Um produto no cupom (os pedaços de lotes diferentes já vêm somados da API).
+class ItemDoCupom {
+  const ItemDoCupom({
+    required this.nome,
+    required this.quantidade,
+    required this.unidade,
+    required this.preco,
+    required this.bruto,
+    required this.desconto,
+  });
+
+  final String nome;
+  final double quantidade;
+  final Unidade unidade;
+  final double preco;
+  final double bruto;
+  final double desconto;
+
+  factory ItemDoCupom.fromJson(Map<String, dynamic> j) => ItemDoCupom(
+    nome: j['nome'] as String,
+    quantidade: (j['quantidade'] as num).toDouble(),
+    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    preco: (j['preco'] as num).toDouble(),
+    bruto: (j['bruto'] as num).toDouble(),
+    desconto: (j['desconto'] as num).toDouble(),
+  );
+}
+
+/// O cupom (comprovante NÃO fiscal) de uma venda já fechada, montado com o que
+/// a API gravou: serve para reimprimir qualquer venda pelo número (Ctrl+R).
+/// O texto tem largura fixa: cabe na impressora térmica de 40 colunas (80 mm).
 /// A NFC-e (cupom fiscal) ainda não é emitida: o cupom diz isso no rodapé.
 class CupomDaVenda {
-  CupomDaVenda({required this.venda, required List<ItemDoCaixa> itens, required this.operador, this.loja, this.cnpj})
-      : itens = List.unmodifiable(itens.map(LinhaDoCupom.de));
+  const CupomDaVenda({
+    required this.numero,
+    required this.finalizadaEm,
+    required this.operador,
+    this.cliente,
+    this.loja,
+    this.cnpj,
+    required this.itens,
+    required this.subtotal,
+    required this.desconto,
+    required this.total,
+    required this.pagamentos,
+    required this.troco,
+  });
 
-  final VendaFinalizada venda;
-  final List<LinhaDoCupom> itens;
+  final int numero;
+  final DateTime finalizadaEm;
   final String operador;
+  final String? cliente;
   final String? loja;
   final String? cnpj;
+  final List<ItemDoCupom> itens;
+  final double subtotal;
+  final double desconto;
+  final double total;
+  final Map<FormaDePagamento, double> pagamentos;
+  final double troco;
 
   static const largura = 40;
+
+  factory CupomDaVenda.fromJson(Map<String, dynamic> j) => CupomDaVenda(
+    numero: j['numero'] as int,
+    finalizadaEm: DateTime.parse(j['finalizadaEm'] as String).toLocal(),
+    operador: j['operador'] as String,
+    cliente: j['cliente'] as String?,
+    loja: j['loja'] as String?,
+    cnpj: j['cnpj'] as String?,
+    itens: [for (final i in j['itens'] as List<dynamic>) ItemDoCupom.fromJson(i as Map<String, dynamic>)],
+    subtotal: (j['subtotal'] as num).toDouble(),
+    desconto: (j['desconto'] as num).toDouble(),
+    total: (j['total'] as num).toDouble(),
+    pagamentos: {
+      for (final p in (j['pagamentos'] as List<dynamic>).cast<Map<String, dynamic>>())
+        ?deApi(FormaDePagamento.values, p['forma']): (p['valor'] as num).toDouble(),
+    },
+    troco: (j['troco'] as num).toDouble(),
+  );
 
   /// O texto pronto para imprimir.
   String texto() {
@@ -32,25 +99,25 @@ class CupomDaVenda {
     if (cnpj != null && cnpj!.trim().isNotEmpty) centro('CNPJ ${cnpj!.trim()}');
     centro('CUPOM NAO FISCAL');
     linha(traco);
-    dois('Venda n ${venda.numero}', _dataHora(venda.finalizadaEm));
+    dois('Venda n $numero', _dataHora(finalizadaEm));
     linha('Operador: $operador');
-    if (venda.cliente != null) linha('Cliente: ${venda.cliente}');
+    if (cliente != null) linha('Cliente: $cliente');
     linha(traco);
     var n = 0;
     for (final i in itens) {
       n++;
       linha('${n.toString().padLeft(3, '0')} ${i.nome}');
-      dois('    ${i.quantidade} x ${_valor(i.preco)}', _valor(i.bruto));
+      dois('    ${quantidade3(i.quantidade)} ${i.unidade.api} x ${_valor(i.preco)}', _valor(i.bruto));
       if (i.desconto > 0) dois('    desconto no item', '-${_valor(i.desconto)}');
     }
     linha(traco);
-    dois('Subtotal', _valor(venda.subtotal));
-    if (venda.desconto > 0) dois('Descontos', '-${_valor(venda.desconto)}');
-    dois('TOTAL R\$', _valor(venda.total));
+    dois('Subtotal', _valor(subtotal));
+    if (desconto > 0) dois('Descontos', '-${_valor(desconto)}');
+    dois('TOTAL R\$', _valor(total));
     for (final f in FormaDePagamento.values) {
-      if (venda.pagamentos[f] case final v?) dois(f.rotulo, _valor(v));
+      if (pagamentos[f] case final v?) dois(f.rotulo, _valor(v));
     }
-    if (venda.troco > 0) dois('Troco', _valor(venda.troco));
+    if (troco > 0) dois('Troco', _valor(troco));
     linha(traco);
     centro('Obrigado pela preferencia!');
     centro('Sem valor fiscal');
@@ -76,35 +143,21 @@ class CupomDaVenda {
   }
 }
 
-/// Uma linha do cupom, copiada do carrinho na hora da venda.
-class LinhaDoCupom {
-  const LinhaDoCupom(this.nome, this.quantidade, this.preco, this.bruto, this.desconto);
-
-  factory LinhaDoCupom.de(ItemDoCaixa i) => LinhaDoCupom(i.produto.nome, i.quantidadeComUnidade, i.produto.preco,
-      deCentavos(i.brutoEmCentavos), deCentavos(i.descontoEmCentavos));
-
-  final String nome;
-  final String quantidade;
-  final double preco;
-  final double bruto;
-  final double desconto;
-}
-
-/// "10%" ou "2,50": o desconto digitado no F7, em centavos, sobre o valor do item.
-/// null se não for número, se zerar o item ou se passar dele.
-int? lerDescontoEmCentavos(String texto, int brutoEmCentavos) {
+/// "10%" ou "2,50": o desconto digitado (F7 ou Ctrl+D), em centavos, sobre [baseEmCentavos].
+/// null se não for número, se zerar o valor ou se passar dele.
+int? lerDescontoEmCentavos(String texto, int baseEmCentavos) {
   final t = texto.trim().replaceAll('R\$', '').trim();
   if (t.isEmpty) return null;
   final int centavos;
   if (t.endsWith('%')) {
     final pct = lerNumeroBr(t.substring(0, t.length - 1).trim());
     if (pct == null || pct <= 0 || pct >= 100) return null;
-    centavos = descontoEmCentavos(brutoEmCentavos, pct);
+    centavos = descontoEmCentavos(baseEmCentavos, pct);
   } else {
     final v = lerNumeroBr(t);
     if (v == null) return null;
     centavos = emCentavos(v);
   }
-  if (centavos <= 0 || centavos >= brutoEmCentavos) return null;
+  if (centavos <= 0 || centavos >= baseEmCentavos) return null;
   return centavos;
 }

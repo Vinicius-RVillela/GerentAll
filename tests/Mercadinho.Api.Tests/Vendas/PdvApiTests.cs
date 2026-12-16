@@ -435,4 +435,40 @@ public class PdvApiTests : IDisposable
         var linha = Assert.Single(relatorio.Lista);
         Assert.Equal((45m, 9m, 36m), (linha.Subtotal, linha.Desconto, linha.Total));
     }
+
+    [Fact]
+    public async Task Desconto_na_venda_toda_e_cupom_para_reimprimir()
+    {
+        CadastrarUsuario("Gerente Paulo", "paulo@teste.local", "senha-do-gerente", Perfil.Gerente);
+        var cafe = await Produto("Café 500g", Unidade.UN, 20m, 10);
+        var queijo = await Produto("Queijo minas", Unidade.KG, 50m, 5);
+        await Ok<SessaoDeCaixaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/abrir", new AbrirCaixaRequest(0m)));
+
+        var sem = await _caixa.PostAsJsonAsync("/api/pdv/vendas", new NovaVendaRequest(null,
+            [new ItemDaVendaRequest(cafe.Id, 1)], [new PagamentoRequest(FormaDePagamento.Pix, 17m)], null, 3m));
+        Assert.Equal(HttpStatusCode.BadRequest, sem.StatusCode);
+
+        var autorizacao = await Ok<AutorizacaoDeDescontoDto>(_caixa.PostAsJsonAsync("/api/pdv/autorizacao-de-desconto",
+            new AutorizarDescontoRequest("paulo@teste.local", "senha-do-gerente")));
+
+        // 2 cafés com 2,00 no item (38,00) + 0,5 kg de queijo (25,00) = 63,00; 3,00 na venda toda = 60,00.
+        var venda = await Ok<VendaFinalizadaDto>(_caixa.PostAsJsonAsync("/api/pdv/vendas", new NovaVendaRequest(null,
+            [new ItemDaVendaRequest(cafe.Id, 2, 2m), new ItemDaVendaRequest(queijo.Id, 0.5m)],
+            [new PagamentoRequest(FormaDePagamento.Pix, 10m), new PagamentoRequest(FormaDePagamento.Dinheiro, 100m)],
+            autorizacao.Token, 3m)));
+        Assert.Equal((65m, 5m, 60m, 50m), (venda.Subtotal, venda.Desconto, venda.Total, venda.Troco));
+        var gravada = Assert.Single(_pdv.Vendas);
+        Assert.Equal((3m, 3m), (gravada.DescontoNaVenda, gravada.Desconto));
+        Assert.NotNull(gravada.DescontoAutorizadoPor);
+
+        var cupom = await Ok<CupomDaVendaDto>(_caixa.GetAsync($"/api/pdv/vendas/{venda.Numero}/cupom"));
+        Assert.Equal((venda.Numero, "Operadora do caixa", 65m, 5m, 60m, 50m),
+            (cupom.Numero, cupom.Operador, cupom.Subtotal, cupom.Desconto, cupom.Total, cupom.Troco));
+        Assert.Equal([("Café 500g", 2m, 40m, 2m), ("Queijo minas", 0.5m, 25m, 0m)],
+            cupom.Itens.Select(i => (i.Nome, i.Quantidade, i.Bruto, i.Desconto)));
+        Assert.Equal([new PagamentoDoCupomDto(FormaDePagamento.Dinheiro, 100m), new PagamentoDoCupomDto(FormaDePagamento.Pix, 10m)],
+            cupom.Pagamentos);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _caixa.GetAsync("/api/pdv/vendas/999/cupom")).StatusCode);
+    }
 }

@@ -102,13 +102,15 @@ public record PagamentoRequest(FormaDePagamento Forma, decimal Valor);
 /// <summary>
 /// A venda inteira, mandada pelo caixa ao finalizar. Os preços e o desconto
 /// quem calcula é a API; o caixa manda só o que passou e como o cliente pagou.
-/// Com desconto no item, manda também o token da autorização do gerente.
+/// Com desconto no item ou na venda toda (em reais, depois do desconto do
+/// cliente), manda também o token da autorização do gerente.
 /// </summary>
 public record NovaVendaRequest(
     Guid? ClienteId,
     List<ItemDaVendaRequest> Itens,
     List<PagamentoRequest> Pagamentos,
-    string? AutorizacaoDeDesconto = null);
+    string? AutorizacaoDeDesconto = null,
+    decimal DescontoNaVenda = 0m);
 
 /// <summary>Subtotal: antes de qualquer desconto. Desconto: os dos itens (F7) mais o do cliente.</summary>
 public record VendaFinalizadaDto(
@@ -120,6 +122,30 @@ public record VendaFinalizadaDto(
     decimal Troco,
     string? Cliente,
     DateTime FinalizadaEm);
+
+/// <summary>Um produto no cupom: os pedaços de lotes diferentes já somados.</summary>
+public record ItemDoCupomDto(string Nome, decimal Quantidade, Unidade Unidade, decimal Preco, decimal Bruto, decimal Desconto);
+
+/// <summary>O que o cliente entregou numa forma de pagamento (no dinheiro, com o troco dentro).</summary>
+public record PagamentoDoCupomDto(FormaDePagamento Forma, decimal Valor);
+
+/// <summary>
+/// O cupom (não fiscal) de uma venda já fechada, para reimprimir. Subtotal antes
+/// de qualquer desconto; Desconto = itens + cliente + venda toda.
+/// </summary>
+public record CupomDaVendaDto(
+    long Numero,
+    DateTime FinalizadaEm,
+    string Operador,
+    string? Cliente,
+    string? Loja,
+    string? Cnpj,
+    List<ItemDoCupomDto> Itens,
+    decimal Subtotal,
+    decimal Desconto,
+    decimal Total,
+    List<PagamentoDoCupomDto> Pagamentos,
+    decimal Troco);
 
 /// <summary>Uma venda do turno, para o relatório de vendas do caixa.</summary>
 public record VendaDoTurnoDto(
@@ -178,6 +204,9 @@ public interface IPdvRepositorio
 
     /// <summary>As vendas finalizadas do turno, da mais nova para a mais antiga.</summary>
     Task<List<VendaDoTurnoDto>> VendasAsync(Guid sessaoId, CancellationToken ct);
+
+    /// <summary>A venda finalizada pelo número, com os itens e os pagamentos (null se não existe).</summary>
+    Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct);
 
     void Adicionar(SessaoDeCaixa sessao);
 

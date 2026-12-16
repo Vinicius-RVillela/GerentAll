@@ -169,6 +169,7 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-12_pdv.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-13_sangria_caixa.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16_suprimento_e_desconto_no_item.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16b_desconto_na_venda.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -324,8 +325,11 @@ subtotal, desconto e total a pagar.
   troco), com valor e motivo; entram no dinheiro esperado ao fechar o caixa.
 - Ctrl+O põe a venda em espera para atender outro cliente; com o caixa livre,
   Ctrl+O retoma.
-- Ctrl+R mostra e imprime o cupom da última venda (comprovante não fiscal, na
-  impressora padrão do computador).
+- Ctrl+D: desconto na venda toda (em R$ ou %), também com a senha do gerente.
+- Ctrl+L: conferência para o cliente, com nome, quantidade e valor de tudo
+  que já passou, em letra grande; o leitor continua passando produtos.
+- Ctrl+R reimprime o cupom de qualquer venda pelo número (já vem o da última;
+  comprovante não fiscal, na impressora padrão do computador).
 - A NFC-e ainda não é emitida.
 
 **Leitor de código de barras no caixa**
@@ -695,7 +699,7 @@ e use **Testar conexão**. O endereço fica salvo só no seu computador.
 ### Em andamento
 
 - **NFC-e no PDV:** a frente de caixa já registra as vendas (botão "Abrir o
-  caixa" no menu, para todos os perfis), com desconto no item, sangria,
+  caixa" no menu, para todos os perfis), com desconto no item e na venda, sangria,
   suprimento, venda em espera e cupom não fiscal; falta emitir a NFC-e, o
   fiado e a balança (as teclas já estão reservadas na ajuda F1, em "Em breve").
 

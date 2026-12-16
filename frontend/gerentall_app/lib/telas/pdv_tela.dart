@@ -3,8 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../api/api_cliente.dart';
 import '../impressora.dart';
-import '../modelos/cupom.dart';
-import '../modelos/fiscal.dart' show Loja;
 import '../modelos/pdv.dart';
 import '../modelos/produto.dart';
 import '../modelos/sessao.dart';
@@ -53,8 +51,11 @@ class _PdvTelaState extends State<PdvTela> {
 
   SessaoDeCaixa? _caixa;
   VendaFinalizada? _ultimaVenda;
-  CupomDaVenda? _ultimoCupom;
-  Loja? _loja;
+
+  /// Ctrl+L: a lista grande, para o cliente conferir o que já passou. O campo
+  /// do código continua funcionando e os produtos novos aparecem na hora.
+  bool _conferencia = false;
+  final _rolagemDaConferencia = ScrollController();
 
   /// Vendas postas em espera (Ctrl+O) para atender outro cliente. Ficam só nesta tela.
   final List<CarrinhoDoCaixa> _emEspera = [];
@@ -85,6 +86,7 @@ class _PdvTelaState extends State<PdvTela> {
     _entrada.dispose();
     _foco.dispose();
     _rolagem.dispose();
+    _rolagemDaConferencia.dispose();
     super.dispose();
   }
 
@@ -110,18 +112,14 @@ class _PdvTelaState extends State<PdvTela> {
       setState(() {});
     }
     _ouvirCelular();
-    _carregarLoja();
     await _perguntarCliente();
   }
 
-  /// O nome e o CNPJ da loja, para o cabeçalho do cupom. Sem eles o cupom sai com "GerentAll".
-  Future<void> _carregarLoja() async {
-    try {
-      final loja = await widget.api.buscarLoja();
-      if (mounted) _loja = loja;
-    } on ApiException {
-      // O cupom sai sem o nome da loja.
-    }
+  /// A compra mudou e o desconto na venda toda (Ctrl+D) deixou de valer: avisa uma vez.
+  String _descontoNaVendaQueSaiu() {
+    if (!_carrinho.descontoNaVendaSaiu) return '';
+    _carrinho.darDescontoNaVenda(0);
+    return ' · o desconto na venda saiu (Ctrl+D de novo)';
   }
 
   /// Vendas em espera se perdem ao sair da tela: o caixa não deixa sair com elas.
@@ -237,11 +235,12 @@ class _PdvTelaState extends State<PdvTela> {
       case ComCliente(:final cliente):
         setState(() => _carrinho.cliente = cliente);
         _avisar(
-            cliente.bloqueado
-                ? '${cliente.nome} está bloqueado(a) no cadastro: confira com o gerente.'
-                : cliente.descontoPercentual > 0
-                    ? '${cliente.nome}: ${percentualCurto(cliente.descontoPercentual)} de desconto na compra.'
-                    : 'Cliente: ${cliente.nome}.',
+            (cliente.bloqueado
+                    ? '${cliente.nome} está bloqueado(a) no cadastro: confira com o gerente.'
+                    : cliente.descontoPercentual > 0
+                        ? '${cliente.nome}: ${percentualCurto(cliente.descontoPercentual)} de desconto na compra.'
+                        : 'Cliente: ${cliente.nome}.') +
+                _descontoNaVendaQueSaiu(),
             cliente.bloqueado ? _Aviso.erro : _Aviso.sucesso);
       case SemCliente():
         if (_carrinho.cliente != null) _avisar('Venda sem cliente identificado.', _Aviso.info);
@@ -325,7 +324,7 @@ class _PdvTelaState extends State<PdvTela> {
     });
     _mostrarEscolhido();
     _avisar('${produto.nome} · ${quantidade3(milesimos / 1000)} ${produto.unidade.api}'
-        '${tinhaDesconto ? ' · o desconto do item saiu (F7 de novo)' : ''}', _Aviso.sucesso);
+        '${tinhaDesconto ? ' · o desconto do item saiu (F7 de novo)' : ''}${_descontoNaVendaQueSaiu()}', _Aviso.sucesso);
   }
 
   // ------------------------------------------------------------ itens
@@ -369,7 +368,7 @@ class _PdvTelaState extends State<PdvTela> {
     final tinhaDesconto = item.descontoEmCentavos > 0 && nova != item.milesimos;
     setState(() => item.milesimos = nova);
     _avisar('${item.produto.nome}: agora ${item.quantidadeComUnidade}.'
-        '${tinhaDesconto ? ' O desconto do item saiu (F7 de novo).' : ''}', _Aviso.sucesso);
+        '${tinhaDesconto ? ' O desconto do item saiu (F7 de novo).' : ''}${_descontoNaVendaQueSaiu()}', _Aviso.sucesso);
   }
 
   /// Mais ou menos 1 no item escolhido (F5, + e -). Pesado: abre a quantidade.
@@ -393,26 +392,67 @@ class _PdvTelaState extends State<PdvTela> {
     final tinhaDesconto = item.descontoEmCentavos > 0;
     setState(() => item.milesimos = nova);
     _avisar('${item.produto.nome}: agora ${item.quantidadeComUnidade}.'
-        '${tinhaDesconto ? ' O desconto do item saiu (F7 de novo).' : ''}', _Aviso.sucesso);
+        '${tinhaDesconto ? ' O desconto do item saiu (F7 de novo).' : ''}${_descontoNaVendaQueSaiu()}', _Aviso.sucesso);
   }
 
   /// Desconto no item escolhido (F7), com a senha do gerente.
   Future<void> _descontoNoItem() async {
     final item = _itemEscolhido;
     if (item == null) return _avisar('Passe um produto e escolha o item (↑ ↓) para dar desconto.', _Aviso.info);
-    final decidido = await _dialogo<DescontoDecidido>(
-        DescontoNoItemDialogo(api: widget.api, item: item, autorizacao: _carrinho.autorizacao));
+    final decidido = await _dialogo<DescontoDecidido>(DescontoDialogo(
+      api: widget.api,
+      titulo: 'Desconto no item',
+      subtitulo: '${item.produto.nome} · ${item.quantidadeComUnidade} = ${dinheiro(deCentavos(item.brutoEmCentavos))}',
+      baseEmCentavos: item.brutoEmCentavos,
+      atualEmCentavos: item.descontoEmCentavos,
+      autorizacao: _carrinho.autorizacao,
+    ));
     if (decidido == null || !mounted) return;
     setState(() {
       item.descontoEmCentavos = decidido.centavos;
       if (decidido.autorizacao != null) _carrinho.autorizacao = decidido.autorizacao;
     });
     _avisar(
+        (decidido.centavos == 0
+                ? '${item.produto.nome}: sem desconto.'
+                : '${item.produto.nome}: desconto de ${dinheiro(deCentavos(decidido.centavos))}'
+                    ' (autorizado por ${_carrinho.autorizacao?.gerente ?? 'gerente'}).') +
+            _descontoNaVendaQueSaiu(),
+        _Aviso.sucesso);
+  }
+
+  /// Desconto na venda toda (Ctrl+D), sobre o total já com o desconto do cliente.
+  /// Dê no fim da compra: se a compra mudar depois, ele sai.
+  Future<void> _descontoNaVenda() async {
+    if (_carrinho.vazio) return _avisar('Passe os produtos antes de dar desconto na venda.', _Aviso.info);
+    final base = _carrinho.totalAntesDoDescontoNaVenda;
+    final decidido = await _dialogo<DescontoDecidido>(DescontoDialogo(
+      api: widget.api,
+      titulo: 'Desconto na venda toda',
+      subtitulo: '${_carrinho.itens.length} ${_carrinho.itens.length == 1 ? 'produto' : 'produtos'}'
+          ' · total ${dinheiro(deCentavos(base))}',
+      baseEmCentavos: base,
+      atualEmCentavos: _carrinho.descontoNaVendaEmCentavos,
+      autorizacao: _carrinho.autorizacao,
+      chaveDoCampo: const Key('descontoNaVenda'),
+    ));
+    if (decidido == null || !mounted) return;
+    setState(() {
+      _carrinho.darDescontoNaVenda(decidido.centavos);
+      if (decidido.autorizacao != null) _carrinho.autorizacao = decidido.autorizacao;
+    });
+    _avisar(
         decidido.centavos == 0
-            ? '${item.produto.nome}: sem desconto.'
-            : '${item.produto.nome}: desconto de ${dinheiro(deCentavos(decidido.centavos))}'
+            ? 'Venda sem desconto.'
+            : 'Desconto de ${dinheiro(deCentavos(decidido.centavos))} na venda toda'
                 ' (autorizado por ${_carrinho.autorizacao?.gerente ?? 'gerente'}).',
         _Aviso.sucesso);
+  }
+
+  /// Ctrl+L: liga e desliga a lista grande para o cliente conferir a compra.
+  void _alternarConferencia() {
+    setState(() => _conferencia = !_conferencia);
+    _foco.requestFocus();
   }
 
   // ------------------------------------------------------------ espera, gaveta e cupom
@@ -460,11 +500,20 @@ class _PdvTelaState extends State<PdvTela> {
     _atualizarCaixa();
   }
 
-  /// Ctrl+R: o cupom da última venda, para imprimir.
+  /// Ctrl+R: reimprime o cupom de qualquer venda pelo número (já vem o da última).
   Future<void> _cupom() async {
-    final cupom = _ultimoCupom;
-    if (cupom == null) return _avisar('Ainda não teve venda nesta abertura da tela.', _Aviso.info);
-    await _dialogo<void>(CupomDialogo(cupom: cupom, imprimir: widget.imprimir));
+    var numero = _ultimaVenda?.numero;
+    if (numero == null) {
+      // Tela aberta de novo: a última venda do turno vem do relatório.
+      try {
+        final relatorio = await widget.api.relatorioDoTurno();
+        if (relatorio.lista.isNotEmpty) numero = relatorio.lista.first.numero;
+      } on ApiException {
+        // Sem o número: a pessoa digita.
+      }
+    }
+    if (!mounted) return;
+    await _dialogo<void>(CupomDialogo(api: widget.api, numeroInicial: numero, imprimir: widget.imprimir));
   }
 
   Future<void> _cancelarItem() async {
@@ -533,8 +582,6 @@ class _PdvTelaState extends State<PdvTela> {
     if (venda == null || !mounted) return;
     setState(() {
       _ultimaVenda = venda;
-      _ultimoCupom = CupomDaVenda(
-          venda: venda, itens: _carrinho.itens, operador: widget.sessao.nome, loja: _loja?.nome, cnpj: _loja?.cnpj);
       _carrinho.limpar();
       _escolhido = null;
     });
@@ -600,7 +647,8 @@ class _PdvTelaState extends State<PdvTela> {
     // agora pegaria o carrinho pela metade. Espera a fila terminar.
     final mexeNaVenda = tecla == LogicalKeyboardKey.f10 || tecla == LogicalKeyboardKey.f8 ||
         tecla == LogicalKeyboardKey.f12 || tecla == LogicalKeyboardKey.f7 ||
-        (ctrl && (tecla == LogicalKeyboardKey.keyQ || tecla == LogicalKeyboardKey.keyO));
+        (ctrl && (tecla == LogicalKeyboardKey.keyQ || tecla == LogicalKeyboardKey.keyO ||
+            tecla == LogicalKeyboardKey.keyD));
     if (mexeNaVenda && (_processando || _fila.isNotEmpty)) {
       _avisar('Aguarde o produto entrar na venda.', _Aviso.info);
       return KeyEventResult.handled;
@@ -624,6 +672,9 @@ class _PdvTelaState extends State<PdvTela> {
       LogicalKeyboardKey.keyU when ctrl => () => _movimentoDaGaveta(sangria: false),
       LogicalKeyboardKey.keyO when ctrl => _vendaEmEspera,
       LogicalKeyboardKey.keyR when ctrl => _cupom,
+      LogicalKeyboardKey.keyD when ctrl => _descontoNaVenda,
+      LogicalKeyboardKey.keyL when ctrl => _alternarConferencia,
+      LogicalKeyboardKey.escape when campoVazio && _conferencia => _alternarConferencia,
       LogicalKeyboardKey.keyE when ctrl => () => _avisar('A NFC-e ainda não é emitida pelo caixa (Ctrl+E chega numa próxima versão).', _Aviso.info),
       LogicalKeyboardKey.keyK when ctrl => () => _avisar('Venda fiado (Ctrl+K) chega numa próxima versão.', _Aviso.info),
       LogicalKeyboardKey.keyP when ctrl => () => _avisar('Leitura da balança (Ctrl+P) chega numa próxima versão.', _Aviso.info),
@@ -679,14 +730,16 @@ class _PdvTelaState extends State<PdvTela> {
                     ),
                     const SizedBox(height: 14),
                     Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: _listaDeItens(context)),
-                          const SizedBox(width: 14),
-                          SizedBox(width: 390, child: _ladoDireito(context)),
-                        ],
-                      ),
+                      child: _conferencia
+                          ? _ConferenciaDoCliente(carrinho: _carrinho, rolagem: _rolagemDaConferencia)
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: _listaDeItens(context)),
+                                const SizedBox(width: 14),
+                                SizedBox(width: 390, child: _ladoDireito(context)),
+                              ],
+                            ),
                     ),
                     const SizedBox(height: 14),
                     _rodape(context),
@@ -816,6 +869,9 @@ class _PdvTelaState extends State<PdvTela> {
                 if (cliente != null && cliente.descontoPercentual > 0)
                   _Linha('Desconto ${percentualCurto(cliente.descontoPercentual)}', '- ${dinheiro(deCentavos(desconto))}',
                       cor: Colors.green.shade700, chave: const Key('desconto')),
+                if (_carrinho.descontoNaVendaEmCentavos > 0)
+                  _Linha('Desconto na venda', '- ${dinheiro(deCentavos(_carrinho.descontoNaVendaEmCentavos))}',
+                      cor: Colors.green.shade700, chave: const Key('descontoDaVenda')),
                 const Spacer(),
                 _Total(centavos: _carrinho.totalEmCentavos),
               ],
@@ -1227,6 +1283,107 @@ class _Total extends StatelessWidget {
                 key: const Key('totalDaVenda'),
                 style: const TextStyle(
                     color: Colors.white, fontWeight: FontWeight.w900, fontSize: 52, fontFeatures: _numerosTabulares)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A compra até agora, em letra grande, para o cliente conferir (Ctrl+L).
+/// Sempre mostra o último produto passado: a lista desce sozinha.
+class _ConferenciaDoCliente extends StatelessWidget {
+  const _ConferenciaDoCliente({required this.carrinho, required this.rolagem});
+
+  final CarrinhoDoCaixa carrinho;
+  final ScrollController rolagem;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    final grande = tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, fontFeatures: _numerosTabulares);
+    final descontos = carrinho.descontoEmCentavosDosItens + carrinho.descontoEmCentavosDoCliente +
+        carrinho.descontoNaVendaEmCentavos;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (rolagem.hasClients) rolagem.jumpTo(rolagem.position.maxScrollExtent);
+    });
+
+    return Painel(
+      key: const Key('conferenciaDoCliente'),
+      padding: const EdgeInsets.fromLTRB(26, 20, 26, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.fact_check_outlined, size: 32, color: Paleta.destaque),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('Sua compra até agora',
+                    style: tema.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
+              ),
+              Text('${carrinho.volumes} ${carrinho.volumes == 1 ? 'volume' : 'volumes'}',
+                  style: tema.textTheme.titleLarge?.copyWith(color: cores.textoSuave)),
+              const SizedBox(width: 18),
+              const TeclaVisual('Ctrl+L', 'Voltar'),
+            ],
+          ),
+          Divider(height: 26, color: cores.bordaSolida),
+          Expanded(
+            child: carrinho.vazio
+                ? Center(child: Text('Nenhum produto passado ainda.', style: grande?.copyWith(color: cores.textoSuave)))
+                : ListView.separated(
+                    controller: rolagem,
+                    itemCount: carrinho.itens.length,
+                    separatorBuilder: (_, _) => Divider(height: 1, color: cores.bordaSolida),
+                    itemBuilder: (_, i) {
+                      final item = carrinho.itens[i];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            SizedBox(width: 56, child: Text('${i + 1}', style: grande?.copyWith(color: cores.textoSuave))),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(item.produto.nome, key: Key('conferencia-$i'), style: grande),
+                                  if (item.descontoEmCentavos > 0)
+                                    Text('desconto de ${dinheiro(deCentavos(item.descontoEmCentavos))}',
+                                        style: tema.textTheme.titleMedium?.copyWith(color: Colors.green.shade700)),
+                                ],
+                              ),
+                            ),
+                            SizedBox(
+                              width: 190,
+                              child: Text(item.quantidadeComUnidade,
+                                  key: Key('conferenciaQtd-$i'), style: grande, textAlign: TextAlign.right),
+                            ),
+                            SizedBox(
+                              width: 200,
+                              child: Text(dinheiro(deCentavos(item.totalEmCentavos)),
+                                  style: grande?.copyWith(fontWeight: FontWeight.w900), textAlign: TextAlign.right),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          Divider(height: 26, color: cores.bordaSolida),
+          Row(
+            children: [
+              if (descontos > 0)
+                Text('Descontos: - ${dinheiro(deCentavos(descontos))}',
+                    style: tema.textTheme.titleLarge?.copyWith(color: Colors.green.shade700, fontWeight: FontWeight.w700)),
+              const Spacer(),
+              Text('TOTAL  ', style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+              Text(dinheiro(deCentavos(carrinho.totalEmCentavos)),
+                  key: const Key('totalDaConferencia'),
+                  style: tema.textTheme.displaySmall?.copyWith(
+                      fontWeight: FontWeight.w900, color: Paleta.destaque, fontFeatures: _numerosTabulares)),
+            ],
           ),
         ],
       ),

@@ -12,7 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 // Desconto no item (F7), sangria e suprimento (Ctrl+S / Ctrl+U), venda em
-// espera (Ctrl+O) e o cupom da última venda (Ctrl+R).
+// espera (Ctrl+O), desconto na venda toda (Ctrl+D), conferência para o
+// cliente (Ctrl+L) e a reimpressão do cupom (Ctrl+R).
 
 http.Response _json(Object? corpo, {int status = 200}) =>
     http.Response.bytes(utf8.encode(jsonEncode(corpo)), status, headers: {'content-type': 'application/json'});
@@ -25,6 +26,15 @@ const _leite = {
 };
 const _cafe = {
   'id': 'p3', 'codigo': 3, 'codigoBarras': null, 'nome': 'Café 500g', 'unidade': 'UN', 'preco': 20.0, 'saldo': 10,
+};
+const _cupom7 = {
+  'numero': 7, 'finalizadaEm': '2026-12-16T15:00:00', 'operador': 'Ana Souza', 'cliente': null,
+  'loja': 'Mercadinho Bom Preço', 'cnpj': '12.345.678/0001-95',
+  'itens': [
+    {'nome': 'Café 500g', 'quantidade': 2.0, 'unidade': 'UN', 'preco': 20.0, 'bruto': 40.0, 'desconto': 5.0},
+  ],
+  'subtotal': 40.0, 'desconto': 5.0, 'total': 35.0,
+  'pagamentos': [{'forma': 'Dinheiro', 'valor': 50.0}], 'troco': 15.0,
 };
 const _maria = {
   'id': 'c1', 'codigo': 'K7QM', 'nome': 'Maria da Silva', 'cpf': null, 'bloqueado': false, 'descontoPercentual': 10,
@@ -68,6 +78,10 @@ class _ApiFalsa {
           'id': 'v1', 'numero': 7, 'subtotal': 40.0, 'desconto': 5.0, 'total': 35.0, 'troco': 15.0,
           'cliente': null, 'finalizadaEm': '2026-12-16T15:00:00Z',
         });
+      case ('GET', '/api/pdv/vendas/7/cupom'):
+        return _json(_cupom7);
+      case ('GET', '/api/pdv/vendas/8/cupom'):
+        return _json({..._cupom7, 'numero': 8});
       case ('GET', '/api/pdv/leitor'):
         return _erro('Fim do teste.', 409);
     }
@@ -171,14 +185,7 @@ void main() {
     });
 
     test('cupom não fiscal em 40 colunas, sem acento, com desconto, pagamento e troco', () {
-      final item = ItemDoCaixa(ProdutoDoPdv.fromJson(_cafe), 2000)..descontoEmCentavos = 500;
-      final venda = VendaFinalizada.fromJson({
-        'numero': 7, 'subtotal': 40.0, 'desconto': 5.0, 'total': 35.0, 'troco': 15.0, 'cliente': null,
-        'finalizadaEm': '2026-12-16T15:00:00',
-      }).comPagamentos({FormaDePagamento.dinheiro: 50});
-      final texto = CupomDaVenda(
-              venda: venda, itens: [item], operador: 'Ana Souza', loja: 'Mercadinho Bom Preço', cnpj: '12.345.678/0001-95')
-          .texto();
+      final texto = CupomDaVenda.fromJson(_cupom7).texto();
 
       expect(texto.split('\n').where((l) => l.isNotEmpty).every((l) => l.length <= CupomDaVenda.largura), isTrue);
       expect(texto, contains('MERCADINHO BOM PRECO'));
@@ -190,6 +197,15 @@ void main() {
       expect(RegExp(r'Dinheiro +50,00').hasMatch(texto), isTrue);
       expect(RegExp(r'Troco +15,00').hasMatch(texto), isTrue);
       expect(texto, isNot(contains('ç')));
+    });
+
+    test('desconto na venda toda sai quando a compra muda', () {
+      final carrinho = CarrinhoDoCaixa()..itens.add(ItemDoCaixa(ProdutoDoPdv.fromJson(_cafe), 2000));
+      carrinho.darDescontoNaVenda(300);
+      expect((carrinho.totalEmCentavos, carrinho.paraApi(const {})['descontoNaVenda']), (3700, 3.0));
+      carrinho.itens.first.milesimos = 3000;
+      expect(carrinho.descontoNaVendaSaiu, isTrue);
+      expect((carrinho.totalEmCentavos, carrinho.paraApi(const {}).containsKey('descontoNaVenda')), (6000, false));
     });
   });
 
@@ -229,12 +245,47 @@ void main() {
       await _tecla(tester, LogicalKeyboardKey.escape);
       await _ctrl(tester, LogicalKeyboardKey.keyR);
       expect(find.text('Cupom da venda nº 7'), findsOneWidget);
+      // Outro número: Enter busca; Enter de novo imprime.
+      await _digitar(tester, 'numeroDaVenda', '8');
+      expect(find.text('Cupom da venda nº 8'), findsOneWidget);
+      await _digitar(tester, 'numeroDaVenda', '7');
       final cupom = tester.widget<SelectableText>(find.byKey(const Key('textoDoCupom'))).data!;
       expect(cupom, contains('MERCADINHO BOM PRECO'));
       expect(cupom, contains('Cafe 500g'));
       expect(RegExp(r'Dinheiro +50,00').hasMatch(cupom), isTrue);
       await _tecla(tester, LogicalKeyboardKey.escape);
       expect(find.text('Cupom da venda nº 7'), findsNothing);
+    });
+
+    testWidgets('Ctrl+D dá desconto na venda toda e Ctrl+L mostra a compra para o cliente', (tester) async {
+      final api = await _abrirPdv(tester);
+      await _digitar(tester, 'entradaDoCaixa', '2*3');
+      await _digitar(tester, 'entradaDoCaixa', '1');
+
+      // Ctrl+L: lista grande com nome e quantidade; o código continua passando.
+      await _ctrl(tester, LogicalKeyboardKey.keyL);
+      expect(find.byKey(const Key('conferenciaDoCliente')), findsOneWidget);
+      expect(_texto(tester, 'conferencia-0'), 'Café 500g');
+      expect(_texto(tester, 'conferenciaQtd-0'), contains('2'));
+      await _digitar(tester, 'entradaDoCaixa', '1');
+      expect(_texto(tester, 'conferenciaQtd-1'), contains('2'));
+      expect(_texto(tester, 'totalDaConferencia'), r'R$ 51,98');
+      await _ctrl(tester, LogicalKeyboardKey.keyL);
+      expect(find.byKey(const Key('conferenciaDoCliente')), findsNothing);
+
+      await _ctrl(tester, LogicalKeyboardKey.keyD);
+      expect(find.text('Desconto na venda toda'), findsOneWidget);
+      await _digitar(tester, 'descontoNaVenda', '1,98');
+      await tester.enterText(find.byKey(const Key('loginDoGerente')), 'paulo@teste.local');
+      await _digitar(tester, 'senhaDoGerente', 'senha-do-gerente');
+      expect(_texto(tester, 'descontoDaVenda'), r'- R$ 1,98');
+      expect(_texto(tester, 'totalDaVenda'), r'R$ 50,00');
+
+      await _tecla(tester, LogicalKeyboardKey.f10);
+      await _tecla(tester, LogicalKeyboardKey.keyD);
+      await _digitar(tester, 'valorDoPagamento', '50');
+      final venda = api.pedidos.where((p) => p.caminho == '/api/pdv/vendas').single.corpo as Map<String, dynamic>;
+      expect((venda['descontoNaVenda'], venda['autorizacaoDeDesconto']), (1.98, 'TOKEN-1'));
     });
 
     testWidgets('Ctrl+S e Ctrl+U registram sangria e suprimento com valor e motivo', (tester) async {

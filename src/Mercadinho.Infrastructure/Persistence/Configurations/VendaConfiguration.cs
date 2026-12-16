@@ -93,6 +93,9 @@ public class VendaConfiguration : IEntityTypeConfiguration<Venda>
             texto => Status.First(par => par.Value == texto).Key);
         builder.Property(v => v.Subtotal).HasColumnName("subtotal").HasPrecision(12, 2);
         builder.Property(v => v.Desconto).HasColumnName("desconto").HasPrecision(12, 2);
+        builder.Property(v => v.DescontoNaVenda).HasColumnName("desconto_na_venda").HasPrecision(12, 2);
+        builder.Property(v => v.DescontoAutorizadoPor).HasColumnName("desconto_autorizado_por");
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(v => v.DescontoAutorizadoPor);
         builder.Property(v => v.IniciadaEm).HasColumnName("iniciada_em").HasConversion(Datas.Utc);
         builder.Property(v => v.FinalizadaEm).HasColumnName("finalizada_em").HasConversion(Datas.UtcOpcional);
 

@@ -58,6 +58,9 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
             .Select(v => Pdv.VendaDoTurno(v, v.ClienteId is { } id ? NomeDoCliente(id) : null))
             .ToList());
 
+    public Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct) =>
+        Task.FromResult(Vendas.FirstOrDefault(v => v.Numero == numero && v.Status == StatusDaVenda.Finalizada));
+
     public void Adicionar(SessaoDeCaixa sessao) => Sessoes.Add(sessao);
 
     public void Adicionar(SangriaDeCaixa sangria) => Sangrias.Add(sangria);

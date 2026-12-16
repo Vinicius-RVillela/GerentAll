@@ -240,4 +240,27 @@ public class VendaTests
         Assert.Equal([3.50m, 1.50m], venda.Itens.Select(i => i.Desconto));
         Assert.Equal(5.50m, venda.Itens.Sum(i => i.Total));
     }
+
+    [Fact]
+    public void Desconto_na_venda_toda_entra_depois_do_cliente_e_nao_zera_a_venda()
+    {
+        var gerente = Guid.NewGuid();
+        var arroz = new Produto("Arroz 5kg", Unidade.UN, 20m, 30m);
+        var venda = NovaVenda();
+        venda.IdentificarCliente(Guid.NewGuid(), 10);
+        venda.Vender(arroz, 2, 10, SemLotes);            // 60,00
+        venda.DarDescontoNaVenda(4m, gerente);
+        venda.Finalizar([(FormaDePagamento.Pix, 50m)], Agora);
+
+        Assert.Equal((60m, 10m, 4m, 50m), (venda.Subtotal, venda.Desconto, venda.DescontoNaVenda, venda.Total));
+        Assert.Equal(gerente, venda.DescontoAutorizadoPor);
+
+        var outra = NovaVenda();
+        outra.Vender(arroz, 1, 10, SemLotes);
+        Assert.Contains("gerente", Assert.Throws<ArgumentException>(() => outra.DarDescontoNaVenda(1m, Guid.Empty)).Message);
+        Assert.Throws<ArgumentException>(() => outra.DarDescontoNaVenda(-1m, gerente));
+        outra.DarDescontoNaVenda(30m, gerente);
+        Assert.Contains("menor que o total",
+            Assert.Throws<ArgumentException>(() => outra.Finalizar([(FormaDePagamento.Pix, 1m)], Agora)).Message);
+    }
 }

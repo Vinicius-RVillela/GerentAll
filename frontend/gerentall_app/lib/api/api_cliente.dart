@@ -8,6 +8,7 @@ import '../modelos/atualizacao.dart';
 import '../modelos/conexao_celular.dart';
 import '../modelos/banco.dart';
 import '../modelos/contas.dart';
+import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
@@ -418,6 +419,10 @@ class ApiCliente {
   Future<AutorizacaoDeDesconto> autorizarDesconto({required String login, required String senha}) async =>
       AutorizacaoDeDesconto.fromJson(await _enviar('POST', '/api/pdv/autorizacao-de-desconto',
           corpo: {'login': login.trim(), 'senha': senha}) as Map<String, dynamic>);
+
+  /// O cupom (não fiscal) de uma venda já fechada, pelo número, para reimprimir.
+  Future<CupomDaVenda> cupomDaVenda(int numero) async =>
+      CupomDaVenda.fromJson(await _enviar('GET', '/api/pdv/vendas/$numero/cupom') as Map<String, dynamic>);
 
   /// O celular como pistola: manda ao caixa aberto o código lido pela câmera.
   Future<LeituraEnviada> enviarAoCaixa(String codigo) async => LeituraEnviada.fromJson(

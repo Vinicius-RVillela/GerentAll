@@ -995,10 +995,7 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
         porForma[forma] = (porForma[forma] ?? 0) + valor;
       }
       final venda = await widget.api.finalizarVenda(widget.carrinho.paraApi(porForma));
-      // O que o cliente entregou em cada forma fica junto, para o cupom (Ctrl+R).
-      if (mounted) {
-        setState(() => _venda = venda.comPagamentos({for (final p in porForma.entries) p.key: deCentavos(p.value)}));
-      }
+      if (mounted) setState(() => _venda = venda);
     } on Exception catch (e) {
       // Não fechou: o operador vê o motivo e pode tirar o último pagamento (Delete).
       if (mounted) setState(() => _erro = _mensagem(e));
@@ -1710,29 +1707,45 @@ class _MovimentoDaGavetaDialogoState extends State<MovimentoDaGavetaDialogo> {
   }
 }
 
-// ---------------------------------------------------------------- desconto no item
+// ---------------------------------------------------------------- desconto (item ou venda toda)
 
-/// O que o F7 decidiu: o desconto do item (0 tira) e a autorização usada.
+/// O que o F7 / Ctrl+D decidiu: o desconto (0 tira) e a autorização usada.
 typedef DescontoDecidido = ({int centavos, AutorizacaoDeDesconto? autorizacao});
 
-/// Desconto no item escolhido (F7): "10%" ou "2,50". Com desconto, pede o login
-/// e a senha de um Gerente ou do Admin (uma vez por venda, enquanto valer).
-class DescontoNoItemDialogo extends StatefulWidget {
-  const DescontoNoItemDialogo({super.key, required this.api, required this.item, this.autorizacao});
+/// Desconto no item escolhido (F7) ou na venda toda (Ctrl+D): "10%" ou "2,50"
+/// sobre [baseEmCentavos]. Com desconto, pede o login e a senha de um Gerente
+/// ou do Admin (uma vez por venda, enquanto a autorização valer).
+class DescontoDialogo extends StatefulWidget {
+  const DescontoDialogo({
+    super.key,
+    required this.api,
+    required this.titulo,
+    required this.subtitulo,
+    required this.baseEmCentavos,
+    this.atualEmCentavos = 0,
+    this.autorizacao,
+    this.chaveDoCampo = const Key('descontoDoItem'),
+  });
 
   final ApiCliente api;
-  final ItemDoCaixa item;
+  final String titulo;
+  final String subtitulo;
+
+  /// O valor sobre o qual o desconto é dado (o item, ou o total da venda).
+  final int baseEmCentavos;
+  final int atualEmCentavos;
 
   /// A autorização que a venda já tem (se ainda vale, não pede a senha de novo).
   final AutorizacaoDeDesconto? autorizacao;
+  final Key chaveDoCampo;
 
   @override
-  State<DescontoNoItemDialogo> createState() => _DescontoNoItemDialogoState();
+  State<DescontoDialogo> createState() => _DescontoDialogoState();
 }
 
-class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
-  late final _desconto = TextEditingController(
-      text: widget.item.descontoEmCentavos > 0 ? _valorNoCampo(widget.item.descontoEmCentavos) : '');
+class _DescontoDialogoState extends State<DescontoDialogo> {
+  late final _desconto =
+      TextEditingController(text: widget.atualEmCentavos > 0 ? _valorNoCampo(widget.atualEmCentavos) : '');
   final _login = TextEditingController();
   final _senha = TextEditingController();
   final _focoDoLogin = FocusNode();
@@ -1742,7 +1755,7 @@ class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
   int? _centavos;
 
   bool get _jaAutorizado => widget.autorizacao?.valeAinda ?? false;
-  int get _bruto => widget.item.brutoEmCentavos;
+  int get _base => widget.baseEmCentavos;
 
   @override
   void initState() {
@@ -1763,7 +1776,7 @@ class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
   void _confirmarDesconto() {
     final texto = _desconto.text.trim();
     if (texto.isEmpty || lerNumeroBr(texto.replaceAll('%', '')) == 0) {
-      // Vazio ou zero: tira o desconto do item (não precisa de gerente).
+      // Vazio ou zero: tira o desconto (não precisa de gerente).
       Navigator.pop(context, (centavos: 0, autorizacao: widget.autorizacao));
       return;
     }
@@ -1771,10 +1784,10 @@ class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
       setState(() => _erro = avisoDeCodigoNoCampo);
       return;
     }
-    final centavos = lerDescontoEmCentavos(texto, _bruto);
+    final centavos = lerDescontoEmCentavos(texto, _base);
     if (centavos == null) {
-      setState(() => _erro = 'Digite em reais (2,50) ou em porcentagem (10%), menor que o valor do item '
-          '(${dinheiro(deCentavos(_bruto))}).');
+      setState(() => _erro = 'Digite em reais (2,50) ou em porcentagem (10%), menor que '
+          '${dinheiro(deCentavos(_base))}.');
       return;
     }
     if (_jaAutorizado) {
@@ -1819,7 +1832,6 @@ class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
-    final item = widget.item;
     final pedindoSenha = _centavos != null;
     final borda = OutlineInputBorder(borderRadius: BorderRadius.circular(14));
 
@@ -1834,8 +1846,8 @@ class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
               : () => Navigator.pop(context),
       child: MolduraDoCaixa(
         icone: Icons.sell_outlined,
-        titulo: 'Desconto no item',
-        subtitulo: '${item.produto.nome} · ${item.quantidadeComUnidade} = ${dinheiro(deCentavos(_bruto))}',
+        titulo: widget.titulo,
+        subtitulo: widget.subtitulo,
         teclas: [
           ('Enter', pedindoSenha ? 'Autorizar' : 'Confirmar'),
           ('Esc', pedindoSenha ? 'Mudar o desconto' : 'Voltar'),
@@ -1844,7 +1856,7 @@ class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             CampoDoCaixa(
-              key: const Key('descontoDoItem'),
+              key: widget.chaveDoCampo,
               controller: _desconto,
               rotulo: 'Desconto em R\$ ou % (vazio ou 0 tira)',
               formatadores: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,%]'))],
@@ -1855,7 +1867,7 @@ class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
             Text(
               _jaAutorizado
                   ? 'Autorizado por ${widget.autorizacao!.gerente} nesta venda.'
-                  : 'Desconto no item precisa da senha de um Gerente ou do Admin.',
+                  : 'Desconto precisa da senha de um Gerente ou do Admin.',
               style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
             ),
             if (pedindoSenha) ...[
@@ -1991,11 +2003,13 @@ class _VendasEmEsperaDialogoState extends State<VendasEmEsperaDialogo> {
 
 // ---------------------------------------------------------------- cupom
 
-/// O cupom da última venda (Ctrl+R): mostra o texto e imprime com Enter.
+/// Reimpressão do cupom (Ctrl+R): o número da venda (já vem o da última), o
+/// cupom como a API gravou e Enter para imprimir.
 class CupomDialogo extends StatefulWidget {
-  const CupomDialogo({super.key, required this.cupom, this.imprimir = imprimirNaPadrao});
+  const CupomDialogo({super.key, required this.api, this.numeroInicial, this.imprimir = imprimirNaPadrao});
 
-  final CupomDaVenda cupom;
+  final ApiCliente api;
+  final int? numeroInicial;
   final Impressora imprimir;
 
   @override
@@ -2003,22 +2017,74 @@ class CupomDialogo extends StatefulWidget {
 }
 
 class _CupomDialogoState extends State<CupomDialogo> {
-  bool _imprimindo = false;
+  late final _numero = TextEditingController(text: widget.numeroInicial?.toString() ?? '');
+  CupomDaVenda? _cupom;
+  bool _ocupado = false;
   String? _resultado;
   bool _deuErro = false;
 
-  Future<void> _imprimir() async {
-    if (_imprimindo) return;
+  @override
+  void initState() {
+    super.initState();
+    _numero.selection = TextSelection(baseOffset: 0, extentOffset: _numero.text.length);
+    if (widget.numeroInicial != null) _buscar();
+  }
+
+  @override
+  void dispose() {
+    _numero.dispose();
+    super.dispose();
+  }
+
+  /// Enter: número novo busca o cupom; o mesmo número, já na tela, imprime.
+  Future<void> _enter() async {
+    final numero = int.tryParse(_numero.text.trim());
+    if (_cupom != null && numero == _cupom!.numero) return _imprimir();
+    await _buscar();
+  }
+
+  Future<void> _buscar() async {
+    final numero = int.tryParse(_numero.text.trim());
+    if (numero == null || numero <= 0) {
+      setState(() {
+        _deuErro = true;
+        _resultado = 'Digite o número da venda (está no cupom e no relatório do turno).';
+      });
+      return;
+    }
     setState(() {
-      _imprimindo = true;
+      _ocupado = true;
       _resultado = null;
     });
-    final erro = await widget.imprimir(widget.cupom.texto());
+    try {
+      final cupom = await widget.api.cupomDaVenda(numero);
+      if (mounted) setState(() => _cupom = cupom);
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(() {
+          _cupom = null;
+          _deuErro = true;
+          _resultado = _mensagem(e);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _imprimir() async {
+    final cupom = _cupom;
+    if (_ocupado || cupom == null) return;
+    setState(() {
+      _ocupado = true;
+      _resultado = null;
+    });
+    final erro = await widget.imprimir(cupom.texto());
     if (!mounted) return;
     setState(() {
-      _imprimindo = false;
+      _ocupado = false;
       _deuErro = erro != null;
-      _resultado = erro ?? 'Cupom enviado para a impressora.';
+      _resultado = erro ?? 'Cupom da venda nº ${cupom.numero} enviado para a impressora.';
     });
   }
 
@@ -2026,35 +2092,46 @@ class _CupomDialogoState extends State<CupomDialogo> {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
+    final cupom = _cupom;
     return _TeclasDoDialogo(
       esc: () => Navigator.pop(context),
-      enter: _imprimir,
       child: MolduraDoCaixa(
         icone: Icons.print_outlined,
-        titulo: 'Cupom da venda nº ${widget.cupom.venda.numero}',
+        titulo: cupom == null ? 'Reimprimir cupom' : 'Cupom da venda nº ${cupom.numero}',
         subtitulo: 'Comprovante não fiscal (a NFC-e ainda não é emitida pelo caixa).',
         largura: 520,
-        teclas: const [('Enter', 'Imprimir'), ('Esc', 'Fechar')],
+        teclas: const [('Enter', 'Buscar / imprimir'), ('Esc', 'Fechar')],
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              constraints: const BoxConstraints(maxHeight: 380),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: cores.controleFundo,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cores.controleBorda),
-              ),
-              child: SingleChildScrollView(
-                child: SelectableText(
-                  widget.cupom.texto(),
-                  key: const Key('textoDoCupom'),
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.3),
+            CampoDoCaixa(
+              key: const Key('numeroDaVenda'),
+              controller: _numero,
+              rotulo: 'Número da venda',
+              formatadores: [FilteringTextInputFormatter.digitsOnly],
+              habilitado: !_ocupado,
+              aoConfirmar: _enter,
+            ),
+            if (cupom != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 360),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: cores.controleFundo,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: cores.controleBorda),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    cupom.texto(),
+                    key: const Key('textoDoCupom'),
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.3),
+                  ),
                 ),
               ),
-            ),
-            if (_imprimindo) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+            ],
+            if (_ocupado) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
             if (_resultado != null)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
