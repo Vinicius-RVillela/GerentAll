@@ -6,8 +6,8 @@
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
 
 **Technical and business overview:** the [case study](docs/ESTUDO_DE_CASO.md)
-(in Portuguese) covers the problem, business rules, architecture, security and
-design decisions.
+(in Portuguese) covers which businesses GerentAll fits, business rules,
+architecture, security, design decisions and what the Apache 2.0 license allows.
 
 *Leia em português: [README.md](README.md).*
 

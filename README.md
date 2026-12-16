@@ -19,8 +19,9 @@ o visual novo e a primeira versão do PDV. Agora: emissão da NFC-e no caixa. Ve
 namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
 porque descrevem o domínio do sistema, que é o mercadinho.
 
-**Visão técnica e de negócio:** o [estudo de caso](docs/ESTUDO_DE_CASO.md) resume
-o problema, as regras de negócio, a arquitetura, a segurança e as decisões do projeto.
+**Visão técnica e de negócio:** o [estudo de caso](docs/ESTUDO_DE_CASO.md) mostra
+para quais negócios o GerentAll serve, as regras de negócio, a arquitetura, a
+segurança, as decisões do projeto e o que a licença Apache 2.0 permite.
 
 *Read in English: [README.en.md](README.en.md).*
 
