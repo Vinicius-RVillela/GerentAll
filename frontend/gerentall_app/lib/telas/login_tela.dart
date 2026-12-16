@@ -6,6 +6,7 @@ import '../modelos/conexao_celular.dart';
 import '../modelos/sessao.dart';
 import '../servidores.dart';
 import '../tema.dart';
+import '../versao.dart';
 import '../widgets/fundo.dart';
 import '../widgets/leitor_de_codigo.dart';
 import 'redefinir_senha_dialogo.dart';
@@ -374,6 +375,13 @@ class _LoginTelaState extends State<LoginTela> {
                           const SizedBox(height: 4),
                         ],
                         _servidorDeTeste(tema, cores),
+                        const SizedBox(height: 10),
+                        Text(
+                          'GerentAll $versaoDoApp · © 2026 Vinícius Ribeiro Villela · Apache 2.0',
+                          key: const Key('versaoNoLogin'),
+                          textAlign: TextAlign.center,
+                          style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave, fontSize: 11),
+                        ),
                       ],
                     ),
                   ),

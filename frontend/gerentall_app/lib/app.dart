@@ -26,6 +26,7 @@ import 'telas/shell_celular.dart';
 import 'telas/usuarios_tela.dart';
 import 'widgets/fundo.dart';
 import 'widgets/leitor_de_codigo.dart';
+import 'versao.dart';
 import 'widgets/relogio.dart';
 
 class GerentAllApp extends StatefulWidget {
@@ -477,7 +478,8 @@ class _MenuLateral extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Mercadinho',
+                        'Versão $versaoDoApp',
+                        key: const Key('versaoNoMenu'),
                         style: tema.textTheme.bodySmall?.copyWith(
                           color: cores.textoSuave,
                         ),

@@ -7,7 +7,7 @@
 > referência** por ser um dos casos mais exigentes do varejo. Se funciona
 > nele, a base atende negócios mais simples com pouca ou nenhuma adaptação.
 
-**Criador:** Vinicius Ribeiro Villela ([@Vinicius-RVillela](https://github.com/Vinicius-RVillela))
+**Criador:** Vinícius Ribeiro Villela ([@Vinicius-RVillela](https://github.com/Vinicius-RVillela))
 · **Licença:** [Apache 2.0](../LICENSE) · **Período:** 15/11/2026 a 16/12/2026 (em desenvolvimento)
 
 Para instalar e rodar, veja o [README](../README.md).
@@ -416,7 +416,7 @@ linguagem simples (o texto da licença é o que vale):
 
 - manter uma cópia da licença junto com o software;
 - manter o arquivo **[NOTICE](../NOTICE)**, com o nome do criador,
-  **Vinicius Ribeiro Villela**, em qualquer redistribuição, modificada ou não
+  **Vinícius Ribeiro Villela**, em qualquer redistribuição, modificada ou não
   (seção 4(d) da licença);
 - deixar claro, nos arquivos que você alterou, que eles foram modificados;
 - manter os avisos de direitos autorais existentes no código.

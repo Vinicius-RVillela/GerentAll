@@ -1,6 +1,7 @@
 # GerentAll
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
+![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-2E7D32)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
@@ -18,7 +19,7 @@ reports with purchase forecasting and a phone app that works as a barcode
 collector. The program runs on **Linux and Windows 10/11**, and the collector
 on **Android**.
 
-**Status:** in development. Phases 1 to 5 of the [plan](docs/PLANO_MVP.md) are
+**Current version: 1.0.0.** **Status:** in development. Phases 1 to 5 of the [plan](docs/PLANO_MVP.md) are
 done, along with the collector, customers, purchasing and finance, database
 backup, the new look and the first version of the POS. Now: issuing the NFC-e
 (consumer electronic receipt) at the checkout. See the [Roadmap](#roadmap).

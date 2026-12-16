@@ -572,28 +572,52 @@ class DocumentoDialogo extends StatelessWidget {
 class _LicencaDialogo extends StatelessWidget {
   const _LicencaDialogo();
 
+  // Resumo informativo da licença, em português. O que vale é o texto
+  // oficial, em inglês, no arquivo LICENSE do código-fonte.
   static const _secoes = <(String, String)>[
     (
       'Autoria original',
-      'GerentAll\n'
+      'GerentAll, versão $versaoDoApp\n'
           '$_copyright.\n\n'
-          'Este software foi desenvolvido originalmente por Vinícius Ribeiro Villela.\n'
+          'Criado e desenvolvido originalmente por Vinícius Ribeiro Villela.\n'
           'Código-fonte oficial: $_linkDoCodigo',
     ),
     (
-      'Licença Apache 2.0',
-      'Distribuído sob a Licença Apache, Versão 2.0 ($_linkDaLicenca).\n\n'
-          'O uso comercial, a modificação e a redistribuição são permitidos, desde '
-          'que sejam preservados:\n'
-          '• A cópia integral da Licença Apache 2.0;\n'
-          '• Os avisos de copyright e atribuição presentes no arquivo NOTICE e no código-fonte;\n'
-          '• A indicação clara de eventuais alterações feitas nos arquivos originais.',
+      'O que a Licença Apache 2.0 permite',
+      'O GerentAll é distribuído sob a Licença Apache, Versão 2.0 '
+          '($_linkDaLicenca). Ela permite, sem custo:\n'
+          '• usar o programa, inclusive para fins comerciais;\n'
+          '• estudar e modificar o código-fonte;\n'
+          '• redistribuir o programa, original ou modificado, e sublicenciá-lo;\n'
+          '• usar as patentes do autor necessárias para o programa (seção 3).',
     ),
     (
-      'Nome e marca',
-      'A Licença Apache 2.0 não concede direitos sobre o nome comercial ou '
-          'a identidade visual "GerentAll", exceto para fins razoáveis de '
-          'atribuição da origem do software.',
+      'O que é obrigatório ao redistribuir (seção 4)',
+      'Quem redistribuir o GerentAll, modificado ou não, deve:\n'
+          '• (a) entregar junto uma cópia da Licença Apache 2.0;\n'
+          '• (b) marcar de forma visível os arquivos que alterou;\n'
+          '• (c) manter os avisos de copyright, patente, marca e atribuição do '
+          'código-fonte original;\n'
+          '• (d) manter o arquivo NOTICE, com o nome do autor original, '
+          'Vinícius Ribeiro Villela. É permitido acrescentar avisos próprios, '
+          'sem alterar ou remover os originais.',
+    ),
+    (
+      'Nome e marca (seção 6)',
+      'A licença não concede direito de usar o nome "GerentAll" nem a sua '
+          'identidade visual como marca de outro produto, exceto o uso razoável '
+          'para indicar a origem do software e reproduzir o arquivo NOTICE.',
+    ),
+    (
+      'Sem garantia (seções 7 e 8)',
+      'O GerentAll é fornecido "no estado em que se encontra", sem garantias '
+          'de qualquer tipo. O autor não responde por danos decorrentes do uso, '
+          'salvo quando a lei aplicável exigir.',
+    ),
+    (
+      'Texto que vale',
+      'Este resumo é informativo e não substitui a licença. Em caso de '
+          'dúvida, vale o texto oficial, em inglês, no arquivo LICENSE.',
     ),
   ];
 

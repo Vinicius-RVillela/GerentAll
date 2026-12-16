@@ -1,6 +1,7 @@
 # GerentAll
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
+![Versão 1.0.0](https://img.shields.io/badge/vers%C3%A3o-1.0.0-2E7D32)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
@@ -11,7 +12,7 @@ com a assinatura digital conferida, contas a pagar, relatórios com projeção d
 compras e um app de celular que funciona como coletor. O programa roda em
 **Linux e Windows 10/11**, e o coletor no **Android**.
 
-**Situação:** em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
+**Versão atual: 1.0.0.** **Situação:** em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
 estão prontas, além do coletor, clientes, compras e financeiro, backup do banco,
 o visual novo e a primeira versão do PDV. Agora: emissão da NFC-e no caixa. Veja o [Roadmap](#roadmap).
 
