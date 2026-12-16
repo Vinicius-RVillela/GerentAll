@@ -392,6 +392,18 @@ class ApiCliente {
   Future<FechamentoDeCaixa> fecharCaixa(double valorContado) async => FechamentoDeCaixa.fromJson(
       await _enviar('POST', '/api/pdv/caixa/fechar', corpo: {'valorContado': valorContado}) as Map<String, dynamic>);
 
+     
+  /// Registra uma retirada de dinheiro da gaveta durante o turno aberto.
+  Future<SangriaDoCaixa> registrarSangria({required double valor, required String motivo}) async =>
+      SangriaDoCaixa.fromJson(await _enviar('POST', '/api/pdv/caixa/sangrias',
+          corpo: {'valor': valor, 'motivo': motivo.trim()}) as Map<String, dynamic>);
+
+  /// Sangrias registradas no turno aberto, da mais nova para a mais antiga.
+  Future<List<SangriaDoCaixa>> listarSangriasDoTurno() async {
+    final lista = await _enviar('GET', '/api/pdv/caixa/sangrias') as List<dynamic>;
+    return lista.map((s) => SangriaDoCaixa.fromJson(s as Map<String, dynamic>)).toList();
+  }
+
   /// O celular como pistola: manda ao caixa aberto o código lido pela câmera.
   Future<LeituraEnviada> enviarAoCaixa(String codigo) async => LeituraEnviada.fromJson(
       await _enviar('POST', '/api/pdv/leitor', corpo: {'codigo': codigo}) as Map<String, dynamic>);

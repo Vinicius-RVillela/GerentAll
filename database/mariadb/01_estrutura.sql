@@ -485,6 +485,21 @@ CREATE TABLE pagamento (
     CONSTRAINT ck_pagamento_troco CHECK (troco >= 0 AND troco < valor AND (troco = 0 OR forma = 'DINHEIRO'))
 ) ENGINE=InnoDB;
 
+CREATE TABLE sangria_caixa (
+    id               UUID          NOT NULL DEFAULT UUID(),
+    sessao_caixa_id  UUID          NOT NULL,
+    usuario_id       UUID          NOT NULL COMMENT 'Operador ou gerente que fez a retirada',
+    valor            DECIMAL(12,2) NOT NULL,
+    motivo           VARCHAR(200)  NOT NULL,
+    ocorrida_em      DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    PRIMARY KEY (id),
+    KEY ix_sangria_sessao_data (sessao_caixa_id, ocorrida_em),
+    CONSTRAINT fk_sangria_sessao  FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
+    CONSTRAINT fk_sangria_usuario FOREIGN KEY (usuario_id)      REFERENCES usuario (id),
+    CONSTRAINT ck_sangria_valor   CHECK (valor > 0),
+    CONSTRAINT ck_sangria_motivo  CHECK (CHAR_LENGTH(TRIM(motivo)) > 0)
+) ENGINE=InnoDB COMMENT='Sangrias (retiradas) do caixa: só INSERT, nunca UPDATE/DELETE';
+
 -- Devolução de cliente: a venda de onde saiu, como o cliente foi
 -- ressarcido e quanto. Cada produto devolvido é uma linha do
 -- movimentacao_estoque com devolucao_cliente_id apontando para cá.
@@ -954,6 +969,53 @@ BEGIN
         quantidade_prevista = VALUES(quantidade_prevista),
         calculada_em = UTC_TIMESTAMP(3);
 END$$
+CREATE TRIGGER tg_sangria_valida BEFORE INSERT ON sangria_caixa
+FOR EACH ROW
+BEGIN
+    DECLARE v_fechada_em DATETIME(3);
+    DECLARE v_abertura DECIMAL(12,2);
+    DECLARE v_dinheiro_vendas DECIMAL(12,2);
+    DECLARE v_total_sangrias DECIMAL(12,2);
+    DECLARE v_disponivel DECIMAL(12,2);
+
+    SELECT fechada_em, valor_abertura INTO v_fechada_em, v_abertura
+    FROM sessao_caixa
+    WHERE id = NEW.sessao_caixa_id
+    FOR UPDATE;
+
+    IF v_fechada_em IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'O caixa já está fechado.';
+    END IF;
+
+    SELECT COALESCE(SUM(pg.valor - pg.troco), 0) INTO v_dinheiro_vendas
+    FROM pagamento pg
+    JOIN venda v ON v.id = pg.venda_id
+    WHERE v.sessao_caixa_id = NEW.sessao_caixa_id
+      AND v.status = 'FINALIZADA'
+      AND pg.forma = 'DINHEIRO';
+
+    SELECT COALESCE(SUM(valor), 0) INTO v_total_sangrias
+    FROM sangria_caixa
+    WHERE sessao_caixa_id = NEW.sessao_caixa_id;
+
+    SET v_disponivel = v_abertura + v_dinheiro_vendas - v_total_sangrias;
+
+    IF NEW.valor > v_disponivel THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Não há dinheiro suficiente na gaveta para esta sangria.';
+    END IF;
+END$$
+
+CREATE TRIGGER tg_sangria_sem_update BEFORE UPDATE ON sangria_caixa
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Sangrias não podem ser alteradas.';
+END$$
+
+CREATE TRIGGER tg_sangria_sem_delete BEFORE DELETE ON sangria_caixa
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Sangrias não podem ser apagadas.';
+END$$
 
 DELIMITER ;
 
@@ -1089,10 +1151,12 @@ SELECT s.id AS sessao_caixa_id,
        s.aberta_em,
        s.fechada_em,
        s.valor_abertura,
-       COALESCE(d.dinheiro_liquido, 0)                    AS dinheiro_das_vendas,
-       s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) AS dinheiro_esperado,
-       s.valor_fechamento_informado                       AS dinheiro_contado,
-       s.valor_fechamento_informado - (s.valor_abertura + COALESCE(d.dinheiro_liquido, 0)) AS diferenca
+       COALESCE(d.dinheiro_liquido, 0)                                                  AS dinheiro_das_vendas,
+       COALESCE(sg.total_sangrias, 0)                                                   AS sangrias,
+       s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) - COALESCE(sg.total_sangrias, 0) AS dinheiro_esperado,
+       s.valor_fechamento_informado                                                     AS dinheiro_contado,
+       s.valor_fechamento_informado
+         - (s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) - COALESCE(sg.total_sangrias, 0)) AS diferenca
 FROM sessao_caixa s
 JOIN caixa cx ON cx.id = s.caixa_id
 LEFT JOIN (
@@ -1101,7 +1165,12 @@ LEFT JOIN (
     JOIN venda v ON v.id = pg.venda_id
     WHERE pg.forma = 'DINHEIRO' AND v.status = 'FINALIZADA'
     GROUP BY v.sessao_caixa_id
-) d ON d.sessao_caixa_id = s.id;
+) d ON d.sessao_caixa_id = s.id
+LEFT JOIN (
+    SELECT sessao_caixa_id, SUM(valor) AS total_sangrias
+    FROM sangria_caixa
+    GROUP BY sessao_caixa_id
+) sg ON sg.sessao_caixa_id = s.id;
 
 -- Conferência: vendas cujo subtotal gravado não bate com a soma dos itens,
 -- ou cujo pagamento (descontado o troco) não bate com o total.
@@ -1142,4 +1211,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-05b_pedidos_de_compra.sql'),
     ('2026-12-09_clientes_e_devolucoes.sql'),
     ('2026-12-11_dados_fiscais.sql'),
-    ('2026-12-12_pdv.sql');
+    ('2026-12-12_pdv.sql'),
+    ('2026-12-13_sangria_caixa.sql');

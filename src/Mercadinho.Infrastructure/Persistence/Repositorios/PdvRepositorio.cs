@@ -40,6 +40,23 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
         return new ResumoDaSessao(quantas, total, porForma.ToDictionary(x => x.Forma, x => x.Liquido));
     }
 
+    public async Task<decimal> TotalSangriasAsync(Guid sessaoId, CancellationToken ct) =>
+        await db.SangriasDeCaixa
+            .Where(s => s.SessaoDeCaixaId == sessaoId)
+            .SumAsync(s => (decimal?)s.Valor, ct) ?? 0m;
+
+    public Task<List<SangriaDto>> SangriasAsync(Guid sessaoId, CancellationToken ct) =>
+        (from s in db.SangriasDeCaixa.AsNoTracking()
+         where s.SessaoDeCaixaId == sessaoId
+         join u in db.Usuarios on s.UsuarioId equals u.Id into ju
+         from u in ju.DefaultIfEmpty()
+         orderby s.OcorridaEm descending
+         select new SangriaDto(s.Id, s.Valor, s.Motivo, u == null ? "" : u.Nome, s.OcorridaEm))
+        .ToListAsync(ct);
+
+    public async Task<string> NomeDoUsuarioAsync(Guid usuarioId, CancellationToken ct) =>
+        await db.Usuarios.Where(u => u.Id == usuarioId).Select(u => u.Nome).FirstOrDefaultAsync(ct) ?? "";
+
     public async Task<List<VendaDoTurnoDto>> VendasAsync(Guid sessaoId, CancellationToken ct)
     {
         var lista = await (from v in db.Vendas.AsNoTracking().Include(v => v.Pagamentos).Include(v => v.Itens)
@@ -53,6 +70,7 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
     }
 
     public void Adicionar(SessaoDeCaixa sessao) => db.SessoesDeCaixa.Add(sessao);
+    public void Adicionar(SangriaDeCaixa sangria) => db.SangriasDeCaixa.Add(sangria);
     public void Adicionar(Venda venda) => db.Vendas.Add(venda);
 
     public async Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
@@ -61,7 +79,7 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
         if (!db.Database.IsRelational())
             return await acao();
         await using var transacao = await db.Database.BeginTransactionAsync(ct);
-        // Primeiro o turno: o fechamento (UPDATE na mesma linha) espera esta venda.
+        // Primeiro o turno: o fechamento e a sangria esperam a operação em andamento.
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT id FROM sessao_caixa WHERE id = {sessaoId.ToString()} FOR UPDATE", ct);
         // Sempre na mesma ordem: duas vendas com os mesmos produtos esperam uma

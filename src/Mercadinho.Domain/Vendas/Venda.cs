@@ -8,10 +8,22 @@ namespace Mercadinho.Domain.Vendas;
 
 /// <summary>Como o cliente pagou. Os nomes do ENUM da tabela pagamento.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<FormaDePagamento>))]
-public enum FormaDePagamento { Dinheiro, Pix, Debito, Credito, Vale }
+public enum FormaDePagamento
+{
+    Dinheiro,
+    Pix,
+    Debito,
+    Credito,
+    Vale,
+}
 
 /// <summary>Situação da venda na tabela venda (ABERTA, FINALIZADA, CANCELADA).</summary>
-public enum StatusDaVenda { Aberta, Finalizada, Cancelada }
+public enum StatusDaVenda
+{
+    Aberta,
+    Finalizada,
+    Cancelada,
+}
 
 /// <summary>Valores em dinheiro do caixa: nunca negativos, no máximo dois centavos de casas.</summary>
 internal static class ValoresDoCaixa
@@ -26,6 +38,13 @@ internal static class ValoresDoCaixa
             throw new ArgumentException($"O {nome} passa do máximo (R$ 1.000.000,00).", campo);
         if (decimal.Round(valor, 2) != valor)
             throw new ArgumentException($"Use no máximo dois centavos de casas no {nome}.", campo);
+    }
+
+    public static void ConferirPositivo(decimal valor, string campo, string nome)
+    {
+        if (valor <= 0)
+            throw new ArgumentException($"O {nome} precisa ser maior que zero.", campo);
+        Conferir(valor, campo, nome);
     }
 }
 
@@ -70,6 +89,58 @@ public class SessaoDeCaixa
         FechadaPor = usuarioId;
         // O banco exige fechada_em >= aberta_em (relógio que voltou não quebra o fechamento).
         FechadaEm = quando < AbertaEm ? AbertaEm : quando;
+    }
+}
+
+/// <summary>
+/// Retirada de dinheiro da gaveta durante o turno aberto (ex.: depósito, pagamento
+/// de entrega). Espelha a tabela <c>sangria_caixa</c> (imutável após gravar).
+/// </summary>
+public class SangriaDeCaixa
+{
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    public const int TamanhoMaximoDoMotivo = 200;
+
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+    public Guid SessaoDeCaixaId { get; private set; }
+    public Guid UsuarioId { get; private set; }
+    public decimal Valor { get; private set; }
+    public string Motivo { get; private set; } = "";
+    public DateTime OcorridaEm { get; private set; }
+
+    private SangriaDeCaixa() { }
+
+    public SangriaDeCaixa(
+        SessaoDeCaixa sessao,
+        decimal valor,
+        string motivo,
+        decimal dinheiroDisponivel,
+        Guid usuarioId,
+        DateTime quando)
+    {
+        if (!sessao.Aberta)
+            throw new InvalidOperationException("O caixa já está fechado.");
+        ValoresDoCaixa.ConferirPositivo(valor, nameof(valor), "valor da sangria");
+
+        var limpo = (motivo ?? "").Trim();
+        if (limpo.Length == 0)
+            throw new ArgumentException("Informe o motivo da sangria.", nameof(motivo));
+        if (limpo.Length > TamanhoMaximoDoMotivo)
+            throw new ArgumentException(
+                $"O motivo da sangria pode ter no máximo {TamanhoMaximoDoMotivo} caracteres.",
+                nameof(motivo));
+
+        if (valor > dinheiroDisponivel)
+            throw new ArgumentException(
+                string.Create(Br, $"Só há R$ {Math.Max(dinheiroDisponivel, 0):N2} em dinheiro na gaveta."),
+                nameof(valor));
+
+        SessaoDeCaixaId = sessao.Id;
+        UsuarioId = usuarioId;
+        Valor = valor;
+        Motivo = limpo;
+        OcorridaEm = quando < sessao.AbertaEm ? sessao.AbertaEm : quando;
     }
 }
 

@@ -25,7 +25,17 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
     public Task<FechamentoDeCaixaDto> Fechar(FecharCaixaRequest dados, CancellationToken ct) =>
         servico.FecharCaixaAsync(dados, usuario.IdObrigatorio(), ct);
 
-    /// <summary>Relatório de vendas do turno aberto, ao sair do caixa.</summary>
+    /// <summary>Registra uma retirada de dinheiro da gaveta durante o turno aberto.</summary>
+    [HttpPost("caixa/sangrias")]
+    public Task<SangriaDto> RegistrarSangria(RegistrarSangriaRequest dados, CancellationToken ct) =>
+        servico.RegistrarSangriaAsync(dados, usuario.IdObrigatorio(), ct);
+
+    /// <summary>Sangrias registradas no turno aberto, da mais nova para a mais antiga.</summary>
+    [HttpGet("caixa/sangrias")]
+    public Task<List<SangriaDto>> Sangrias(CancellationToken ct) =>
+        servico.SangriasDoTurnoAsync(ct);
+
+    /// <summary>Relatório de vendas e sangrias do turno aberto, ao sair do caixa.</summary>
     [HttpGet("caixa/relatorio")]
     public Task<RelatorioDoTurnoDto> Relatorio(CancellationToken ct) => servico.RelatorioDoTurnoAsync(ct);
 

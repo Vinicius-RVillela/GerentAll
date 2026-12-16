@@ -27,6 +27,8 @@ class SessaoDeCaixa {
     required this.valorAbertura,
     required this.vendas,
     required this.totalVendido,
+    this.totalSangrias = 0,
+    this.dinheiroDisponivel = 0,
   });
 
   final String id;
@@ -35,6 +37,8 @@ class SessaoDeCaixa {
   final double valorAbertura;
   final int vendas;
   final double totalVendido;
+  final double totalSangrias;
+  final double dinheiroDisponivel;
 
   factory SessaoDeCaixa.fromJson(Map<String, dynamic> j) => SessaoDeCaixa(
     id: j['id'] as String,
@@ -43,6 +47,33 @@ class SessaoDeCaixa {
     valorAbertura: (j['valorAbertura'] as num).toDouble(),
     vendas: j['vendas'] as int,
     totalVendido: (j['totalVendido'] as num).toDouble(),
+    totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
+    dinheiroDisponivel: (j['dinheiroDisponivel'] as num?)?.toDouble() ?? 0,
+  );
+}
+
+/// Uma retirada de dinheiro da gaveta durante o turno.
+class SangriaDoCaixa {
+  const SangriaDoCaixa({
+    required this.id,
+    required this.valor,
+    required this.motivo,
+    required this.usuario,
+    required this.ocorridaEm,
+  });
+
+  final String id;
+  final double valor;
+  final String motivo;
+  final String usuario;
+  final DateTime ocorridaEm;
+
+  factory SangriaDoCaixa.fromJson(Map<String, dynamic> j) => SangriaDoCaixa(
+    id: j['id'] as String,
+    valor: (j['valor'] as num).toDouble(),
+    motivo: j['motivo'] as String,
+    usuario: j['usuario'] as String,
+    ocorridaEm: DateTime.parse(j['ocorridaEm'] as String).toLocal(),
   );
 }
 
@@ -56,6 +87,7 @@ class FechamentoDeCaixa {
     required this.dinheiroEsperado,
     required this.valorContado,
     required this.diferenca,
+    this.totalSangrias = 0,
   });
 
   final String caixa;
@@ -65,6 +97,7 @@ class FechamentoDeCaixa {
   final double dinheiroEsperado;
   final double valorContado;
   final double diferenca;
+  final double totalSangrias;
 
   factory FechamentoDeCaixa.fromJson(Map<String, dynamic> j) => FechamentoDeCaixa(
     caixa: j['caixa'] as String,
@@ -77,6 +110,7 @@ class FechamentoDeCaixa {
     dinheiroEsperado: (j['dinheiroEsperado'] as num).toDouble(),
     valorContado: (j['valorContado'] as num).toDouble(),
     diferenca: (j['diferenca'] as num).toDouble(),
+    totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
   );
 }
 
@@ -126,6 +160,8 @@ class RelatorioDoTurno {
     required this.porForma,
     required this.dinheiroEsperado,
     required this.lista,
+    this.totalSangrias = 0,
+    this.sangrias = const [],
   });
 
   final String caixa;
@@ -137,6 +173,8 @@ class RelatorioDoTurno {
   final Map<FormaDePagamento, double> porForma;
   final double dinheiroEsperado;
   final List<VendaDoTurno> lista;
+  final double totalSangrias;
+  final List<SangriaDoCaixa> sangrias;
 
   factory RelatorioDoTurno.fromJson(Map<String, dynamic> j) => RelatorioDoTurno(
     caixa: j['caixa'] as String,
@@ -151,9 +189,14 @@ class RelatorioDoTurno {
     },
     dinheiroEsperado: (j['dinheiroEsperado'] as num).toDouble(),
     lista: [for (final v in j['lista'] as List<dynamic>) VendaDoTurno.fromJson(v as Map<String, dynamic>)],
+    totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
+    sangrias: [
+      for (final s in (j['sangrias'] as List<dynamic>? ?? const []))
+        SangriaDoCaixa.fromJson(s as Map<String, dynamic>),
+    ],
   );
 
-  /// As linhas da planilha (CSV): o resumo e depois cada venda.
+   /// As linhas da planilha (CSV): o resumo e depois cada venda.
   List<List<Object?>> paraPlanilha() => [
     ['Relatório de vendas do turno', caixa],
     ['Aberto em', _dataHora(abertaEm)],

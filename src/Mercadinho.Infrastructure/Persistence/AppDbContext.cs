@@ -32,6 +32,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<Devolucao> Devolucoes => Set<Devolucao>();
     public DbSet<PedidoDeCompra> Pedidos => Set<PedidoDeCompra>();
     public DbSet<SessaoDeCaixa> SessoesDeCaixa => Set<SessaoDeCaixa>();
+    public DbSet<SangriaDeCaixa> SangriasDeCaixa => Set<SangriaDeCaixa>();
     public DbSet<Venda> Vendas => Set<Venda>();
 
     internal DbSet<LinhaDoHistorico> Historico => Set<LinhaDoHistorico>();

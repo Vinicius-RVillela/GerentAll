@@ -1,4 +1,8 @@
+// Copyright 2026 Vinícius Ribeiro Villela
+// SPDX-License-Identifier: Apache-2.0
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/fiscal.dart';
@@ -10,9 +14,13 @@ import '../versao.dart';
 import '../widgets/fundo.dart';
 import 'aparencia_opcoes.dart';
 import 'atualizacao_dialogo.dart';
-import 'conectar_celular_dialogo.dart';
 import 'banco_de_dados_dialogo.dart';
+import 'conectar_celular_dialogo.dart';
 import 'loja_dialogo.dart';
+
+const _linkDoCodigo = 'https://github.com/Vinicius-RVillela/GerentAll';
+const _linkDaLicenca = 'https://www.apache.org/licenses/LICENSE-2.0';
+const _copyright = '© 2026 Vinícius Ribeiro Villela';
 
 /// Dados da loja, servidor, versões, banco de dados (Admin), privacidade e LGPD, e troca de servidor.
 class ConfiguracoesTela extends StatefulWidget {
@@ -92,7 +100,8 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
   Future<void> _trocarServidor() async {
     final trocou = await showDialog<bool>(
       context: context,
-      builder: (_) => TrocarServidorDialogo(api: widget.api, servidor: widget.servidor),
+      builder: (_) =>
+          TrocarServidorDialogo(api: widget.api, servidor: widget.servidor),
     );
     if (trocou == true) widget.aoTrocarServidor();
   }
@@ -101,6 +110,13 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
     showDialog<void>(
       context: context,
       builder: (_) => DocumentoDialogo(titulo: titulo, secoes: secoes),
+    );
+  }
+
+  void _abrirLicencaECreditos() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => const _LicencaDialogo(),
     );
   }
 
@@ -113,11 +129,17 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
       children: [
-        Text('Configurações',
-            style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+        Text(
+          'Configurações',
+          style: tema.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text('Aparência, loja, servidor, versão do programa e privacidade',
-            style: TextStyle(color: cores.textoSuave)),
+        Text(
+          'Aparência, loja, servidor, versão do programa e privacidade',
+          style: TextStyle(color: cores.textoSuave),
+        ),
         const SizedBox(height: 18),
         Wrap(
           spacing: 14,
@@ -130,26 +152,45 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                 if (!_lojaCarregada)
                   const _Linha('Loja', 'Carregando…')
                 else if (_loja == null)
-                  Text('Ainda não cadastrados. O resumo fiscal dos fornecedores precisa da UF e do município.',
-                      style: TextStyle(color: cores.textoSuave, height: 1.4))
+                  Text(
+                    'Ainda não cadastrados. O resumo fiscal dos fornecedores precisa da UF e do município.',
+                    style: TextStyle(color: cores.textoSuave, height: 1.4),
+                  )
                 else ...[
                   _Linha('Nome', _loja!.nome),
-                  _Linha('Local', [?_loja!.municipio, ?_loja!.uf].join(' / ').ifEmpty('Não informado')),
+                  _Linha(
+                    'Local',
+                    [
+                      ?_loja!.municipio,
+                      ?_loja!.uf,
+                    ].join(' / ').ifEmpty('Não informado'),
+                  ),
                   _Linha('Regime', _loja!.regime?.rotulo ?? 'Não informado'),
-                  _Linha('Inscrição estadual', _loja!.inscricaoEstadual ?? 'Não informada'),
+                  _Linha(
+                    'Inscrição estadual',
+                    _loja!.inscricaoEstadual ?? 'Não informada',
+                  ),
                   _Linha(
                     'NFC-e',
                     _loja!.pendenciasNfce.isEmpty
                         ? 'Pronta (${_loja!.ambienteNfce.rotulo.toLowerCase()})'
                         : 'Faltam ${_loja!.pendenciasNfce.length} dados',
-                    cor: _loja!.pendenciasNfce.isEmpty ? null : tema.colorScheme.error,
+                    cor: _loja!.pendenciasNfce.isEmpty
+                        ? null
+                        : tema.colorScheme.error,
                   ),
                   if (_loja!.pendenciasNfce.isNotEmpty)
                     Padding(
                       key: const Key('pendenciasNfce'),
                       padding: const EdgeInsets.only(top: 2, bottom: 4),
-                      child: Text(_loja!.pendenciasNfce.join('\n'),
-                          style: TextStyle(color: cores.textoSuave, fontSize: 12, height: 1.4)),
+                      child: Text(
+                        _loja!.pendenciasNfce.join('\n'),
+                        style: TextStyle(
+                          color: cores.textoSuave,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
                     ),
                   _Linha(
                     'Imposto · cartão · fixas',
@@ -172,7 +213,10 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
               icone: Icons.dns_outlined,
               titulo: 'Servidor',
               children: [
-                _Linha('Conectado a', teste ? 'Servidor de teste' : 'Servidor principal'),
+                _Linha(
+                  'Conectado a',
+                  teste ? 'Servidor de teste' : 'Servidor principal',
+                ),
                 _Linha('Endereço', widget.api.baseUrl),
                 _Linha(
                   'Situação',
@@ -203,7 +247,8 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                         key: const Key('conectarCelular'),
                         onPressed: () => showDialog<void>(
                           context: context,
-                          builder: (_) => ConectarCelularDialogo(api: widget.api),
+                          builder: (_) =>
+                              ConectarCelularDialogo(api: widget.api),
                         ),
                         icon: const Icon(Icons.qr_code_2, size: 18),
                         label: const Text('Conectar celular'),
@@ -219,24 +264,68 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                 _Linha('Versão do programa', versaoDoApp),
                 _Linha(
                   'Versão da API',
-                  _online == null ? 'Verificando…' : (_versaoApi ?? 'Indisponível'),
+                  _online == null
+                      ? 'Verificando…'
+                      : (_versaoApi ?? 'Indisponível'),
                 ),
                 if (_ambiente != null) _Linha('Ambiente da API', _ambiente!),
-                _Linha('Usuário', '${widget.sessao.nome} (${widget.sessao.perfil})'),
+                _Linha(
+                  'Usuário',
+                  '${widget.sessao.nome} (${widget.sessao.perfil})',
+                ),
+                const _Linha('Desenvolvido por', 'Vinícius Ribeiro Villela'),
+                const _Linha('Copyright', _copyright),
+                const _Linha('Código-fonte', _linkDoCodigo),
+                const _Linha('Licença', 'Apache 2.0 ($_linkDaLicenca)'),
+                const _Linha(
+                  'Contato',
+                  'https://www.linkedin.com/in/vinicius-ribeiro-villela-b2364341a/',
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const Key('copiarLink'),
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          const ClipboardData(text: _linkDoCodigo),
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Link copiado.')),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Copiar link do código'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('verLicencaECreditos'),
+                      onPressed: _abrirLicencaECreditos,
+                      icon: const Icon(Icons.gavel_outlined, size: 18),
+                      label: const Text('Licença e créditos'),
+                    ),
+                  ],
+                ),
                 if (widget.sessao.ehAdministrador) ...[
                   const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Tooltip(
-                      message: _online == true ? '' : 'A API precisa estar no ar',
+                      message: _online == true
+                          ? ''
+                          : 'A API precisa estar no ar',
                       child: OutlinedButton.icon(
                         key: const Key('procurarAtualizacoes'),
                         onPressed: _online == true
                             ? () => showDialog<void>(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (_) => AtualizacaoDialogo(api: widget.api),
-                                )
+                                context: context,
+                                barrierDismissible: false,
+                                builder: (_) =>
+                                    AtualizacaoDialogo(api: widget.api),
+                              )
                             : null,
                         icon: const Icon(Icons.system_update_alt, size: 18),
                         label: const Text('Procurar atualizações'),
@@ -260,15 +349,18 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Tooltip(
-                      message: _online == true ? '' : 'A API precisa estar no ar',
+                      message: _online == true
+                          ? ''
+                          : 'A API precisa estar no ar',
                       child: OutlinedButton.icon(
                         key: const Key('abrirBancoDeDados'),
                         onPressed: _online == true
                             ? () => showDialog<void>(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (_) => BancoDeDadosDialogo(api: widget.api),
-                                )
+                                context: context,
+                                barrierDismissible: false,
+                                builder: (_) =>
+                                    BancoDeDadosDialogo(api: widget.api),
+                              )
                             : null,
                         icon: const Icon(Icons.backup_outlined, size: 18),
                         label: const Text('Backup e restauração'),
@@ -292,21 +384,26 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                   runSpacing: 8,
                   children: [
                     OutlinedButton.icon(
-                      onPressed: () =>
-                          _abrirDocumento('Política de privacidade', politicaDePrivacidade),
+                      onPressed: () => _abrirDocumento(
+                        'Política de privacidade',
+                        politicaDePrivacidade,
+                      ),
                       icon: const Icon(Icons.shield_outlined, size: 18),
                       label: const Text('Política de privacidade'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => _abrirDocumento('Termos de uso', termosDeUso),
+                      onPressed: () =>
+                          _abrirDocumento('Termos de uso', termosDeUso),
                       icon: const Icon(Icons.description_outlined, size: 18),
                       label: const Text('Termos de uso'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('Atualizados em $dataDosTextos',
-                    style: TextStyle(color: cores.textoSuave, fontSize: 12)),
+                Text(
+                  'Atualizados em $dataDosTextos',
+                  style: TextStyle(color: cores.textoSuave, fontSize: 12),
+                ),
               ],
             ),
             // No fim: o botão "Aparência" da barra de cima abre o mesmo numa janela.
@@ -323,7 +420,11 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
 }
 
 class _Bloco extends StatelessWidget {
-  const _Bloco({required this.icone, required this.titulo, required this.children});
+  const _Bloco({
+    required this.icone,
+    required this.titulo,
+    required this.children,
+  });
 
   final IconData icone;
   final String titulo;
@@ -342,8 +443,12 @@ class _Bloco extends StatelessWidget {
               children: [
                 Icon(icone, size: 20, color: Paleta.destaque),
                 const SizedBox(width: 8),
-                Text(titulo,
-                    style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Text(
+                  titulo,
+                  style: tema.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -388,7 +493,11 @@ class _Linha extends StatelessWidget {
 
 /// Mostra a política de privacidade ou os termos de uso.
 class DocumentoDialogo extends StatelessWidget {
-  const DocumentoDialogo({super.key, required this.titulo, required this.secoes});
+  const DocumentoDialogo({
+    super.key,
+    required this.titulo,
+    required this.secoes,
+  });
 
   final String titulo;
   final List<Secao> secoes;
@@ -410,8 +519,12 @@ class DocumentoDialogo extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(titulo,
-                        style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                    child: Text(
+                      titulo,
+                      style: tema.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Fechar',
@@ -420,19 +533,123 @@ class DocumentoDialogo extends StatelessWidget {
                   ),
                 ],
               ),
-              Text('Atualizado em $dataDosTextos',
-                  style: TextStyle(color: cores.textoSuave, fontSize: 12)),
+              Text(
+                'Atualizado em $dataDosTextos',
+                style: TextStyle(color: cores.textoSuave, fontSize: 12),
+              ),
               const SizedBox(height: 12),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.only(right: 10),
                   children: [
                     for (final secao in secoes) ...[
-                      Text(secao.titulo,
-                          style: tema.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800, color: Paleta.destaque)),
+                      Text(
+                        secao.titulo,
+                        style: tema.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: Paleta.destaque,
+                        ),
+                      ),
                       const SizedBox(height: 4),
-                      SelectableText(secao.texto, style: const TextStyle(height: 1.45)),
+                      SelectableText(
+                        secao.texto,
+                        style: const TextStyle(height: 1.45),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Mostra autoria, copyright e obrigações de atribuição da Licença Apache 2.0.
+class _LicencaDialogo extends StatelessWidget {
+  const _LicencaDialogo();
+
+  static const _secoes = <(String, String)>[
+    (
+      'Autoria original',
+      'GerentAll\n'
+          '$_copyright.\n\n'
+          'Este software foi desenvolvido originalmente por Vinícius Ribeiro Villela.\n'
+          'Código-fonte oficial: $_linkDoCodigo',
+    ),
+    (
+      'Licença Apache 2.0',
+      'Distribuído sob a Licença Apache, Versão 2.0 ($_linkDaLicenca).\n\n'
+          'O uso comercial, a modificação e a redistribuição são permitidos, desde '
+          'que sejam preservados:\n'
+          '• A cópia integral da Licença Apache 2.0;\n'
+          '• Os avisos de copyright e atribuição presentes no arquivo NOTICE e no código-fonte;\n'
+          '• A indicação clara de eventuais alterações feitas nos arquivos originais.',
+    ),
+    (
+      'Nome e marca',
+      'A Licença Apache 2.0 não concede direitos sobre o nome comercial ou '
+          'a identidade visual "GerentAll", exceto para fins razoáveis de '
+          'atribuição da origem do software.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 540),
+        child: Painel(
+          padding: const EdgeInsets.fromLTRB(28, 18, 18, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Licença e créditos',
+                      style: tema.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Fechar',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              Text(
+                _copyright,
+                style: TextStyle(color: cores.textoSuave, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(right: 10),
+                  children: [
+                    for (final (titulo, texto) in _secoes) ...[
+                      Text(
+                        titulo,
+                        style: tema.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: Paleta.destaque,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        texto,
+                        style: const TextStyle(height: 1.45),
+                      ),
                       const SizedBox(height: 16),
                     ],
                   ],
@@ -449,7 +666,11 @@ class DocumentoDialogo extends StatelessWidget {
 /// Escolhe outro servidor. Ao confirmar, salva a escolha e devolve true:
 /// a tela de Configurações encerra a sessão e o app pede login de novo.
 class TrocarServidorDialogo extends StatefulWidget {
-  const TrocarServidorDialogo({super.key, required this.api, required this.servidor});
+  const TrocarServidorDialogo({
+    super.key,
+    required this.api,
+    required this.servidor,
+  });
 
   final ApiCliente api;
   final PreferenciasDeServidor servidor;
@@ -488,7 +709,9 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
     if (!mounted) return;
     setState(() {
       _testando = false;
-      _resultado = ok ? 'A API respondeu.' : 'A API não respondeu nesse endereço.';
+      _resultado = ok
+          ? 'A API respondeu.'
+          : 'A API não respondeu nesse endereço.';
     });
   }
 
@@ -526,8 +749,12 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
               Row(
                 children: [
                   Expanded(
-                    child: Text('Trocar servidor',
-                        style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                    child: Text(
+                      'Trocar servidor',
+                      style: tema.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Fechar',
@@ -552,7 +779,10 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
                       showSelectedIcon: false,
                       segments: const [
                         ButtonSegment(value: false, label: Text('Principal')),
-                        ButtonSegment(value: true, label: Text('Servidor de teste')),
+                        ButtonSegment(
+                          value: true,
+                          label: Text('Servidor de teste'),
+                        ),
                       ],
                       selected: {_teste},
                       onSelectionChanged: (s) => setState(() {
@@ -574,15 +804,26 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
                         ),
                       )
                     else
-                      Text('Endereço: $urlPrincipal', style: TextStyle(color: cores.textoSuave)),
+                      Text(
+                        'Endereço: $urlPrincipal',
+                        style: TextStyle(color: cores.textoSuave),
+                      ),
                     if (_teste && semCriptografia(_url.text)) ...[
                       const SizedBox(height: 6),
-                      Text(mensagemSemCriptografia,
-                          style: TextStyle(color: tema.colorScheme.error, fontSize: 12)),
+                      Text(
+                        mensagemSemCriptografia,
+                        style: TextStyle(
+                          color: tema.colorScheme.error,
+                          fontSize: 12,
+                        ),
+                      ),
                     ],
                     if (_erro != null) ...[
                       const SizedBox(height: 8),
-                      Text(_erro!, style: TextStyle(color: tema.colorScheme.error)),
+                      Text(
+                        _erro!,
+                        style: TextStyle(color: tema.colorScheme.error),
+                      ),
                     ],
                     const SizedBox(height: 6),
                     Row(
@@ -594,8 +835,13 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
                         ),
                         if (_resultado != null)
                           Flexible(
-                            child: Text(_resultado!,
-                                style: TextStyle(color: cores.textoSuave, fontSize: 12)),
+                            child: Text(
+                              _resultado!,
+                              style: TextStyle(
+                                color: cores.textoSuave,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -604,7 +850,9 @@ class _TrocarServidorDialogoState extends State<TrocarServidorDialogo> {
                       onPressed: _confirmar,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(46),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       child: const Text('Trocar e entrar de novo'),
                     ),
@@ -623,4 +871,5 @@ extension on String {
   String ifEmpty(String outro) => isEmpty ? outro : this;
 }
 
-String _pct(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',').replaceFirst(RegExp(r',?0+$'), '')}%';
+String _pct(double v) =>
+    '${v.toStringAsFixed(2).replaceAll('.', ',').replaceFirst(RegExp(r',?0+$'), '')}%';

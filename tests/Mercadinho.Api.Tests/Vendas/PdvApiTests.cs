@@ -293,9 +293,58 @@ public class PdvApiTests : IDisposable
         using var anonimo = _app.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonimo.GetAsync("/api/pdv/caixa")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonimo.PostAsJsonAsync("/api/pdv/caixa/sangrias", new RegistrarSangriaRequest(10m, "Teste"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
             (await anonimo.PostAsJsonAsync("/api/pdv/cliente", new ClienteDoPdvRequest("K7QM", null))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await anonimo.PostAsJsonAsync("/api/pdv/leitor", new LeituraDoCelularRequest("1"))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonimo.GetAsync("/api/pdv/leitor?depois=0")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sangria_desconta_do_dinheiro_da_gaveta_e_bloqueia_acima_do_disponivel()
+    {
+        var cafe = await Produto("Café 500g", Unidade.UN, 20m, 10);
+
+        // Caixa fechado: não faz sangria.
+        var fechada = await _caixa.PostAsJsonAsync("/api/pdv/caixa/sangrias",
+            new RegistrarSangriaRequest(10m, "Depósito"));
+        Assert.Equal(HttpStatusCode.Conflict, fechada.StatusCode);
+
+        var aberta = await Ok<SessaoDeCaixaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/abrir", new AbrirCaixaRequest(100m)));
+        Assert.Equal((0m, 100m), (aberta.TotalSangrias, aberta.DinheiroDisponivel));
+
+        // Vende 1 café no Pix (20) e 1 café no Dinheiro (20) -> dinheiro na gaveta = 120.
+        await Ok<VendaFinalizadaDto>(_caixa.PostAsJsonAsync("/api/pdv/vendas", new NovaVendaRequest(null,
+            [new ItemDaVendaRequest(cafe.Id, 1)], [new PagamentoRequest(FormaDePagamento.Pix, 20m)])));
+        await Ok<VendaFinalizadaDto>(_caixa.PostAsJsonAsync("/api/pdv/vendas", new NovaVendaRequest(null,
+            [new ItemDaVendaRequest(cafe.Id, 1)], [new PagamentoRequest(FormaDePagamento.Dinheiro, 20m)])));
+
+        // Tenta sangrar 125 (acima dos 120 disponíveis em dinheiro; os 20 do Pix não contam).
+        var excesso = await _caixa.PostAsJsonAsync("/api/pdv/caixa/sangrias",
+            new RegistrarSangriaRequest(125m, "Depósito bancário"));
+        Assert.Equal(HttpStatusCode.BadRequest, excesso.StatusCode);
+        Assert.Equal("Só há R$ 120,00 em dinheiro na gaveta.", await Detalhe(excesso));
+
+        // Sangra R$ 50,00 -> sobra R$ 70,00 na gaveta.
+        var sangria = await Ok<SangriaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/sangrias",
+            new RegistrarSangriaRequest(50m, "Depósito bancário")));
+        Assert.Equal((50m, "Depósito bancário", "Operadora do caixa"),
+            (sangria.Valor, sangria.Motivo, sangria.Usuario));
+
+        var sessaoAtual = await Ok<SessaoDeCaixaDto>(_caixa.GetAsync("/api/pdv/caixa"));
+        Assert.Equal((50m, 70m), (sessaoAtual.TotalSangrias, sessaoAtual.DinheiroDisponivel));
+
+        var listaSangrias = await Ok<List<SangriaDto>>(_caixa.GetAsync("/api/pdv/caixa/sangrias"));
+        Assert.Single(listaSangrias);
+
+        var relatorio = await Ok<RelatorioDoTurnoDto>(_caixa.GetAsync("/api/pdv/caixa/relatorio"));
+        Assert.Equal((50m, 70m), (relatorio.TotalSangrias, relatorio.DinheiroEsperado));
+        Assert.Single(relatorio.Sangrias!);
+
+        // Fecha contando R$ 70,00 exatos -> diferença zero.
+        var fechamento = await Ok<FechamentoDeCaixaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/fechar",
+            new FecharCaixaRequest(70m)));
+        Assert.Equal((70m, 0m, 50m), (fechamento.DinheiroEsperado, fechamento.Diferenca, fechamento.TotalSangrias));
     }
 }

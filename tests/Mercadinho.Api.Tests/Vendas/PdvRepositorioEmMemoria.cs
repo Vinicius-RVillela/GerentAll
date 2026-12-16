@@ -8,6 +8,7 @@ namespace Mercadinho.Api.Tests.Vendas;
 public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdvRepositorio
 {
     public readonly List<SessaoDeCaixa> Sessoes = [];
+    public readonly List<SangriaDeCaixa> Sangrias = [];
     public readonly List<Venda> Vendas = [];
 
     public Task<(byte Id, string Nome)> CaixaAsync(CancellationToken ct) => Task.FromResult(((byte)1, "Caixa 1"));
@@ -23,8 +24,23 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
                 .ToDictionary(g => g.Key, g => g.Sum(p => p.Valor - p.Troco))));
     }
 
+    /// <summary>Nome dos usuários por id (o "join" que o banco faria).</summary>
+    public Func<Guid, string?> NomeDoUsuario { get; set; } = _ => "Operadora do caixa";
+
     /// <summary>Nome dos clientes por id (o "join" que o banco faria).</summary>
     public Func<Guid, string?> NomeDoCliente { get; set; } = _ => null;
+
+    public Task<decimal> TotalSangriasAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Sangrias.Where(s => s.SessaoDeCaixaId == sessaoId).Sum(s => s.Valor));
+
+    public Task<List<SangriaDto>> SangriasAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Sangrias.Where(s => s.SessaoDeCaixaId == sessaoId)
+            .OrderByDescending(s => s.OcorridaEm)
+            .Select(s => new SangriaDto(s.Id, s.Valor, s.Motivo, NomeDoUsuario(s.UsuarioId) ?? "", s.OcorridaEm))
+            .ToList());
+
+    public Task<string> NomeDoUsuarioAsync(Guid usuarioId, CancellationToken ct) =>
+        Task.FromResult(NomeDoUsuario(usuarioId) ?? "");
 
     public Task<List<VendaDoTurnoDto>> VendasAsync(Guid sessaoId, CancellationToken ct) =>
         Task.FromResult(Vendas.Where(v => v.SessaoDeCaixaId == sessaoId && v.Status == StatusDaVenda.Finalizada)
@@ -33,6 +49,8 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
             .ToList());
 
     public void Adicionar(SessaoDeCaixa sessao) => Sessoes.Add(sessao);
+
+    public void Adicionar(SangriaDeCaixa sangria) => Sangrias.Add(sangria);
 
     public void Adicionar(Venda venda)
     {

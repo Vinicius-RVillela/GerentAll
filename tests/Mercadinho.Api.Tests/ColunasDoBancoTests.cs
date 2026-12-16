@@ -52,6 +52,7 @@ public partial class ColunasDoBancoTests
     [InlineData(typeof(Produto), "produto")]
     [InlineData(typeof(Loja), "loja_config")]
     [InlineData(typeof(SessaoDeCaixa), "sessao_caixa")]
+    [InlineData(typeof(SangriaDeCaixa), "sangria_caixa")]
     [InlineData(typeof(Venda), "venda")]
     [InlineData(typeof(ItemDaVenda), "venda_item")]
     [InlineData(typeof(PagamentoDaVenda), "pagamento")]

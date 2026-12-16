@@ -143,4 +143,27 @@ public class VendaTests
         Assert.Throws<ArgumentException>(() => new SessaoDeCaixa(1, -1, Operador, Agora));
         Assert.Throws<ArgumentException>(() => new SessaoDeCaixa(1, 0.001m, Operador, Agora));
     }
+    [Fact]
+    public void Sangria_confere_valor_motivo_caixa_aberto_e_saldo_da_gaveta()
+    {
+        var sessao = new SessaoDeCaixa(1, 100m, Operador, Agora);
+        var sangria = new SangriaDeCaixa(sessao, 40m, "  Pagamento entrega  ", 100m, Operador, Agora.AddMinutes(-5));
+
+        Assert.Equal((sessao.Id, Operador, 40m, "Pagamento entrega", Agora),
+            (sangria.SessaoDeCaixaId, sangria.UsuarioId, sangria.Valor, sangria.Motivo, sangria.OcorridaEm));
+
+        Assert.Contains("maior que zero",
+            Assert.Throws<ArgumentException>(() => new SangriaDeCaixa(sessao, 0, "Motivo", 100m, Operador, Agora)).Message);
+        Assert.Throws<ArgumentException>(() => new SangriaDeCaixa(sessao, -10m, "Motivo", 100m, Operador, Agora));
+        Assert.Throws<ArgumentException>(() => new SangriaDeCaixa(sessao, 10.001m, "Motivo", 100m, Operador, Agora));
+        Assert.Contains("motivo",
+            Assert.Throws<ArgumentException>(() => new SangriaDeCaixa(sessao, 10m, "   ", 100m, Operador, Agora)).Message);
+        Assert.Contains("200",
+            Assert.Throws<ArgumentException>(() => new SangriaDeCaixa(sessao, 10m, new string('a', 201), 100m, Operador, Agora)).Message);
+        Assert.Contains("R$ 60,00",
+            Assert.Throws<ArgumentException>(() => new SangriaDeCaixa(sessao, 60.01m, "Depósito", 60m, Operador, Agora)).Message);
+
+        sessao.Fechar(60m, Operador, Agora);
+        Assert.Throws<InvalidOperationException>(() => new SangriaDeCaixa(sessao, 10m, "Depósito", 60m, Operador, Agora));
+    }
 }
