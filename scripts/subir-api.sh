@@ -101,7 +101,18 @@ esperar() {
 dotnet_do_codigo() {
   # O atalho não carrega o ~/.bashrc, onde costuma estar o PATH do dotnet
   # instalado pelo script da Microsoft (~/.dotnet): procura nos dois lugares.
+  # Usa o que tem o ASP.NET Core 10 (a API é net10.0). Outro dotnet no PATH
+  # (ex.: o .NET 11 do pacote do Arch, sem o ASP.NET Core) até compila, mas a
+  # API morre ao rodar com "framework missing" (código de saída 150).
   local d
+  for d in "$HOME/.dotnet/dotnet" "$(command -v dotnet || true)" /usr/share/dotnet/dotnet /usr/lib/dotnet/dotnet; do
+    [ -n "$d" ] && [ -x "$d" ] || continue
+    if "$d" --list-runtimes 2>/dev/null | grep -q '^Microsoft\.AspNetCore\.App 10\.'; then
+      echo "$d"
+      return
+    fi
+  done
+  # Nenhum com o ASP.NET Core 10: devolve o primeiro que achar (o erro aparece no log).
   d="$(command -v dotnet || true)"
   [ -z "$d" ] && [ -x "$HOME/.dotnet/dotnet" ] && d="$HOME/.dotnet/dotnet"
   echo "$d"
