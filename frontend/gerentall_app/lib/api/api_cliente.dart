@@ -392,17 +392,32 @@ class ApiCliente {
   Future<FechamentoDeCaixa> fecharCaixa(double valorContado) async => FechamentoDeCaixa.fromJson(
       await _enviar('POST', '/api/pdv/caixa/fechar', corpo: {'valorContado': valorContado}) as Map<String, dynamic>);
 
-     
   /// Registra uma retirada de dinheiro da gaveta durante o turno aberto.
   Future<SangriaDoCaixa> registrarSangria({required double valor, required String motivo}) async =>
-      SangriaDoCaixa.fromJson(await _enviar('POST', '/api/pdv/caixa/sangrias',
+      MovimentoDaGaveta.fromJson(await _enviar('POST', '/api/pdv/caixa/sangrias',
           corpo: {'valor': valor, 'motivo': motivo.trim()}) as Map<String, dynamic>);
 
   /// Sangrias registradas no turno aberto, da mais nova para a mais antiga.
   Future<List<SangriaDoCaixa>> listarSangriasDoTurno() async {
     final lista = await _enviar('GET', '/api/pdv/caixa/sangrias') as List<dynamic>;
-    return lista.map((s) => SangriaDoCaixa.fromJson(s as Map<String, dynamic>)).toList();
+    return lista.map((s) => MovimentoDaGaveta.fromJson(s as Map<String, dynamic>)).toList();
   }
+
+  /// Reforço de troco: dinheiro que entra na gaveta durante o turno aberto.
+  Future<SuprimentoDoCaixa> registrarSuprimento({required double valor, required String motivo}) async =>
+      MovimentoDaGaveta.fromJson(await _enviar('POST', '/api/pdv/caixa/suprimentos',
+          corpo: {'valor': valor, 'motivo': motivo.trim()}) as Map<String, dynamic>);
+
+  /// Suprimentos registrados no turno aberto, do mais novo para o mais antigo.
+  Future<List<SuprimentoDoCaixa>> listarSuprimentosDoTurno() async {
+    final lista = await _enviar('GET', '/api/pdv/caixa/suprimentos') as List<dynamic>;
+    return lista.map((s) => MovimentoDaGaveta.fromJson(s as Map<String, dynamic>)).toList();
+  }
+
+  /// Login e senha do gerente para o desconto no item (F7). Senha errada volta 400 (não derruba o caixa).
+  Future<AutorizacaoDeDesconto> autorizarDesconto({required String login, required String senha}) async =>
+      AutorizacaoDeDesconto.fromJson(await _enviar('POST', '/api/pdv/autorizacao-de-desconto',
+          corpo: {'login': login.trim(), 'senha': senha}) as Map<String, dynamic>);
 
   /// O celular como pistola: manda ao caixa aberto o código lido pela câmera.
   Future<LeituraEnviada> enviarAoCaixa(String codigo) async => LeituraEnviada.fromJson(

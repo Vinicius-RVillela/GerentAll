@@ -64,6 +64,7 @@ builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<PdvService>();
 builder.Services.AddSingleton<LeitorDoCelular>();
+builder.Services.AddSingleton<AutorizacoesDeDesconto>();
 builder.Services.AddScoped<NotaFiscalService>();
 builder.Services.AddScoped<ContaAPagarService>();
 builder.Services.AddScoped<DevolucaoService>();

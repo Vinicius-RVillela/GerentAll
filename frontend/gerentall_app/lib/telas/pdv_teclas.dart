@@ -30,6 +30,7 @@ const mapaDeTeclas = [
     TeclaDoCaixa('F4', 'Mudar a quantidade do item escolhido'),
     TeclaDoCaixa('F5', 'Repetir o item escolhido (mais 1)'),
     TeclaDoCaixa('F6', 'Cancelar o item escolhido'),
+    TeclaDoCaixa('F7', 'Desconto no item escolhido (com a senha do gerente)'),
     TeclaDoCaixa('Delete', 'Cancelar o item escolhido (o mesmo que F6)'),
     TeclaDoCaixa('F8', 'Cancelar a venda inteira'),
     TeclaDoCaixa('F9', 'Consultar o preço sem lançar'),
@@ -42,6 +43,12 @@ const mapaDeTeclas = [
     TeclaDoCaixa('+', 'Mais 1 no item escolhido (com o campo vazio)'),
     TeclaDoCaixa('-', 'Menos 1 no item escolhido (com o campo vazio)'),
     TeclaDoCaixa('Ctrl + Q', 'Sair (a seta): relatório de vendas do turno, salvar e voltar'),
+  ]),
+  GrupoDeTeclas('Gaveta, espera e cupom', [
+    TeclaDoCaixa('Ctrl + S', 'Sangria: tirar dinheiro da gaveta'),
+    TeclaDoCaixa('Ctrl + U', 'Suprimento: reforçar o troco'),
+    TeclaDoCaixa('Ctrl + O', 'Pôr a venda em espera / retomar (caixa livre)'),
+    TeclaDoCaixa('Ctrl + R', 'Imprimir o cupom da última venda'),
   ]),
   GrupoDeTeclas('No cliente', [
     TeclaDoCaixa('Enter', 'Sim, o cliente tem código: digitar o código'),
@@ -59,11 +66,6 @@ const mapaDeTeclas = [
     TeclaDoCaixa('Esc', 'Volta para a venda'),
   ]),
   GrupoDeTeclas('Em breve', [
-    TeclaDoCaixa('F7', 'Desconto no item (com a senha do gerente)', emBreve: true),
-    TeclaDoCaixa('Ctrl + S', 'Sangria: tirar dinheiro da gaveta', emBreve: true),
-    TeclaDoCaixa('Ctrl + U', 'Suprimento: reforçar o troco', emBreve: true),
-    TeclaDoCaixa('Ctrl + O', 'Pôr a venda em espera e atender outro cliente', emBreve: true),
-    TeclaDoCaixa('Ctrl + R', 'Reimprimir o último cupom', emBreve: true),
     TeclaDoCaixa('Ctrl + E', 'Emitir a NFC-e com o CPF na nota', emBreve: true),
     TeclaDoCaixa('Ctrl + K', 'Vender fiado (contas a receber)', emBreve: true),
     TeclaDoCaixa('Ctrl + P', 'Ler o peso da balança', emBreve: true),
@@ -77,8 +79,10 @@ const teclasDaBarra = [
   ('F3', 'Cliente'),
   ('F4', 'Quantidade'),
   ('F6', 'Cancelar item'),
+  ('F7', 'Desconto'),
   ('F8', 'Cancelar venda'),
   ('F9', 'Preço'),
   ('F10', 'Pagamento'),
   ('F12', 'Fechar caixa'),
+  ('Ctrl+O', 'Espera'),
 ];

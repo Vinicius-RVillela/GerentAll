@@ -347,4 +347,92 @@ public class PdvApiTests : IDisposable
             new FecharCaixaRequest(70m)));
         Assert.Equal((70m, 0m, 50m), (fechamento.DinheiroEsperado, fechamento.Diferenca, fechamento.TotalSangrias));
     }
+
+    [Fact]
+    public async Task Suprimento_entra_na_gaveta_e_libera_sangria_maior()
+    {
+        var fechado = await _caixa.PostAsJsonAsync("/api/pdv/caixa/suprimentos",
+            new RegistrarSuprimentoRequest(50m, "Reforço de troco"));
+        Assert.Equal(HttpStatusCode.Conflict, fechado.StatusCode);
+
+        await Ok<SessaoDeCaixaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/abrir", new AbrirCaixaRequest(20m)));
+
+        var semMotivo = await _caixa.PostAsJsonAsync("/api/pdv/caixa/suprimentos", new RegistrarSuprimentoRequest(50m, " "));
+        Assert.Equal(HttpStatusCode.BadRequest, semMotivo.StatusCode);
+
+        var suprimento = await Ok<SuprimentoDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/suprimentos",
+            new RegistrarSuprimentoRequest(100m, "Reforço de troco")));
+        Assert.Equal((100m, "Reforço de troco", "Operadora do caixa"), (suprimento.Valor, suprimento.Motivo, suprimento.Usuario));
+
+        var sessao = await Ok<SessaoDeCaixaDto>(_caixa.GetAsync("/api/pdv/caixa"));
+        Assert.Equal((100m, 120m), (sessao.TotalSuprimentos, sessao.DinheiroDisponivel));
+        Assert.Single(await Ok<List<SuprimentoDto>>(_caixa.GetAsync("/api/pdv/caixa/suprimentos")));
+
+        // Sem o suprimento só haveria 20 na gaveta.
+        await Ok<SangriaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/sangrias", new RegistrarSangriaRequest(90m, "Depósito")));
+
+        var relatorio = await Ok<RelatorioDoTurnoDto>(_caixa.GetAsync("/api/pdv/caixa/relatorio"));
+        Assert.Equal((100m, 90m, 30m), (relatorio.TotalSuprimentos, relatorio.TotalSangrias, relatorio.DinheiroEsperado));
+        Assert.Single(relatorio.Suprimentos!);
+
+        var fechamento = await Ok<FechamentoDeCaixaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/fechar", new FecharCaixaRequest(30m)));
+        Assert.Equal((30m, 0m, 100m), (fechamento.DinheiroEsperado, fechamento.Diferenca, fechamento.TotalSuprimentos));
+    }
+
+    private void CadastrarUsuario(string nome, string email, string senha, Perfil perfil)
+    {
+        var hash = _app.Services.GetRequiredService<Mercadinho.Application.Autenticacao.IHasherDeSenha>().Gerar(senha);
+        var repositorio = (Mercadinho.Api.Tests.Autenticacao.UsuarioRepositorioEmMemoria)
+            _app.Services.GetRequiredService<Mercadinho.Application.Autenticacao.IUsuarioRepositorio>();
+        repositorio.Adicionar(new Usuario(nome, email, hash, perfil));
+    }
+
+    [Fact]
+    public async Task Desconto_no_item_so_com_a_senha_do_gerente()
+    {
+        CadastrarUsuario("Gerente Paulo", "paulo@teste.local", "senha-do-gerente", Perfil.Gerente);
+        CadastrarUsuario("Outro Operador", "outro@teste.local", "senha-do-operador", Perfil.Operador);
+        var cafe = await Produto("Café 500g", Unidade.UN, 20m, 10);
+        var leite = await Produto("Leite 1L", Unidade.UN, 5m, 10);
+        var maria = await Cliente("Maria da Silva", null, 10);
+        await Ok<SessaoDeCaixaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/abrir", new AbrirCaixaRequest(0m)));
+
+        // Senha errada e operador não autorizam (400, não 401: o caixa continua logado).
+        var errada = await _caixa.PostAsJsonAsync("/api/pdv/autorizacao-de-desconto",
+            new AutorizarDescontoRequest("paulo@teste.local", "errada-errada"));
+        Assert.Equal(HttpStatusCode.BadRequest, errada.StatusCode);
+        var operador = await _caixa.PostAsJsonAsync("/api/pdv/autorizacao-de-desconto",
+            new AutorizarDescontoRequest("outro@teste.local", "senha-do-operador"));
+        Assert.Equal(HttpStatusCode.BadRequest, operador.StatusCode);
+        Assert.Contains("não é gerente", await Detalhe(operador));
+
+        // Desconto sem autorização (ou com token inventado) não fecha a venda.
+        foreach (var token in new string?[] { null, "TOKEN-INVENTADO" })
+        {
+            var sem = await _caixa.PostAsJsonAsync("/api/pdv/vendas", new NovaVendaRequest(null,
+                [new ItemDaVendaRequest(cafe.Id, 2, 5m)], [new PagamentoRequest(FormaDePagamento.Pix, 35m)], token));
+            Assert.Equal(HttpStatusCode.BadRequest, sem.StatusCode);
+            Assert.Contains("autorização do gerente", await Detalhe(sem));
+        }
+
+        var autorizacao = await Ok<AutorizacaoDeDescontoDto>(_caixa.PostAsJsonAsync("/api/pdv/autorizacao-de-desconto",
+            new AutorizarDescontoRequest("paulo@teste.local", "senha-do-gerente")));
+        Assert.Equal("Gerente Paulo", autorizacao.Gerente);
+
+        // 2 cafés (40) com 5 de desconto = 35; 1 leite = 5; subtotal 40, 10% da Maria = 4; total 36.
+        var venda = await Ok<VendaFinalizadaDto>(_caixa.PostAsJsonAsync("/api/pdv/vendas", new NovaVendaRequest(maria.Id,
+            [new ItemDaVendaRequest(cafe.Id, 2, 5m), new ItemDaVendaRequest(leite.Id, 1)],
+            [new PagamentoRequest(FormaDePagamento.Pix, 36m)], autorizacao.Token)));
+        Assert.Equal((45m, 9m, 36m), (venda.Subtotal, venda.Desconto, venda.Total));
+
+        var gravada = Assert.Single(_pdv.Vendas);
+        var itemDoCafe = Assert.Single(gravada.Itens, i => i.ProdutoId == cafe.Id);
+        Assert.Equal(5m, itemDoCafe.Desconto);
+        Assert.NotNull(itemDoCafe.DescontoAutorizadoPor);
+
+        var relatorio = await Ok<RelatorioDoTurnoDto>(_caixa.GetAsync("/api/pdv/caixa/relatorio"));
+        Assert.Equal((36m, 9m), (relatorio.TotalVendido, relatorio.TotalDeDescontos));
+        var linha = Assert.Single(relatorio.Lista);
+        Assert.Equal((45m, 9m, 36m), (linha.Subtotal, linha.Desconto, linha.Total));
+    }
 }

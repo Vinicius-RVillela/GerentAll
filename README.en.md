@@ -175,6 +175,8 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-09_clientes_e_devolucoes.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-11_dados_fiscais.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-12_pdv.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-13_sangria_caixa.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16_suprimento_e_desconto_no_item.sql
 ```
 
 **2. Create a user just for the API**, which reads and writes data but cannot
@@ -328,6 +330,14 @@ each item, item count, subtotal, discount and amount due.
   sales report, saves it as a spreadsheet and returns to the program; F12
   closes the register with the cash drawer count.
 - Throughout the checkout, Enter confirms and Esc goes back.
+- F7: item discount (in R$ or %), with the login and password of a Manager or
+  the Admin; the database records who authorized it.
+- Ctrl+S cash withdrawal and Ctrl+U cash top-up (more change), with amount and
+  reason; both count in the expected cash when closing the register.
+- Ctrl+O parks the sale to serve another customer; with the register free,
+  Ctrl+O resumes it.
+- Ctrl+R shows and prints the last sale's receipt (non-fiscal, on the
+  computer's default printer).
 - The NFC-e is not issued yet.
 
 **Barcode scanner at the checkout**
@@ -726,9 +736,10 @@ connection). The address is saved only on your computer.
 ### In progress
 
 - **NFC-e at the POS:** the checkout already records sales ("Abrir o caixa",
-  open the register, in the menu, for every role); still missing: issuing the
-  NFC-e, cash withdrawal and top-up, parked sales, store credit and the scale
-  (the keys are already reserved in the F1 help, under "Em breve", coming soon).
+  open the register, in the menu, for every role), with item discount, cash
+  withdrawal and top-up, parked sales and a non-fiscal receipt; still missing:
+  issuing the NFC-e, store credit and the scale (the keys are already reserved
+  in the F1 help, under "Em breve", coming soon).
 
 ### Next steps
 

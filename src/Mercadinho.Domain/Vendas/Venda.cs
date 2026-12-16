@@ -144,6 +144,45 @@ public class SangriaDeCaixa
     }
 }
 
+/// <summary>
+/// Reforço de troco: dinheiro que entra na gaveta durante o turno aberto (sem
+/// ser venda). Espelha a tabela <c>suprimento_caixa</c> (imutável após gravar).
+/// </summary>
+public class SuprimentoDeCaixa
+{
+    public const int TamanhoMaximoDoMotivo = 200;
+
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+    public Guid SessaoDeCaixaId { get; private set; }
+    public Guid UsuarioId { get; private set; }
+    public decimal Valor { get; private set; }
+    public string Motivo { get; private set; } = "";
+    public DateTime OcorridaEm { get; private set; }
+
+    private SuprimentoDeCaixa() { }
+
+    public SuprimentoDeCaixa(SessaoDeCaixa sessao, decimal valor, string motivo, Guid usuarioId, DateTime quando)
+    {
+        if (!sessao.Aberta)
+            throw new InvalidOperationException("O caixa já está fechado.");
+        ValoresDoCaixa.ConferirPositivo(valor, nameof(valor), "valor do suprimento");
+
+        var limpo = (motivo ?? "").Trim();
+        if (limpo.Length == 0)
+            throw new ArgumentException("Informe o motivo do suprimento.", nameof(motivo));
+        if (limpo.Length > TamanhoMaximoDoMotivo)
+            throw new ArgumentException(
+                $"O motivo do suprimento pode ter no máximo {TamanhoMaximoDoMotivo} caracteres.",
+                nameof(motivo));
+
+        SessaoDeCaixaId = sessao.Id;
+        UsuarioId = usuarioId;
+        Valor = valor;
+        Motivo = limpo;
+        OcorridaEm = quando < sessao.AbertaEm ? sessao.AbertaEm : quando;
+    }
+}
+
 /// <summary>Um produto da venda, com o preço copiado na hora. Espelha a tabela <c>venda_item</c>.</summary>
 public class ItemDaVenda
 {
@@ -154,8 +193,17 @@ public class ItemDaVenda
     public decimal Quantidade { get; private set; }
     public decimal PrecoUnitario { get; private set; }
 
-    /// <summary>O mesmo cálculo da coluna total do banco: ROUND(quantidade × preço, 2).</summary>
-    public decimal Total => Arredondar.Centavos(Quantidade * PrecoUnitario);
+    /// <summary>Desconto no item (F7 no caixa), em reais. Só com a senha do gerente.</summary>
+    public decimal Desconto { get; private set; }
+
+    /// <summary>O gerente (ou Admin) que autorizou o desconto no item.</summary>
+    public Guid? DescontoAutorizadoPor { get; private set; }
+
+    /// <summary>Quantidade × preço, antes do desconto do item.</summary>
+    public decimal Bruto => Arredondar.Centavos(Quantidade * PrecoUnitario);
+
+    /// <summary>O mesmo cálculo da coluna total do banco: ROUND(quantidade × preço - desconto, 2).</summary>
+    public decimal Total => Bruto - Desconto;
 
     private ItemDaVenda() { }
 
@@ -166,6 +214,12 @@ public class ItemDaVenda
         LoteId = loteId;
         Quantidade = quantidade;
         PrecoUnitario = preco;
+    }
+
+    internal void AplicarDesconto(decimal desconto, Guid autorizadoPor)
+    {
+        Desconto = desconto;
+        DescontoAutorizadoPor = autorizadoPor;
     }
 }
 
@@ -275,9 +329,18 @@ public class Venda
     /// </summary>
     /// <param name="saldo">O saldo do produto agora (com a linha dele travada).</param>
     /// <param name="lotes">Os lotes do produto com o saldo de cada um.</param>
-    public void Vender(Produto produto, decimal quantidade, decimal saldo, IReadOnlyCollection<(Lote Lote, decimal Saldo)> lotes)
+    /// <param name="desconto">Desconto no produto inteiro, em reais (0 = sem desconto).</param>
+    /// <param name="descontoAutorizadoPor">O gerente que autorizou o desconto (obrigatório com desconto).</param>
+    public void Vender(Produto produto, decimal quantidade, decimal saldo, IReadOnlyCollection<(Lote Lote, decimal Saldo)> lotes,
+        decimal desconto = 0, Guid? descontoAutorizadoPor = null)
     {
         ExigirAberta();
+        if (desconto < 0)
+            throw new ArgumentException($"{produto.Nome}: o desconto não pode ser negativo.", "itens");
+        if (decimal.Round(desconto, 2) != desconto)
+            throw new ArgumentException($"{produto.Nome}: use no máximo dois centavos de casas no desconto.", "itens");
+        if (desconto > 0 && (descontoAutorizadoPor is null || descontoAutorizadoPor == Guid.Empty))
+            throw new ArgumentException($"{produto.Nome}: o desconto no item precisa da senha do gerente.", "itens");
         if (!produto.Ativo)
             throw new ArgumentException($"{produto.Nome} está desativado e não pode ser vendido.", "itens");
         if (_saidas.Any(m => m.ProdutoId == produto.Id))
@@ -319,12 +382,36 @@ public class Venda
         // Um item por lote. Com fração (KG, L) e mais de um lote, um item só sem
         // lote: arredondar cada pedaço podia mudar o total em um centavo e o
         // caixa cobraria diferente do que mostrou (as saídas guardam os lotes).
+        var novos = new List<ItemDaVenda>();
         if (partes.Count > 1 && produto.Unidade.AceitaFracao())
-            _itens.Add(new ItemDaVenda(Id, produto.Id, null, quantidade, produto.PrecoVenda));
+            novos.Add(new ItemDaVenda(Id, produto.Id, null, quantidade, produto.PrecoVenda));
         else
             foreach (var (lote, parte) in partes)
-                _itens.Add(new ItemDaVenda(Id, produto.Id, lote?.Id, parte, produto.PrecoVenda));
+                novos.Add(new ItemDaVenda(Id, produto.Id, lote?.Id, parte, produto.PrecoVenda));
+
+        if (desconto > 0)
+        {
+            // O desconto vale para o produto inteiro e não pode zerá-lo: fica pelo menos 1 centavo.
+            var bruto = novos.Sum(i => i.Bruto);
+            if (desconto >= bruto)
+                throw new ArgumentException(string.Create(Br,
+                    $"{produto.Nome}: o desconto (R$ {desconto:N2}) tem que ser menor que o valor do item (R$ {bruto:N2})."),
+                    "itens");
+            // Dividido pelos lotes na ordem: cada pedaço leva até o valor dele.
+            var resta = desconto;
+            foreach (var item in novos)
+            {
+                var parte = Math.Min(resta, item.Bruto);
+                if (parte > 0)
+                    item.AplicarDesconto(parte, descontoAutorizadoPor!.Value);
+                resta -= parte;
+            }
+        }
+        _itens.AddRange(novos);
     }
+
+    /// <summary>A soma dos descontos dados nos itens (F7), sem o do cliente.</summary>
+    public decimal DescontoNosItens => _itens.Sum(i => i.Desconto);
 
     /// <summary>
     /// Fecha a venda: calcula o desconto do cliente e confere os pagamentos.

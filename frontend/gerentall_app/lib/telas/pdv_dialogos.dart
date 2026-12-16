@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api_cliente.dart';
+import '../impressora.dart';
+import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
 import '../modelos/pdv.dart';
 import '../modelos/produto.dart';
@@ -993,7 +995,10 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
         porForma[forma] = (porForma[forma] ?? 0) + valor;
       }
       final venda = await widget.api.finalizarVenda(widget.carrinho.paraApi(porForma));
-      if (mounted) setState(() => _venda = venda);
+      // O que o cliente entregou em cada forma fica junto, para o cupom (Ctrl+R).
+      if (mounted) {
+        setState(() => _venda = venda.comPagamentos({for (final p in porForma.entries) p.key: deCentavos(p.value)}));
+      }
     } on Exception catch (e) {
       // Não fechou: o operador vê o motivo e pode tirar o último pagamento (Delete).
       if (mounted) setState(() => _erro = _mensagem(e));
@@ -1039,7 +1044,7 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _LinhaDeValor('Total', dinheiro(venda.total)),
-              if (venda.desconto > 0) _LinhaDeValor('Desconto do cliente', '- ${dinheiro(venda.desconto)}'),
+              if (venda.desconto > 0) _LinhaDeValor('Descontos', '- ${dinheiro(venda.desconto)}'),
               const SizedBox(height: 14),
               Container(
                 key: const Key('trocoDaVenda'),
@@ -1234,6 +1239,8 @@ class _FecharCaixaDialogoState extends State<FecharCaixaDialogo> {
               for (final f in FormaDePagamento.values)
                 if (resumo.porForma[f] case final v?) _LinhaDeValor('  ${f.rotulo}', dinheiro(v)),
               const Divider(height: 24),
+              if (resumo.totalSuprimentos > 0) _LinhaDeValor('Suprimentos (entrou)', dinheiro(resumo.totalSuprimentos)),
+              if (resumo.totalSangrias > 0) _LinhaDeValor('Sangrias (saiu)', '- ${dinheiro(resumo.totalSangrias)}'),
               _LinhaDeValor('Dinheiro esperado na gaveta', dinheiro(resumo.dinheiroEsperado)),
               _LinhaDeValor('Dinheiro contado', dinheiro(resumo.valorContado)),
               const SizedBox(height: 6),
@@ -1455,6 +1462,12 @@ class _RelatorioDoTurnoDialogoState extends State<RelatorioDoTurnoDialogo> {
                 for (final f in FormaDePagamento.values)
                   if (r.porForma[f] case final v?)
                     Text('${f.rotulo}: ${dinheiro(v)}', style: numeros?.copyWith(color: cores.textoSuave)),
+                if (r.totalSuprimentos > 0)
+                  Text('Suprimentos: ${dinheiro(r.totalSuprimentos)}',
+                      key: const Key('suprimentosDoTurno'), style: numeros?.copyWith(color: cores.textoSuave)),
+                if (r.totalSangrias > 0)
+                  Text('Sangrias: ${dinheiro(r.totalSangrias)}',
+                      key: const Key('sangriasDoTurno'), style: numeros?.copyWith(color: cores.textoSuave)),
               ],
             ),
             const SizedBox(height: 16),
@@ -1555,6 +1568,503 @@ class _Numero extends StatelessWidget {
               key: chave,
               style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: _numerosTabulares)),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- sangria e suprimento
+
+/// Sangria (Ctrl+S: tira dinheiro da gaveta) ou suprimento (Ctrl+U: reforça o
+/// troco). Enter no valor vai para o motivo; Enter no motivo registra.
+class MovimentoDaGavetaDialogo extends StatefulWidget {
+  const MovimentoDaGavetaDialogo({super.key, required this.api, required this.sangria, this.dinheiroNaGaveta});
+
+  final ApiCliente api;
+
+  /// true: sangria (sai dinheiro). false: suprimento (entra dinheiro).
+  final bool sangria;
+
+  /// O que deve ter na gaveta agora (mostrado na sangria).
+  final double? dinheiroNaGaveta;
+
+  @override
+  State<MovimentoDaGavetaDialogo> createState() => _MovimentoDaGavetaDialogoState();
+}
+
+class _MovimentoDaGavetaDialogoState extends State<MovimentoDaGavetaDialogo> {
+  final _valor = TextEditingController();
+  late final _motivo = TextEditingController(text: widget.sangria ? '' : 'Reforço de troco');
+  final _focoDoMotivo = FocusNode();
+  String? _erro;
+  bool _enviando = false;
+
+  @override
+  void dispose() {
+    _valor.dispose();
+    _motivo.dispose();
+    _focoDoMotivo.dispose();
+    super.dispose();
+  }
+
+  void _irParaMotivo() {
+    if (_lerValor() == null) return;
+    _focoDoMotivo.requestFocus();
+    _motivo.selection = TextSelection(baseOffset: 0, extentOffset: _motivo.text.length);
+  }
+
+  int? _lerValor() {
+    if (pareceCodigoDeBarras(_valor.text)) {
+      setState(() => _erro = avisoDeCodigoNoCampo);
+      return null;
+    }
+    final centavos = _lerCentavos(_valor.text);
+    if (centavos == null || centavos <= 0) {
+      setState(() => _erro = widget.sangria ? 'Digite o valor da sangria.' : 'Digite o valor do suprimento.');
+      return null;
+    }
+    final gaveta = widget.dinheiroNaGaveta;
+    if (widget.sangria && gaveta != null && centavos > emCentavos(gaveta)) {
+      setState(() => _erro = 'Só há ${dinheiro(gaveta)} em dinheiro na gaveta.');
+      return null;
+    }
+    setState(() => _erro = null);
+    return centavos;
+  }
+
+  Future<void> _registrar() async {
+    final centavos = _lerValor();
+    if (centavos == null) return;
+    if (_motivo.text.trim().isEmpty) {
+      setState(() => _erro = widget.sangria
+          ? 'Escreva o motivo da sangria (ex.: depósito no banco).'
+          : 'Escreva o motivo do suprimento.');
+      _focoDoMotivo.requestFocus();
+      return;
+    }
+    setState(() {
+      _enviando = true;
+      _erro = null;
+    });
+    try {
+      final valor = deCentavos(centavos);
+      final feito = widget.sangria
+          ? await widget.api.registrarSangria(valor: valor, motivo: _motivo.text)
+          : await widget.api.registrarSuprimento(valor: valor, motivo: _motivo.text);
+      if (mounted) Navigator.pop(context, feito);
+    } on Exception catch (e) {
+      if (mounted) setState(() => _erro = _mensagem(e));
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final gaveta = widget.dinheiroNaGaveta;
+    return _TeclasDoDialogo(
+      esc: _enviando ? null : () => Navigator.pop(context),
+      child: MolduraDoCaixa(
+        icone: widget.sangria ? Icons.outbox_outlined : Icons.move_to_inbox_outlined,
+        cor: widget.sangria ? Colors.orange.shade800 : Colors.green.shade700,
+        titulo: widget.sangria ? 'Sangria: tirar dinheiro da gaveta' : 'Suprimento: reforçar o troco',
+        subtitulo: widget.sangria
+            ? (gaveta == null ? 'Quanto vai sair e por quê?' : 'Na gaveta agora: ${dinheiro(gaveta)}')
+            : 'Quanto de dinheiro está entrando na gaveta?',
+        teclas: const [('Enter', 'Próximo / registrar'), ('Esc', 'Voltar')],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CampoDoCaixa(
+              key: Key(widget.sangria ? 'valorDaSangria' : 'valorDoSuprimento'),
+              controller: _valor,
+              rotulo: widget.sangria ? 'Valor que sai' : 'Valor que entra',
+              prefixo: 'R\$ ',
+              habilitado: !_enviando,
+              aoConfirmar: _irParaMotivo,
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              key: Key(widget.sangria ? 'motivoDaSangria' : 'motivoDoSuprimento'),
+              controller: _motivo,
+              focusNode: _focoDoMotivo,
+              enabled: !_enviando,
+              maxLength: 200,
+              style: tema.textTheme.titleMedium,
+              decoration: InputDecoration(
+                labelText: 'Motivo',
+                hintText: widget.sangria ? 'Depósito no banco, pagamento da entrega...' : 'Reforço de troco',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onEditingComplete: () {},
+              onSubmitted: (_) => _registrar(),
+            ),
+            if (_erro != null)
+              Text(_erro!, key: const Key('erroDaGaveta'), style: TextStyle(color: tema.colorScheme.error)),
+            if (_enviando) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- desconto no item
+
+/// O que o F7 decidiu: o desconto do item (0 tira) e a autorização usada.
+typedef DescontoDecidido = ({int centavos, AutorizacaoDeDesconto? autorizacao});
+
+/// Desconto no item escolhido (F7): "10%" ou "2,50". Com desconto, pede o login
+/// e a senha de um Gerente ou do Admin (uma vez por venda, enquanto valer).
+class DescontoNoItemDialogo extends StatefulWidget {
+  const DescontoNoItemDialogo({super.key, required this.api, required this.item, this.autorizacao});
+
+  final ApiCliente api;
+  final ItemDoCaixa item;
+
+  /// A autorização que a venda já tem (se ainda vale, não pede a senha de novo).
+  final AutorizacaoDeDesconto? autorizacao;
+
+  @override
+  State<DescontoNoItemDialogo> createState() => _DescontoNoItemDialogoState();
+}
+
+class _DescontoNoItemDialogoState extends State<DescontoNoItemDialogo> {
+  late final _desconto = TextEditingController(
+      text: widget.item.descontoEmCentavos > 0 ? _valorNoCampo(widget.item.descontoEmCentavos) : '');
+  final _login = TextEditingController();
+  final _senha = TextEditingController();
+  final _focoDoLogin = FocusNode();
+  final _focoDaSenha = FocusNode();
+  String? _erro;
+  bool _enviando = false;
+  int? _centavos;
+
+  bool get _jaAutorizado => widget.autorizacao?.valeAinda ?? false;
+  int get _bruto => widget.item.brutoEmCentavos;
+
+  @override
+  void initState() {
+    super.initState();
+    _desconto.selection = TextSelection(baseOffset: 0, extentOffset: _desconto.text.length);
+  }
+
+  @override
+  void dispose() {
+    _desconto.dispose();
+    _login.dispose();
+    _senha.dispose();
+    _focoDoLogin.dispose();
+    _focoDaSenha.dispose();
+    super.dispose();
+  }
+
+  void _confirmarDesconto() {
+    final texto = _desconto.text.trim();
+    if (texto.isEmpty || lerNumeroBr(texto.replaceAll('%', '')) == 0) {
+      // Vazio ou zero: tira o desconto do item (não precisa de gerente).
+      Navigator.pop(context, (centavos: 0, autorizacao: widget.autorizacao));
+      return;
+    }
+    if (pareceCodigoDeBarras(texto)) {
+      setState(() => _erro = avisoDeCodigoNoCampo);
+      return;
+    }
+    final centavos = lerDescontoEmCentavos(texto, _bruto);
+    if (centavos == null) {
+      setState(() => _erro = 'Digite em reais (2,50) ou em porcentagem (10%), menor que o valor do item '
+          '(${dinheiro(deCentavos(_bruto))}).');
+      return;
+    }
+    if (_jaAutorizado) {
+      Navigator.pop(context, (centavos: centavos, autorizacao: widget.autorizacao));
+      return;
+    }
+    setState(() {
+      _centavos = centavos;
+      _erro = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focoDoLogin.requestFocus());
+  }
+
+  Future<void> _autorizar() async {
+    if (_login.text.trim().isEmpty) {
+      _focoDoLogin.requestFocus();
+      return;
+    }
+    if (_senha.text.isEmpty) {
+      _focoDaSenha.requestFocus();
+      return;
+    }
+    setState(() {
+      _enviando = true;
+      _erro = null;
+    });
+    try {
+      final autorizacao = await widget.api.autorizarDesconto(login: _login.text, senha: _senha.text);
+      if (mounted) Navigator.pop(context, (centavos: _centavos!, autorizacao: autorizacao));
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(() => _erro = _mensagem(e));
+        _senha.clear();
+        _focoDaSenha.requestFocus();
+      }
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    final item = widget.item;
+    final pedindoSenha = _centavos != null;
+    final borda = OutlineInputBorder(borderRadius: BorderRadius.circular(14));
+
+    return _TeclasDoDialogo(
+      esc: _enviando
+          ? null
+          : pedindoSenha
+              ? () => setState(() {
+                    _centavos = null;
+                    _erro = null;
+                  })
+              : () => Navigator.pop(context),
+      child: MolduraDoCaixa(
+        icone: Icons.sell_outlined,
+        titulo: 'Desconto no item',
+        subtitulo: '${item.produto.nome} · ${item.quantidadeComUnidade} = ${dinheiro(deCentavos(_bruto))}',
+        teclas: [
+          ('Enter', pedindoSenha ? 'Autorizar' : 'Confirmar'),
+          ('Esc', pedindoSenha ? 'Mudar o desconto' : 'Voltar'),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CampoDoCaixa(
+              key: const Key('descontoDoItem'),
+              controller: _desconto,
+              rotulo: 'Desconto em R\$ ou % (vazio ou 0 tira)',
+              formatadores: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,%]'))],
+              habilitado: !_enviando && !pedindoSenha,
+              aoConfirmar: _confirmarDesconto,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _jaAutorizado
+                  ? 'Autorizado por ${widget.autorizacao!.gerente} nesta venda.'
+                  : 'Desconto no item precisa da senha de um Gerente ou do Admin.',
+              style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+            ),
+            if (pedindoSenha) ...[
+              const SizedBox(height: 14),
+              Text('Desconto de ${dinheiro(deCentavos(_centavos!))}: o gerente digita',
+                  style: tema.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('loginDoGerente'),
+                controller: _login,
+                focusNode: _focoDoLogin,
+                enabled: !_enviando,
+                decoration: InputDecoration(labelText: 'Gerente (e-mail ou nome)', border: borda),
+                onEditingComplete: () {},
+                onSubmitted: (_) => _focoDaSenha.requestFocus(),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('senhaDoGerente'),
+                controller: _senha,
+                focusNode: _focoDaSenha,
+                enabled: !_enviando,
+                obscureText: true,
+                decoration: InputDecoration(labelText: 'Senha', border: borda),
+                onEditingComplete: () {},
+                onSubmitted: (_) => _autorizar(),
+              ),
+            ],
+            if (_erro != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_erro!, key: const Key('erroDoDesconto'), style: TextStyle(color: tema.colorScheme.error)),
+              ),
+            if (_enviando) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- vendas em espera
+
+/// As vendas postas em espera (Ctrl+O). ↑ ↓ escolhe, Enter retoma, Esc volta.
+/// Devolve a posição da venda escolhida.
+class VendasEmEsperaDialogo extends StatefulWidget {
+  const VendasEmEsperaDialogo({super.key, required this.vendas});
+
+  final List<CarrinhoDoCaixa> vendas;
+
+  @override
+  State<VendasEmEsperaDialogo> createState() => _VendasEmEsperaDialogoState();
+}
+
+class _VendasEmEsperaDialogoState extends State<VendasEmEsperaDialogo> {
+  var _escolhida = 0;
+
+  KeyEventResult _teclas(KeyEvent evento) {
+    final tecla = evento.logicalKey;
+    if (tecla == LogicalKeyboardKey.arrowDown || tecla == LogicalKeyboardKey.arrowUp) {
+      setState(() => _escolhida =
+          (_escolhida + (tecla == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, widget.vendas.length - 1));
+      return KeyEventResult.handled;
+    }
+    final numero = int.tryParse(evento.character ?? '');
+    if (numero != null && numero >= 1 && numero <= widget.vendas.length) {
+      Navigator.pop(context, numero - 1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    return _TeclasDoDialogo(
+      esc: () => Navigator.pop(context),
+      enter: () => Navigator.pop(context, _escolhida),
+      outras: _teclas,
+      child: MolduraDoCaixa(
+        icone: Icons.pause_circle_outline,
+        titulo: 'Vendas em espera',
+        subtitulo: 'Escolha a venda para continuar de onde parou.',
+        teclas: const [('↑ ↓', 'Escolher'), ('Enter', 'Retomar'), ('1 a 9', 'Retomar direto'), ('Esc', 'Voltar')],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, v) in widget.vendas.indexed)
+              Material(
+                key: Key('vendaEmEspera-$i'),
+                color: i == _escolhida ? Paleta.destaque.withValues(alpha: 0.12) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.pop(context, i),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        TeclaVisual('${i + 1}', ''),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(v.cliente?.nome ?? 'Consumidor',
+                                  style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                              Text(
+                                '${v.itens.length} ${v.itens.length == 1 ? 'produto' : 'produtos'} · '
+                                '${v.itens.map((x) => x.produto.nome).take(3).join(', ')}'
+                                '${v.itens.length > 3 ? '...' : ''}',
+                                overflow: TextOverflow.ellipsis,
+                                style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(dinheiro(deCentavos(v.totalEmCentavos)),
+                            style: tema.textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800, fontFeatures: _numerosTabulares)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- cupom
+
+/// O cupom da última venda (Ctrl+R): mostra o texto e imprime com Enter.
+class CupomDialogo extends StatefulWidget {
+  const CupomDialogo({super.key, required this.cupom, this.imprimir = imprimirNaPadrao});
+
+  final CupomDaVenda cupom;
+  final Impressora imprimir;
+
+  @override
+  State<CupomDialogo> createState() => _CupomDialogoState();
+}
+
+class _CupomDialogoState extends State<CupomDialogo> {
+  bool _imprimindo = false;
+  String? _resultado;
+  bool _deuErro = false;
+
+  Future<void> _imprimir() async {
+    if (_imprimindo) return;
+    setState(() {
+      _imprimindo = true;
+      _resultado = null;
+    });
+    final erro = await widget.imprimir(widget.cupom.texto());
+    if (!mounted) return;
+    setState(() {
+      _imprimindo = false;
+      _deuErro = erro != null;
+      _resultado = erro ?? 'Cupom enviado para a impressora.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = CoresGerentAll.of(context);
+    return _TeclasDoDialogo(
+      esc: () => Navigator.pop(context),
+      enter: _imprimir,
+      child: MolduraDoCaixa(
+        icone: Icons.print_outlined,
+        titulo: 'Cupom da venda nº ${widget.cupom.venda.numero}',
+        subtitulo: 'Comprovante não fiscal (a NFC-e ainda não é emitida pelo caixa).',
+        largura: 520,
+        teclas: const [('Enter', 'Imprimir'), ('Esc', 'Fechar')],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              constraints: const BoxConstraints(maxHeight: 380),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cores.controleFundo,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: cores.controleBorda),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  widget.cupom.texto(),
+                  key: const Key('textoDoCupom'),
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.3),
+                ),
+              ),
+            ),
+            if (_imprimindo) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+            if (_resultado != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(_resultado!,
+                    key: const Key('resultadoDaImpressao'),
+                    style: TextStyle(
+                        color: _deuErro ? tema.colorScheme.error : Colors.green.shade700, fontWeight: FontWeight.w600)),
+              ),
+          ],
+        ),
       ),
     );
   }

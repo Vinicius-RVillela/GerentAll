@@ -457,7 +457,8 @@ CREATE TABLE venda_item (
     lote_id         UUID            NULL,
     quantidade      DECIMAL(12,3)   NOT NULL,
     preco_unitario  DECIMAL(12,2)   NOT NULL COMMENT 'Cópia do preço NA HORA da venda',
-    desconto        DECIMAL(12,2)   NOT NULL DEFAULT 0,
+    desconto        DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Desconto no item (F7 no caixa)',
+    desconto_autorizado_por UUID    NULL COMMENT 'Gerente ou Admin que autorizou o desconto no item',
     total           DECIMAL(12,2)   AS (ROUND(quantidade * preco_unitario - desconto, 2)) PERSISTENT,
     PRIMARY KEY (id),
     KEY ix_venda_item_venda (venda_id),
@@ -465,9 +466,11 @@ CREATE TABLE venda_item (
     CONSTRAINT fk_venda_item_venda   FOREIGN KEY (venda_id)   REFERENCES venda (id) ON DELETE CASCADE,
     CONSTRAINT fk_venda_item_produto FOREIGN KEY (produto_id) REFERENCES produto (id),
     CONSTRAINT fk_venda_item_lote    FOREIGN KEY (lote_id)    REFERENCES lote (id),
+    CONSTRAINT fk_venda_item_autorizou FOREIGN KEY (desconto_autorizado_por) REFERENCES usuario (id),
     CONSTRAINT ck_venda_item_qtd     CHECK (quantidade > 0),
     CONSTRAINT ck_venda_item_preco   CHECK (preco_unitario > 0),
-    CONSTRAINT ck_venda_item_desc    CHECK (desconto >= 0 AND desconto <= quantidade * preco_unitario)
+    CONSTRAINT ck_venda_item_desc    CHECK (desconto >= 0 AND desconto <= quantidade * preco_unitario),
+    CONSTRAINT ck_venda_item_desc_autorizado CHECK (desconto = 0 OR desconto_autorizado_por IS NOT NULL)
 ) ENGINE=InnoDB;
 
 CREATE TABLE pagamento (
@@ -499,6 +502,21 @@ CREATE TABLE sangria_caixa (
     CONSTRAINT ck_sangria_valor   CHECK (valor > 0),
     CONSTRAINT ck_sangria_motivo  CHECK (CHAR_LENGTH(TRIM(motivo)) > 0)
 ) ENGINE=InnoDB COMMENT='Sangrias (retiradas) do caixa: só INSERT, nunca UPDATE/DELETE';
+
+CREATE TABLE suprimento_caixa (
+    id               UUID          NOT NULL DEFAULT UUID(),
+    sessao_caixa_id  UUID          NOT NULL,
+    usuario_id       UUID          NOT NULL COMMENT 'Operador ou gerente que pôs o dinheiro',
+    valor            DECIMAL(12,2) NOT NULL,
+    motivo           VARCHAR(200)  NOT NULL,
+    ocorrida_em      DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    PRIMARY KEY (id),
+    KEY ix_suprimento_sessao_data (sessao_caixa_id, ocorrida_em),
+    CONSTRAINT fk_suprimento_sessao  FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
+    CONSTRAINT fk_suprimento_usuario FOREIGN KEY (usuario_id)      REFERENCES usuario (id),
+    CONSTRAINT ck_suprimento_valor   CHECK (valor > 0),
+    CONSTRAINT ck_suprimento_motivo  CHECK (CHAR_LENGTH(TRIM(motivo)) > 0)
+) ENGINE=InnoDB COMMENT='Suprimentos (reforço de troco) do caixa: só INSERT, nunca UPDATE/DELETE';
 
 -- Devolução de cliente: a venda de onde saiu, como o cliente foi
 -- ressarcido e quanto. Cada produto devolvido é uma linha do
@@ -976,6 +994,7 @@ BEGIN
     DECLARE v_abertura DECIMAL(12,2);
     DECLARE v_dinheiro_vendas DECIMAL(12,2);
     DECLARE v_total_sangrias DECIMAL(12,2);
+    DECLARE v_total_suprimentos DECIMAL(12,2);
     DECLARE v_disponivel DECIMAL(12,2);
 
     SELECT fechada_em, valor_abertura INTO v_fechada_em, v_abertura
@@ -998,7 +1017,11 @@ BEGIN
     FROM sangria_caixa
     WHERE sessao_caixa_id = NEW.sessao_caixa_id;
 
-    SET v_disponivel = v_abertura + v_dinheiro_vendas - v_total_sangrias;
+    SELECT COALESCE(SUM(valor), 0) INTO v_total_suprimentos
+    FROM suprimento_caixa
+    WHERE sessao_caixa_id = NEW.sessao_caixa_id;
+
+    SET v_disponivel = v_abertura + v_dinheiro_vendas + v_total_suprimentos - v_total_sangrias;
 
     IF NEW.valor > v_disponivel THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Não há dinheiro suficiente na gaveta para esta sangria.';
@@ -1015,6 +1038,33 @@ CREATE TRIGGER tg_sangria_sem_delete BEFORE DELETE ON sangria_caixa
 FOR EACH ROW
 BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Sangrias não podem ser apagadas.';
+END$$
+
+CREATE TRIGGER tg_suprimento_valida BEFORE INSERT ON suprimento_caixa
+FOR EACH ROW
+BEGIN
+    DECLARE v_fechada_em DATETIME(3);
+
+    SELECT fechada_em INTO v_fechada_em
+    FROM sessao_caixa
+    WHERE id = NEW.sessao_caixa_id
+    FOR UPDATE;
+
+    IF v_fechada_em IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'O caixa já está fechado.';
+    END IF;
+END$$
+
+CREATE TRIGGER tg_suprimento_sem_update BEFORE UPDATE ON suprimento_caixa
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Suprimentos não podem ser alterados.';
+END$$
+
+CREATE TRIGGER tg_suprimento_sem_delete BEFORE DELETE ON suprimento_caixa
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Suprimentos não podem ser apagados.';
 END$$
 
 DELIMITER ;
@@ -1152,11 +1202,14 @@ SELECT s.id AS sessao_caixa_id,
        s.fechada_em,
        s.valor_abertura,
        COALESCE(d.dinheiro_liquido, 0)                                                  AS dinheiro_das_vendas,
+       COALESCE(su.total_suprimentos, 0)                                                AS suprimentos,
        COALESCE(sg.total_sangrias, 0)                                                   AS sangrias,
-       s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) - COALESCE(sg.total_sangrias, 0) AS dinheiro_esperado,
+       s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) + COALESCE(su.total_suprimentos, 0)
+         - COALESCE(sg.total_sangrias, 0)                                               AS dinheiro_esperado,
        s.valor_fechamento_informado                                                     AS dinheiro_contado,
        s.valor_fechamento_informado
-         - (s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) - COALESCE(sg.total_sangrias, 0)) AS diferenca
+         - (s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) + COALESCE(su.total_suprimentos, 0)
+            - COALESCE(sg.total_sangrias, 0))                                           AS diferenca
 FROM sessao_caixa s
 JOIN caixa cx ON cx.id = s.caixa_id
 LEFT JOIN (
@@ -1166,6 +1219,11 @@ LEFT JOIN (
     WHERE pg.forma = 'DINHEIRO' AND v.status = 'FINALIZADA'
     GROUP BY v.sessao_caixa_id
 ) d ON d.sessao_caixa_id = s.id
+LEFT JOIN (
+    SELECT sessao_caixa_id, SUM(valor) AS total_suprimentos
+    FROM suprimento_caixa
+    GROUP BY sessao_caixa_id
+) su ON su.sessao_caixa_id = s.id
 LEFT JOIN (
     SELECT sessao_caixa_id, SUM(valor) AS total_sangrias
     FROM sangria_caixa
@@ -1212,4 +1270,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-09_clientes_e_devolucoes.sql'),
     ('2026-12-11_dados_fiscais.sql'),
     ('2026-12-12_pdv.sql'),
-    ('2026-12-13_sangria_caixa.sql');
+    ('2026-12-13_sangria_caixa.sql'),
+    ('2026-12-16_suprimento_e_desconto_no_item.sql');

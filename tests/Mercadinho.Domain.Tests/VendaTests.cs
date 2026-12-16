@@ -166,4 +166,78 @@ public class VendaTests
         sessao.Fechar(60m, Operador, Agora);
         Assert.Throws<InvalidOperationException>(() => new SangriaDeCaixa(sessao, 10m, "Depósito", 60m, Operador, Agora));
     }
+
+    [Fact]
+    public void Suprimento_confere_valor_motivo_e_caixa_aberto()
+    {
+        var sessao = new SessaoDeCaixa(1, 50m, Operador, Agora);
+        var suprimento = new SuprimentoDeCaixa(sessao, 100m, "  Reforço de troco  ", Operador, Agora.AddMinutes(-5));
+
+        Assert.Equal((sessao.Id, Operador, 100m, "Reforço de troco", Agora),
+            (suprimento.SessaoDeCaixaId, suprimento.UsuarioId, suprimento.Valor, suprimento.Motivo, suprimento.OcorridaEm));
+        Assert.Contains("maior que zero",
+            Assert.Throws<ArgumentException>(() => new SuprimentoDeCaixa(sessao, 0, "Troco", Operador, Agora)).Message);
+        Assert.Throws<ArgumentException>(() => new SuprimentoDeCaixa(sessao, 10.001m, "Troco", Operador, Agora));
+        Assert.Contains("motivo",
+            Assert.Throws<ArgumentException>(() => new SuprimentoDeCaixa(sessao, 10m, " ", Operador, Agora)).Message);
+        Assert.Throws<ArgumentException>(() => new SuprimentoDeCaixa(sessao, 10m, new string('a', 201), Operador, Agora));
+
+        sessao.Fechar(150m, Operador, Agora);
+        Assert.Throws<InvalidOperationException>(() => new SuprimentoDeCaixa(sessao, 10m, "Troco", Operador, Agora));
+    }
+
+    [Fact]
+    public void Desconto_no_item_precisa_do_gerente_entra_no_subtotal_e_o_do_cliente_vem_depois()
+    {
+        var gerente = Guid.NewGuid();
+        var leite = new Produto("Leite 1L", Unidade.UN, 4m, 5.99m);
+        var arroz = new Produto("Arroz 5kg", Unidade.UN, 20m, 30m);
+        var venda = NovaVenda();
+        venda.IdentificarCliente(Guid.NewGuid(), 10);
+
+        venda.Vender(leite, 3, 10, SemLotes, 2m, gerente);     // 17,97 - 2,00 = 15,97
+        venda.Vender(arroz, 1, 10, SemLotes);                  // 30,00
+        venda.Finalizar([(FormaDePagamento.Dinheiro, 50m)], Agora);
+
+        var itemDoLeite = Assert.Single(venda.Itens, i => i.ProdutoId == leite.Id);
+        Assert.Equal((2m, (Guid?)gerente, 15.97m), (itemDoLeite.Desconto, itemDoLeite.DescontoAutorizadoPor, itemDoLeite.Total));
+        Assert.Equal(45.97m, venda.Subtotal);       // a soma dos itens já com o desconto do item
+        Assert.Equal(4.60m, venda.Desconto);        // 10% de 45,97 = 4,597 → 4,60
+        Assert.Equal(41.37m, venda.Total);
+        Assert.Equal(2m, venda.DescontoNosItens);
+    }
+
+    [Fact]
+    public void Desconto_no_item_sem_gerente_negativo_ou_do_tamanho_do_item_nao_entra()
+    {
+        var gerente = Guid.NewGuid();
+        var leite = new Produto("Leite 1L", Unidade.UN, 4m, 5.99m);
+
+        Assert.Contains("gerente",
+            Assert.Throws<ArgumentException>(() => NovaVenda().Vender(leite, 1, 10, SemLotes, 1m)).Message);
+        Assert.Throws<ArgumentException>(() => NovaVenda().Vender(leite, 1, 10, SemLotes, -1m, gerente));
+        Assert.Throws<ArgumentException>(() => NovaVenda().Vender(leite, 1, 10, SemLotes, 0.001m, gerente));
+        Assert.Contains("menor que o valor do item",
+            Assert.Throws<ArgumentException>(() => NovaVenda().Vender(leite, 1, 10, SemLotes, 5.99m, gerente)).Message);
+
+        // Sem desconto, o gerente não é exigido nem gravado.
+        var venda = NovaVenda();
+        venda.Vender(leite, 1, 10, SemLotes, 0m, gerente);
+        Assert.Null(Assert.Single(venda.Itens).DescontoAutorizadoPor);
+    }
+
+    [Fact]
+    public void Desconto_no_item_com_mais_de_um_lote_vai_enchendo_os_pedacos_na_ordem()
+    {
+        var gerente = Guid.NewGuid();
+        var iogurte = new Produto("Iogurte", Unidade.UN, 2m, 3.50m);
+        var perto = new Lote(iogurte.Id, "A", new DateOnly(2026, 12, 20));
+        var venda = NovaVenda();
+
+        // 1 do lote (3,50) e 2 sem lote (7,00): desconto de 5,00 → 3,50 + 1,50.
+        venda.Vender(iogurte, 3, 10, [(perto, 1m)], 5m, gerente);
+
+        Assert.Equal([3.50m, 1.50m], venda.Itens.Select(i => i.Desconto));
+        Assert.Equal(5.50m, venda.Itens.Sum(i => i.Total));
+    }
 }

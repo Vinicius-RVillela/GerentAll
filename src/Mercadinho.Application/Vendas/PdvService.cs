@@ -1,3 +1,4 @@
+using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Clientes;
 using Mercadinho.Application.Comum;
 using Mercadinho.Application.Estoque;
@@ -10,8 +11,8 @@ using Mercadinho.Domain.Vendas;
 namespace Mercadinho.Application.Vendas;
 
 /// <summary>
-/// Frente de caixa (PDV): abrir e fechar o turno, registrar sangria, achar
-/// produto e cliente e finalizar a venda. Qualquer perfil usa (o Operador é quem fica no caixa).
+/// Frente de caixa (PDV): abrir e fechar o turno, sangria e suprimento, achar
+/// produto e cliente, autorizar desconto no item e finalizar a venda. Qualquer perfil usa (o Operador é quem fica no caixa).
 /// </summary>
 public class PdvService(
     IPdvRepositorio pdv,
@@ -19,6 +20,8 @@ public class PdvService(
     IClienteRepositorio clientes,
     IEstoqueRepositorio estoque,
     LeitorDoCelular leitor,
+    AutenticacaoService autenticacao,
+    AutorizacoesDeDesconto autorizacoes,
     TimeProvider relogio)
 {
     public const int LimiteDaBusca = 30;
@@ -76,9 +79,7 @@ public class PdvService(
             if (atual is null || atual.Id != sessao.Id)
                 throw new ConflitoException($"O {caixa.Nome} foi fechado. Abra de novo para fazer sangria.");
 
-            var resumo = await pdv.ResumoAsync(atual.Id, ct);
-            var totalSangrias = await pdv.TotalSangriasAsync(atual.Id, ct);
-            var disponivel = Pdv.DinheiroDisponivel(atual, resumo, totalSangrias);
+            var disponivel = await DinheiroNaGavetaAsync(atual, ct);
 
             var sangria = new SangriaDeCaixa(atual, dados.Valor, dados.Motivo, disponivel, usuarioId, Agora());
             pdv.Adicionar(sangria);
@@ -87,6 +88,50 @@ public class PdvService(
             var nomeUsuario = await pdv.NomeDoUsuarioAsync(usuarioId, ct);
             return new SangriaDto(sangria.Id, sangria.Valor, sangria.Motivo, nomeUsuario, sangria.OcorridaEm);
         }, ct);
+    }
+
+    /// <summary>Reforço de troco: dinheiro que entra na gaveta no turno aberto.</summary>
+    public async Task<SuprimentoDto> RegistrarSuprimentoAsync(RegistrarSuprimentoRequest dados, Guid usuarioId,
+        CancellationToken ct)
+    {
+        var caixa = await pdv.CaixaAsync(ct);
+        var sessao = await pdv.SessaoAbertaAsync(caixa.Id, ct)
+            ?? throw new ConflitoException($"Abra o {caixa.Nome} antes de fazer suprimento.");
+
+        return await pdv.ComProdutosTravadosAsync(sessao.Id, [], async () =>
+        {
+            var atual = await pdv.SessaoAbertaAsync(caixa.Id, ct);
+            if (atual is null || atual.Id != sessao.Id)
+                throw new ConflitoException($"O {caixa.Nome} foi fechado. Abra de novo para fazer suprimento.");
+
+            var suprimento = new SuprimentoDeCaixa(atual, dados.Valor, dados.Motivo, usuarioId, Agora());
+            pdv.Adicionar(suprimento);
+            await pdv.SalvarAsync(ct);
+
+            var nomeUsuario = await pdv.NomeDoUsuarioAsync(usuarioId, ct);
+            return new SuprimentoDto(suprimento.Id, suprimento.Valor, suprimento.Motivo, nomeUsuario, suprimento.OcorridaEm);
+        }, ct);
+    }
+
+    /// <summary>Lista os suprimentos registrados no turno aberto.</summary>
+    public async Task<List<SuprimentoDto>> SuprimentosDoTurnoAsync(CancellationToken ct)
+    {
+        var caixa = await pdv.CaixaAsync(ct);
+        var sessao = await pdv.SessaoAbertaAsync(caixa.Id, ct)
+            ?? throw new ConflitoException($"O {caixa.Nome} não está aberto.");
+        return await pdv.SuprimentosAsync(sessao.Id, ct);
+    }
+
+    /// <summary>
+    /// O gerente digita login e senha no caixa para o desconto no item (F7). Devolve
+    /// o token que o caixa manda junto com a venda (vale 15 minutos).
+    /// </summary>
+    public async Task<AutorizacaoDeDescontoDto> AutorizarDescontoAsync(AutorizarDescontoRequest dados, string? ip,
+        CancellationToken ct)
+    {
+        var gerente = await autenticacao.ConferirGerenteAsync(dados.Login, dados.Senha, ip, ct);
+        var (token, expira) = autorizacoes.Emitir(gerente.Id);
+        return new AutorizacaoDeDescontoDto(token, gerente.Nome, expira.UtcDateTime);
     }
 
     /// <summary>Lista as sangrias registradas no turno aberto.</summary>
@@ -115,15 +160,16 @@ public class PdvService(
 
             var resumo = await pdv.ResumoAsync(atual.Id, ct);
             var totalSangrias = await pdv.TotalSangriasAsync(atual.Id, ct);
-            var esperado = Pdv.DinheiroDisponivel(atual, resumo, totalSangrias);
+            var totalSuprimentos = await pdv.TotalSuprimentosAsync(atual.Id, ct);
+            var esperado = Pdv.DinheiroDisponivel(atual, resumo, totalSangrias, totalSuprimentos);
             return new FechamentoDeCaixaDto(atual.Id, caixa.Nome, atual.AbertaEm, atual.FechadaEm!.Value,
                 atual.ValorAbertura, resumo.Vendas, resumo.Total,
                 resumo.LiquidoPorForma.OrderBy(p => p.Key).Select(p => new TotalPorFormaDto(p.Key, p.Value)).ToList(),
-                esperado, dados.ValorContado, dados.ValorContado - esperado, totalSangrias);
+                esperado, dados.ValorContado, dados.ValorContado - esperado, totalSangrias, totalSuprimentos);
         }, ct);
     }
 
-    /// <summary>O relatório de vendas e sangrias do turno aberto (o caixa continua aberto).</summary>
+    /// <summary>O relatório de vendas, sangrias e suprimentos do turno aberto (o caixa continua aberto).</summary>
     public async Task<RelatorioDoTurnoDto> RelatorioDoTurnoAsync(CancellationToken ct)
     {
         var caixa = await pdv.CaixaAsync(ct);
@@ -132,11 +178,14 @@ public class PdvService(
         var resumo = await pdv.ResumoAsync(sessao.Id, ct);
         var vendas = await pdv.VendasAsync(sessao.Id, ct);
         var sangrias = await pdv.SangriasAsync(sessao.Id, ct);
+        var suprimentos = await pdv.SuprimentosAsync(sessao.Id, ct);
         var totalSangrias = sangrias.Sum(s => s.Valor);
+        var totalSuprimentos = suprimentos.Sum(s => s.Valor);
         return new RelatorioDoTurnoDto(caixa.Nome, sessao.AbertaEm, sessao.ValorAbertura, resumo.Vendas, resumo.Total,
             vendas.Sum(v => v.Desconto),
             resumo.LiquidoPorForma.OrderBy(p => p.Key).Select(p => new TotalPorFormaDto(p.Key, p.Value)).ToList(),
-            Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias), vendas, totalSangrias, sangrias);
+            Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias, totalSuprimentos), vendas, totalSangrias, sangrias,
+            totalSuprimentos, suprimentos);
     }
 
     /// <summary>Pelo código de barras (EAN-13) ou pelo código interno do produto (1, 2, 3...).</summary>
@@ -206,8 +255,17 @@ public class PdvService(
 
         if (dados.Itens is not { Count: > 0 })
             throw new ArgumentException("Passe pelo menos um produto antes de finalizar.", "itens");
-        // Passou o mesmo produto duas vezes: é um item só, com as quantidades somadas.
+        // Passou o mesmo produto duas vezes: é um item só, com as quantidades (e os descontos) somados.
         var quantidades = dados.Itens.GroupBy(i => i.ProdutoId).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantidade));
+        var descontos = dados.Itens.GroupBy(i => i.ProdutoId).ToDictionary(g => g.Key, g => g.Sum(i => i.Desconto));
+
+        // Desconto no item só com a autorização do gerente (F7), ainda dentro da validade.
+        Guid? gerente = null;
+        if (descontos.Values.Any(d => d != 0))
+            gerente = autorizacoes.Conferir(dados.AutorizacaoDeDesconto)
+                ?? throw new ArgumentException(
+                    "A autorização do gerente para o desconto venceu ou não vale. Dê F7 no item e peça a senha de novo.",
+                    "autorizacaoDeDesconto");
         if (quantidades.Count > Venda.MaximoDeProdutos)
             throw new ArgumentException($"Uma venda pode ter no máximo {Venda.MaximoDeProdutos} produtos.", "itens");
 
@@ -234,14 +292,16 @@ public class PdvService(
             {
                 var lotes = await estoque.LotesAsync(produto.Id, soComSaldo: true, ct);
                 venda.Vender(produto, quantidades[produto.Id], await estoque.SaldoAsync(produto.Id, ct),
-                    lotes.Select(l => (l.Lote, l.Saldo)).ToList());
+                    lotes.Select(l => (l.Lote, l.Saldo)).ToList(), descontos[produto.Id],
+                    descontos[produto.Id] != 0 ? gerente : null);
             }
             venda.Finalizar((dados.Pagamentos ?? []).Select(p => (p.Forma, p.Valor)).ToList(), Agora());
 
             pdv.Adicionar(venda);
             await pdv.SalvarAsync(ct);
-            return new VendaFinalizadaDto(venda.Id, venda.Numero, venda.Subtotal, venda.Desconto, venda.Total,
-                venda.Troco, cliente?.Nome, venda.FinalizadaEm!.Value);
+            return new VendaFinalizadaDto(venda.Id, venda.Numero, venda.Subtotal + venda.DescontoNosItens,
+                venda.Desconto + venda.DescontoNosItens, venda.Total, venda.Troco, cliente?.Nome,
+                venda.FinalizadaEm!.Value);
         }, ct);
     }
 
@@ -249,8 +309,19 @@ public class PdvService(
     {
         var resumo = await pdv.ResumoAsync(sessao.Id, ct);
         var totalSangrias = await pdv.TotalSangriasAsync(sessao.Id, ct);
+        var totalSuprimentos = await pdv.TotalSuprimentosAsync(sessao.Id, ct);
         return new SessaoDeCaixaDto(sessao.Id, caixa, sessao.AbertaEm, sessao.ValorAbertura, resumo.Vendas,
-            resumo.Total, totalSangrias, Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias));
+            resumo.Total, totalSangrias, Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias, totalSuprimentos),
+            totalSuprimentos);
+    }
+
+    /// <summary>O dinheiro que deve estar na gaveta agora (abertura + dinheiro das vendas + suprimentos - sangrias).</summary>
+    private async Task<decimal> DinheiroNaGavetaAsync(SessaoDeCaixa sessao, CancellationToken ct)
+    {
+        var resumo = await pdv.ResumoAsync(sessao.Id, ct);
+        var totalSangrias = await pdv.TotalSangriasAsync(sessao.Id, ct);
+        var totalSuprimentos = await pdv.TotalSuprimentosAsync(sessao.Id, ct);
+        return Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias, totalSuprimentos);
     }
 
     private static ProdutoDoPdvDto Dto(Produto p, decimal saldo) =>

@@ -9,6 +9,7 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
 {
     public readonly List<SessaoDeCaixa> Sessoes = [];
     public readonly List<SangriaDeCaixa> Sangrias = [];
+    public readonly List<SuprimentoDeCaixa> Suprimentos = [];
     public readonly List<Venda> Vendas = [];
 
     public Task<(byte Id, string Nome)> CaixaAsync(CancellationToken ct) => Task.FromResult(((byte)1, "Caixa 1"));
@@ -39,6 +40,15 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
             .Select(s => new SangriaDto(s.Id, s.Valor, s.Motivo, NomeDoUsuario(s.UsuarioId) ?? "", s.OcorridaEm))
             .ToList());
 
+    public Task<decimal> TotalSuprimentosAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Suprimentos.Where(s => s.SessaoDeCaixaId == sessaoId).Sum(s => s.Valor));
+
+    public Task<List<SuprimentoDto>> SuprimentosAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Suprimentos.Where(s => s.SessaoDeCaixaId == sessaoId)
+            .OrderByDescending(s => s.OcorridaEm)
+            .Select(s => new SuprimentoDto(s.Id, s.Valor, s.Motivo, NomeDoUsuario(s.UsuarioId) ?? "", s.OcorridaEm))
+            .ToList());
+
     public Task<string> NomeDoUsuarioAsync(Guid usuarioId, CancellationToken ct) =>
         Task.FromResult(NomeDoUsuario(usuarioId) ?? "");
 
@@ -51,6 +61,8 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
     public void Adicionar(SessaoDeCaixa sessao) => Sessoes.Add(sessao);
 
     public void Adicionar(SangriaDeCaixa sangria) => Sangrias.Add(sangria);
+
+    public void Adicionar(SuprimentoDeCaixa suprimento) => Suprimentos.Add(suprimento);
 
     public void Adicionar(Venda venda)
     {

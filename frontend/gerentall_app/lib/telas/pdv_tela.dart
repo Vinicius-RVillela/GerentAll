@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api_cliente.dart';
+import '../impressora.dart';
+import '../modelos/cupom.dart';
+import '../modelos/fiscal.dart' show Loja;
 import '../modelos/pdv.dart';
 import '../modelos/produto.dart';
 import '../modelos/sessao.dart';
@@ -21,11 +24,20 @@ enum _Aviso { info, sucesso, erro }
 /// com o foco, e as teclas F1 a F12 fazem o resto (veja pdv_teclas.dart).
 /// Enter sempre confirma (sim); Esc sempre volta (não).
 class PdvTela extends StatefulWidget {
-  const PdvTela({super.key, required this.api, required this.sessao, this.relogioAoVivo = true});
+  const PdvTela({
+    super.key,
+    required this.api,
+    required this.sessao,
+    this.relogioAoVivo = true,
+    this.imprimir = imprimirNaPadrao,
+  });
 
   final ApiCliente api;
   final Sessao sessao;
   final bool relogioAoVivo;
+
+  /// Para onde vai o cupom (Ctrl+R). Os testes trocam por uma impressora de mentira.
+  final Impressora imprimir;
 
   @override
   State<PdvTela> createState() => _PdvTelaState();
@@ -41,6 +53,12 @@ class _PdvTelaState extends State<PdvTela> {
 
   SessaoDeCaixa? _caixa;
   VendaFinalizada? _ultimaVenda;
+  CupomDaVenda? _ultimoCupom;
+  Loja? _loja;
+
+  /// Vendas postas em espera (Ctrl+O) para atender outro cliente. Ficam só nesta tela.
+  final List<CarrinhoDoCaixa> _emEspera = [];
+  static const _maximoEmEspera = 9;
   int? _escolhido;
   String? _aviso;
   var _tipoDoAviso = _Aviso.info;
@@ -92,7 +110,27 @@ class _PdvTelaState extends State<PdvTela> {
       setState(() {});
     }
     _ouvirCelular();
+    _carregarLoja();
     await _perguntarCliente();
+  }
+
+  /// O nome e o CNPJ da loja, para o cabeçalho do cupom. Sem eles o cupom sai com "GerentAll".
+  Future<void> _carregarLoja() async {
+    try {
+      final loja = await widget.api.buscarLoja();
+      if (mounted) _loja = loja;
+    } on ApiException {
+      // O cupom sai sem o nome da loja.
+    }
+  }
+
+  /// Vendas em espera se perdem ao sair da tela: o caixa não deixa sair com elas.
+  bool _temVendaEmEspera(String acao) {
+    if (_emEspera.isEmpty) return false;
+    final n = _emEspera.length;
+    _avisar('Há $n ${n == 1 ? 'venda' : 'vendas'} em espera: retome (Ctrl+O) e finalize ou cancele antes de $acao.',
+        _Aviso.erro);
+    return true;
   }
 
   /// O celular como pistola: a API segura o pedido até o celular ler algo (ou
@@ -152,6 +190,7 @@ class _PdvTelaState extends State<PdvTela> {
       _avisar('Finalize (F10) ou cancele a venda (F8) antes de sair do caixa.', _Aviso.erro);
       return;
     }
+    if (_temVendaEmEspera('sair do caixa')) return;
     if (_caixa == null) {
       Navigator.of(context).maybePop();
       return;
@@ -279,12 +318,14 @@ class _PdvTelaState extends State<PdvTela> {
           '${produto.unidade.api} no estoque. Confira a prateleira.', _Aviso.erro);
       return;
     }
+    final tinhaDesconto = _carrinho.itens.any((i) => i.produto.id == produto.id && i.descontoEmCentavos > 0);
     setState(() {
       final linha = _carrinho.adicionar(produto, milesimos);
       _escolhido = _carrinho.itens.indexOf(linha);
     });
     _mostrarEscolhido();
-    _avisar('${produto.nome} · ${quantidade3(milesimos / 1000)} ${produto.unidade.api}', _Aviso.sucesso);
+    _avisar('${produto.nome} · ${quantidade3(milesimos / 1000)} ${produto.unidade.api}'
+        '${tinhaDesconto ? ' · o desconto do item saiu (F7 de novo)' : ''}', _Aviso.sucesso);
   }
 
   // ------------------------------------------------------------ itens
@@ -325,8 +366,10 @@ class _PdvTelaState extends State<PdvTela> {
     final nova = await _dialogo<int>(
         QuantidadeDialogo(produto: item.produto, atual: item.milesimos, disponivelEmMilesimos: disponivel));
     if (nova == null || !mounted) return;
+    final tinhaDesconto = item.descontoEmCentavos > 0 && nova != item.milesimos;
     setState(() => item.milesimos = nova);
-    _avisar('${item.produto.nome}: agora ${item.quantidadeComUnidade}.', _Aviso.sucesso);
+    _avisar('${item.produto.nome}: agora ${item.quantidadeComUnidade}.'
+        '${tinhaDesconto ? ' O desconto do item saiu (F7 de novo).' : ''}', _Aviso.sucesso);
   }
 
   /// Mais ou menos 1 no item escolhido (F5, + e -). Pesado: abre a quantidade.
@@ -347,8 +390,81 @@ class _PdvTelaState extends State<PdvTela> {
           _Aviso.erro);
       return;
     }
+    final tinhaDesconto = item.descontoEmCentavos > 0;
     setState(() => item.milesimos = nova);
-    _avisar('${item.produto.nome}: agora ${item.quantidadeComUnidade}.', _Aviso.sucesso);
+    _avisar('${item.produto.nome}: agora ${item.quantidadeComUnidade}.'
+        '${tinhaDesconto ? ' O desconto do item saiu (F7 de novo).' : ''}', _Aviso.sucesso);
+  }
+
+  /// Desconto no item escolhido (F7), com a senha do gerente.
+  Future<void> _descontoNoItem() async {
+    final item = _itemEscolhido;
+    if (item == null) return _avisar('Passe um produto e escolha o item (↑ ↓) para dar desconto.', _Aviso.info);
+    final decidido = await _dialogo<DescontoDecidido>(
+        DescontoNoItemDialogo(api: widget.api, item: item, autorizacao: _carrinho.autorizacao));
+    if (decidido == null || !mounted) return;
+    setState(() {
+      item.descontoEmCentavos = decidido.centavos;
+      if (decidido.autorizacao != null) _carrinho.autorizacao = decidido.autorizacao;
+    });
+    _avisar(
+        decidido.centavos == 0
+            ? '${item.produto.nome}: sem desconto.'
+            : '${item.produto.nome}: desconto de ${dinheiro(deCentavos(decidido.centavos))}'
+                ' (autorizado por ${_carrinho.autorizacao?.gerente ?? 'gerente'}).',
+        _Aviso.sucesso);
+  }
+
+  // ------------------------------------------------------------ espera, gaveta e cupom
+
+  /// Ctrl+O: com produtos, põe a venda em espera e libera o caixa; com o caixa
+  /// livre, retoma uma venda em espera.
+  Future<void> _vendaEmEspera() async {
+    if (!_carrinho.vazio) {
+      if (_emEspera.length >= _maximoEmEspera) {
+        return _avisar('Já há $_maximoEmEspera vendas em espera: finalize uma antes de pôr outra.', _Aviso.erro);
+      }
+      setState(() {
+        _emEspera.add(_carrinho.separar());
+        _escolhido = null;
+      });
+      _avisar('Venda posta em espera (${_emEspera.length}). Com o caixa livre, Ctrl+O retoma.', _Aviso.info);
+      await _perguntarCliente();
+      return;
+    }
+    if (_emEspera.isEmpty) {
+      return _avisar('Não há venda em espera. Com produtos na venda, Ctrl+O põe a venda em espera.', _Aviso.info);
+    }
+    final indice = _emEspera.length == 1 ? 0 : await _dialogo<int>(VendasEmEsperaDialogo(vendas: _emEspera));
+    if (indice == null || !mounted || !_carrinho.vazio) return;
+    setState(() {
+      _carrinho.retomar(_emEspera.removeAt(indice));
+      _escolhido = _carrinho.itens.length - 1;
+    });
+    _mostrarEscolhido();
+    _avisar('Venda retomada${_carrinho.cliente == null ? '' : ' (${_carrinho.cliente!.nome})'}.', _Aviso.sucesso);
+  }
+
+  /// Ctrl+S (sangria) ou Ctrl+U (suprimento).
+  Future<void> _movimentoDaGaveta({required bool sangria}) async {
+    await _atualizarCaixa();   // o dinheiro na gaveta de agora
+    if (!mounted) return;
+    final feito = await _dialogo<MovimentoDaGaveta>(
+        MovimentoDaGavetaDialogo(api: widget.api, sangria: sangria, dinheiroNaGaveta: _caixa?.dinheiroDisponivel));
+    if (feito == null || !mounted) return;
+    _avisar(
+        sangria
+            ? 'Sangria de ${dinheiro(feito.valor)} registrada: ${feito.motivo}.'
+            : 'Suprimento de ${dinheiro(feito.valor)} registrado: ${feito.motivo}.',
+        _Aviso.sucesso);
+    _atualizarCaixa();
+  }
+
+  /// Ctrl+R: o cupom da última venda, para imprimir.
+  Future<void> _cupom() async {
+    final cupom = _ultimoCupom;
+    if (cupom == null) return _avisar('Ainda não teve venda nesta abertura da tela.', _Aviso.info);
+    await _dialogo<void>(CupomDialogo(cupom: cupom, imprimir: widget.imprimir));
   }
 
   Future<void> _cancelarItem() async {
@@ -417,10 +533,13 @@ class _PdvTelaState extends State<PdvTela> {
     if (venda == null || !mounted) return;
     setState(() {
       _ultimaVenda = venda;
+      _ultimoCupom = CupomDaVenda(
+          venda: venda, itens: _carrinho.itens, operador: widget.sessao.nome, loja: _loja?.nome, cnpj: _loja?.cnpj);
       _carrinho.limpar();
       _escolhido = null;
     });
-    _avisar('Venda nº ${venda.numero} concluída · troco ${dinheiro(venda.troco)}', _Aviso.sucesso);
+    _avisar('Venda nº ${venda.numero} concluída · troco ${dinheiro(venda.troco)} · Ctrl+R imprime o cupom',
+        _Aviso.sucesso);
     _atualizarCaixa();
     await _perguntarCliente();
   }
@@ -442,6 +561,7 @@ class _PdvTelaState extends State<PdvTela> {
 
   Future<void> _fecharCaixa() async {
     if (!_carrinho.vazio) return _avisar('Finalize ou cancele a venda antes de fechar o caixa.', _Aviso.erro);
+    if (_temVendaEmEspera('fechar o caixa')) return;
     final resumo = await _dialogo<FechamentoDeCaixa>(FecharCaixaDialogo(api: widget.api));
     if (resumo != null && mounted) Navigator.of(context).maybePop();
   }
@@ -479,7 +599,8 @@ class _PdvTelaState extends State<PdvTela> {
     // Produto ainda entrando (pistola rápida, celular): pagar, cancelar ou sair
     // agora pegaria o carrinho pela metade. Espera a fila terminar.
     final mexeNaVenda = tecla == LogicalKeyboardKey.f10 || tecla == LogicalKeyboardKey.f8 ||
-        tecla == LogicalKeyboardKey.f12 || (tecla == LogicalKeyboardKey.keyQ && ctrl);
+        tecla == LogicalKeyboardKey.f12 || tecla == LogicalKeyboardKey.f7 ||
+        (ctrl && (tecla == LogicalKeyboardKey.keyQ || tecla == LogicalKeyboardKey.keyO));
     if (mexeNaVenda && (_processando || _fila.isNotEmpty)) {
       _avisar('Aguarde o produto entrar na venda.', _Aviso.info);
       return KeyEventResult.handled;
@@ -492,13 +613,20 @@ class _PdvTelaState extends State<PdvTela> {
       LogicalKeyboardKey.f4 => _mudarQuantidade,
       LogicalKeyboardKey.f5 => () => _somar(1),
       LogicalKeyboardKey.f6 => _cancelarItem,
-      LogicalKeyboardKey.f7 => () => _avisar('Desconto no item (F7) chega numa próxima versão.', _Aviso.info),
+      LogicalKeyboardKey.f7 => _descontoNoItem,
       LogicalKeyboardKey.f8 => _cancelarVenda,
       LogicalKeyboardKey.f9 => _consultarPreco,
       LogicalKeyboardKey.f10 => _pagar,
       LogicalKeyboardKey.f11 => _verUltimaVenda,
       LogicalKeyboardKey.f12 => _fecharCaixa,
       LogicalKeyboardKey.keyQ when ctrl => _sair,
+      LogicalKeyboardKey.keyS when ctrl => () => _movimentoDaGaveta(sangria: true),
+      LogicalKeyboardKey.keyU when ctrl => () => _movimentoDaGaveta(sangria: false),
+      LogicalKeyboardKey.keyO when ctrl => _vendaEmEspera,
+      LogicalKeyboardKey.keyR when ctrl => _cupom,
+      LogicalKeyboardKey.keyE when ctrl => () => _avisar('A NFC-e ainda não é emitida pelo caixa (Ctrl+E chega numa próxima versão).', _Aviso.info),
+      LogicalKeyboardKey.keyK when ctrl => () => _avisar('Venda fiado (Ctrl+K) chega numa próxima versão.', _Aviso.info),
+      LogicalKeyboardKey.keyP when ctrl => () => _avisar('Leitura da balança (Ctrl+P) chega numa próxima versão.', _Aviso.info),
       // Esc volta: apaga o que foi digitado (nunca sai do caixa sem querer).
       LogicalKeyboardKey.escape when !campoVazio => _entrada.clear,
       // Pistola configurada para mandar Tab no fim, em vez de Enter.
@@ -520,9 +648,14 @@ class _PdvTelaState extends State<PdvTela> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _carrinho.vazio,
+      canPop: _carrinho.vazio && _emEspera.isEmpty,
       onPopInvokedWithResult: (saiu, _) {
-        if (!saiu) _avisar('Finalize (F10) ou cancele a venda (F8) antes de sair do caixa.', _Aviso.erro);
+        if (saiu) return;
+        if (!_carrinho.vazio) {
+          _avisar('Finalize (F10) ou cancele a venda (F8) antes de sair do caixa.', _Aviso.erro);
+        } else {
+          _temVendaEmEspera('sair do caixa');
+        }
       },
       child: Scaffold(
         body: Focus(
@@ -539,6 +672,7 @@ class _PdvTelaState extends State<PdvTela> {
                       caixa: _caixa,
                       operador: widget.sessao.nome,
                       emVenda: !_carrinho.vazio,
+                      emEspera: _emEspera.length,
                       relogioAoVivo: widget.relogioAoVivo,
                       aoAjuda: () => _dialogo<void>(const AjudaDoCaixaDialogo()),
                       aoSair: _sair,
@@ -650,7 +784,8 @@ class _PdvTelaState extends State<PdvTela> {
               Text(
                 item == null
                     ? 'Código de barras, código do produto ou F2 para buscar pelo nome.'
-                    : '${item.quantidadeComUnidade} × ${dinheiro(item.produto.preco)}',
+                    : '${item.quantidadeComUnidade} × ${dinheiro(item.produto.preco)}'
+                        '${item.descontoEmCentavos > 0 ? ' − ${dinheiro(deCentavos(item.descontoEmCentavos))} de desconto' : ''}',
                 style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave, fontFeatures: _numerosTabulares),
               ),
               if (item != null) ...[
@@ -673,7 +808,11 @@ class _PdvTelaState extends State<PdvTela> {
               children: [
                 _Linha('Volumes', '${_carrinho.volumes}', chave: const Key('volumes')),
                 _Linha('Produtos', '${_carrinho.itens.length}'),
-                _Linha('Subtotal', dinheiro(deCentavos(_carrinho.subtotalEmCentavos)), chave: const Key('subtotal')),
+                _Linha('Subtotal', dinheiro(deCentavos(_carrinho.subtotalEmCentavos + _carrinho.descontoEmCentavosDosItens)),
+                    chave: const Key('subtotal')),
+                if (_carrinho.descontoEmCentavosDosItens > 0)
+                  _Linha('Desconto nos itens', '- ${dinheiro(deCentavos(_carrinho.descontoEmCentavosDosItens))}',
+                      cor: Colors.green.shade700, chave: const Key('descontoNosItens')),
                 if (cliente != null && cliente.descontoPercentual > 0)
                   _Linha('Desconto ${percentualCurto(cliente.descontoPercentual)}', '- ${dinheiro(deCentavos(desconto))}',
                       cor: Colors.green.shade700, chave: const Key('desconto')),
@@ -770,6 +909,7 @@ class _Topo extends StatelessWidget {
     required this.caixa,
     required this.operador,
     required this.emVenda,
+    required this.emEspera,
     required this.relogioAoVivo,
     required this.aoAjuda,
     required this.aoSair,
@@ -778,6 +918,7 @@ class _Topo extends StatelessWidget {
   final SessaoDeCaixa? caixa;
   final String operador;
   final bool emVenda;
+  final int emEspera;
   final bool relogioAoVivo;
   final VoidCallback aoAjuda;
   final VoidCallback aoSair;
@@ -809,20 +950,24 @@ class _Topo extends StatelessWidget {
             child: const Icon(Icons.point_of_sale, color: Colors.white, size: 22),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(c == null ? 'Caixa' : c.caixa,
-                  style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              Text(
-                c == null
-                    ? operador
-                    : '$operador · aberto às ${horaCurta(c.abertaEm)}'
-                        ' · ${c.vendas} ${c.vendas == 1 ? 'venda' : 'vendas'}',
-                style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
-              ),
-            ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(c == null ? 'Caixa' : c.caixa,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Text(
+                  c == null
+                      ? operador
+                      : '$operador · aberto às ${horaCurta(c.abertaEm)}'
+                          ' · ${c.vendas} ${c.vendas == 1 ? 'venda' : 'vendas'}',
+                  overflow: TextOverflow.ellipsis,
+                  style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+                ),
+              ],
+            ),
           ),
           const SizedBox(width: 18),
           Container(
@@ -842,6 +987,26 @@ class _Topo extends StatelessWidget {
               ],
             ),
           ),
+          if (emEspera > 0) ...[
+            const SizedBox(width: 10),
+            Container(
+              key: const Key('vendasEmEspera'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.pause_circle_outline, size: 16, color: Colors.orange.shade800),
+                  const SizedBox(width: 6),
+                  Text('$emEspera em espera · Ctrl+O',
+                      style: tema.textTheme.labelLarge?.copyWith(color: Colors.orange.shade800, fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+          ],
           const Spacer(),
           Relogio(aoVivo: relogioAoVivo),
           const SizedBox(width: 14),
@@ -885,9 +1050,18 @@ class _LinhaDoItem extends StatelessWidget {
                     style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave, fontFeatures: _numerosTabulares)),
               ),
               Expanded(
-                child: Text(item.produto.nome,
-                    overflow: TextOverflow.ellipsis,
-                    style: tema.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.produto.nome,
+                        overflow: TextOverflow.ellipsis,
+                        style: tema.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                    if (item.descontoEmCentavos > 0)
+                      Text('desconto de ${dinheiro(deCentavos(item.descontoEmCentavos))}',
+                          style: tema.textTheme.bodySmall?.copyWith(color: Colors.green.shade700, fontWeight: FontWeight.w600)),
+                  ],
+                ),
               ),
               SizedBox(width: 100, child: Text(item.quantidadeComUnidade, style: numeros, textAlign: TextAlign.right)),
               SizedBox(width: 110, child: Text(dinheiro(item.produto.preco), style: numeros, textAlign: TextAlign.right)),
@@ -1010,8 +1184,12 @@ class _Linha extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          Text(rotulo, style: tema.textTheme.bodyLarge?.copyWith(color: cor ?? cores.textoSuave)),
-          const Spacer(),
+          Expanded(
+            child: Text(rotulo,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.bodyLarge?.copyWith(color: cor ?? cores.textoSuave)),
+          ),
+          const SizedBox(width: 8),
           Text(valor,
               key: chave,
               style: tema.textTheme.titleMedium?.copyWith(

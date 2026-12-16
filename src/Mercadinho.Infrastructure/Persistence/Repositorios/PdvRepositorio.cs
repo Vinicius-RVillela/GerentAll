@@ -54,6 +54,20 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
          select new SangriaDto(s.Id, s.Valor, s.Motivo, u == null ? "" : u.Nome, s.OcorridaEm))
         .ToListAsync(ct);
 
+    public async Task<decimal> TotalSuprimentosAsync(Guid sessaoId, CancellationToken ct) =>
+        await db.SuprimentosDeCaixa
+            .Where(s => s.SessaoDeCaixaId == sessaoId)
+            .SumAsync(s => (decimal?)s.Valor, ct) ?? 0m;
+
+    public Task<List<SuprimentoDto>> SuprimentosAsync(Guid sessaoId, CancellationToken ct) =>
+        (from s in db.SuprimentosDeCaixa.AsNoTracking()
+         where s.SessaoDeCaixaId == sessaoId
+         join u in db.Usuarios on s.UsuarioId equals u.Id into ju
+         from u in ju.DefaultIfEmpty()
+         orderby s.OcorridaEm descending
+         select new SuprimentoDto(s.Id, s.Valor, s.Motivo, u == null ? "" : u.Nome, s.OcorridaEm))
+        .ToListAsync(ct);
+
     public async Task<string> NomeDoUsuarioAsync(Guid usuarioId, CancellationToken ct) =>
         await db.Usuarios.Where(u => u.Id == usuarioId).Select(u => u.Nome).FirstOrDefaultAsync(ct) ?? "";
 
@@ -71,6 +85,7 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
 
     public void Adicionar(SessaoDeCaixa sessao) => db.SessoesDeCaixa.Add(sessao);
     public void Adicionar(SangriaDeCaixa sangria) => db.SangriasDeCaixa.Add(sangria);
+    public void Adicionar(SuprimentoDeCaixa suprimento) => db.SuprimentosDeCaixa.Add(suprimento);
     public void Adicionar(Venda venda) => db.Vendas.Add(venda);
 
     public async Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
@@ -79,7 +94,7 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
         if (!db.Database.IsRelational())
             return await acao();
         await using var transacao = await db.Database.BeginTransactionAsync(ct);
-        // Primeiro o turno: o fechamento e a sangria esperam a operação em andamento.
+        // Primeiro o turno: o fechamento, a sangria e o suprimento esperam a operação em andamento.
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT id FROM sessao_caixa WHERE id = {sessaoId.ToString()} FOR UPDATE", ct);
         // Sempre na mesma ordem: duas vendas com os mesmos produtos esperam uma

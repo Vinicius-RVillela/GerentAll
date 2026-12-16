@@ -167,6 +167,8 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-09_clientes_e_devolucoes.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-11_dados_fiscais.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-12_pdv.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-13_sangria_caixa.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16_suprimento_e_desconto_no_item.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -316,6 +318,14 @@ subtotal, desconto e total a pagar.
   turno, salva em planilha e volta ao programa; F12 fecha o caixa com a
   contagem da gaveta.
 - Em todo o caixa, Enter confirma e Esc volta.
+- F7: desconto no item (em R$ ou %), com o login e a senha de um Gerente ou
+  do Admin; o banco guarda quem autorizou.
+- Ctrl+S sangria (tirar dinheiro da gaveta) e Ctrl+U suprimento (reforço de
+  troco), com valor e motivo; entram no dinheiro esperado ao fechar o caixa.
+- Ctrl+O põe a venda em espera para atender outro cliente; com o caixa livre,
+  Ctrl+O retoma.
+- Ctrl+R mostra e imprime o cupom da última venda (comprovante não fiscal, na
+  impressora padrão do computador).
 - A NFC-e ainda não é emitida.
 
 **Leitor de código de barras no caixa**
@@ -685,9 +695,9 @@ e use **Testar conexão**. O endereço fica salvo só no seu computador.
 ### Em andamento
 
 - **NFC-e no PDV:** a frente de caixa já registra as vendas (botão "Abrir o
-  caixa" no menu, para todos os perfis); falta emitir a NFC-e, sangria e
-  suprimento, venda em espera, fiado e a balança (as teclas já estão
-  reservadas na ajuda F1, em "Em breve").
+  caixa" no menu, para todos os perfis), com desconto no item, sangria,
+  suprimento, venda em espera e cupom não fiscal; falta emitir a NFC-e, o
+  fiado e a balança (as teclas já estão reservadas na ajuda F1, em "Em breve").
 
 ### Próximos passos
 

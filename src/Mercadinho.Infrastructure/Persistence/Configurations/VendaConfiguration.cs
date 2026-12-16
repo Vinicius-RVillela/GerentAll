@@ -42,6 +42,23 @@ public class SangriaDeCaixaConfiguration : IEntityTypeConfiguration<SangriaDeCai
     }
 }
 
+public class SuprimentoDeCaixaConfiguration : IEntityTypeConfiguration<SuprimentoDeCaixa>
+{
+    public void Configure(EntityTypeBuilder<SuprimentoDeCaixa> builder)
+    {
+        builder.ToTable("suprimento_caixa");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasColumnName("id");
+        builder.Property(s => s.SessaoDeCaixaId).HasColumnName("sessao_caixa_id");
+        builder.HasOne<SessaoDeCaixa>().WithMany().HasForeignKey(s => s.SessaoDeCaixaId);
+        builder.Property(s => s.UsuarioId).HasColumnName("usuario_id");
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(s => s.UsuarioId);
+        builder.Property(s => s.Valor).HasColumnName("valor").HasPrecision(12, 2);
+        builder.Property(s => s.Motivo).HasColumnName("motivo").HasMaxLength(SuprimentoDeCaixa.TamanhoMaximoDoMotivo);
+        builder.Property(s => s.OcorridaEm).HasColumnName("ocorrida_em").HasConversion(Datas.Utc);
+    }
+}
+
 public class VendaConfiguration : IEntityTypeConfiguration<Venda>
 {
     // Os nomes do ENUM da tabela.
@@ -106,6 +123,9 @@ public class ItemDaVendaConfiguration : IEntityTypeConfiguration<ItemDaVenda>
         builder.HasOne<Lote>().WithMany().HasForeignKey(i => i.LoteId);
         builder.Property(i => i.Quantidade).HasColumnName("quantidade").HasPrecision(12, 3);
         builder.Property(i => i.PrecoUnitario).HasColumnName("preco_unitario").HasPrecision(12, 2);
+        builder.Property(i => i.Desconto).HasColumnName("desconto").HasPrecision(12, 2);
+        builder.Property(i => i.DescontoAutorizadoPor).HasColumnName("desconto_autorizado_por");
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(i => i.DescontoAutorizadoPor);
     }
 }
 

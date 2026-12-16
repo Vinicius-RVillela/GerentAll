@@ -12,7 +12,8 @@ public record SessaoDeCaixaDto(
     int Vendas,
     decimal TotalVendido,
     decimal TotalSangrias = 0m,
-    decimal DinheiroDisponivel = 0m);
+    decimal DinheiroDisponivel = 0m,
+    decimal TotalSuprimentos = 0m);
 
 public record AbrirCaixaRequest(decimal ValorAbertura);
 
@@ -30,6 +31,23 @@ public record SangriaDto(
     string Usuario,
     DateTime OcorridaEm);
 
+/// <summary>Reforço de troco: dinheiro que entra na gaveta no turno aberto.</summary>
+public record RegistrarSuprimentoRequest(decimal Valor, string Motivo);
+
+/// <summary>Um suprimento registrado no turno.</summary>
+public record SuprimentoDto(
+    Guid Id,
+    decimal Valor,
+    string Motivo,
+    string Usuario,
+    DateTime OcorridaEm);
+
+/// <summary>Login e senha de um Gerente ou Admin para autorizar o desconto no item (F7).</summary>
+public record AutorizarDescontoRequest(string Login, string Senha);
+
+/// <summary>A autorização do gerente: o caixa manda o token junto com a venda.</summary>
+public record AutorizacaoDeDescontoDto(string Token, string Gerente, DateTime ExpiraEm);
+
 /// <summary>Quanto entrou em cada forma de pagamento (no dinheiro, já sem o troco).</summary>
 public record TotalPorFormaDto(FormaDePagamento Forma, decimal Valor);
 
@@ -43,12 +61,13 @@ public record FechamentoDeCaixaDto(
     int Vendas,
     decimal TotalVendido,
     List<TotalPorFormaDto> PorForma,
-    // Troco inicial + o dinheiro das vendas (sem o troco dado) - sangrias.
+    // Troco inicial + o dinheiro das vendas (sem o troco dado) + suprimentos - sangrias.
     decimal DinheiroEsperado,
     decimal ValorContado,
     // Contado - esperado: negativo é falta na gaveta.
     decimal Diferenca,
-    decimal TotalSangrias = 0m);
+    decimal TotalSangrias = 0m,
+    decimal TotalSuprimentos = 0m);
 
 /// <summary>Um produto achado pelo caixa: o preço é o do cadastro e o saldo é o de agora.</summary>
 public record ProdutoDoPdvDto(
@@ -75,16 +94,23 @@ public record ClienteDoPdvDto(
     bool Bloqueado,
     decimal DescontoPercentual);
 
-public record ItemDaVendaRequest(Guid ProdutoId, decimal Quantidade);
+/// <summary>Um produto da venda. Desconto: em reais, no produto inteiro (F7, com a autorização do gerente).</summary>
+public record ItemDaVendaRequest(Guid ProdutoId, decimal Quantidade, decimal Desconto = 0m);
 
 public record PagamentoRequest(FormaDePagamento Forma, decimal Valor);
 
 /// <summary>
 /// A venda inteira, mandada pelo caixa ao finalizar. Os preços e o desconto
 /// quem calcula é a API; o caixa manda só o que passou e como o cliente pagou.
+/// Com desconto no item, manda também o token da autorização do gerente.
 /// </summary>
-public record NovaVendaRequest(Guid? ClienteId, List<ItemDaVendaRequest> Itens, List<PagamentoRequest> Pagamentos);
+public record NovaVendaRequest(
+    Guid? ClienteId,
+    List<ItemDaVendaRequest> Itens,
+    List<PagamentoRequest> Pagamentos,
+    string? AutorizacaoDeDesconto = null);
 
+/// <summary>Subtotal: antes de qualquer desconto. Desconto: os dos itens (F7) mais o do cliente.</summary>
 public record VendaFinalizadaDto(
     Guid Id,
     long Numero,
@@ -107,7 +133,7 @@ public record VendaDoTurnoDto(
     // "Dinheiro, Pix"
     string Formas);
 
-/// <summary>O relatório de vendas do turno aberto: resumo, sangrias e cada venda (a mais nova primeiro).</summary>
+/// <summary>O relatório de vendas do turno aberto: resumo, sangrias, suprimentos e cada venda (a mais nova primeiro).</summary>
 public record RelatorioDoTurnoDto(
     string Caixa,
     DateTime AbertaEm,
@@ -119,7 +145,9 @@ public record RelatorioDoTurnoDto(
     decimal DinheiroEsperado,
     List<VendaDoTurnoDto> Lista,
     decimal TotalSangrias = 0m,
-    List<SangriaDto>? Sangrias = null);
+    List<SangriaDto>? Sangrias = null,
+    decimal TotalSuprimentos = 0m,
+    List<SuprimentoDto>? Suprimentos = null);
 
 /// <summary>O que entrou num turno do caixa (só vendas finalizadas).</summary>
 public record ResumoDaSessao(int Vendas, decimal Total, Dictionary<FormaDePagamento, decimal> LiquidoPorForma);
@@ -139,6 +167,12 @@ public interface IPdvRepositorio
     /// <summary>As sangrias do turno, da mais nova para a mais antiga.</summary>
     Task<List<SangriaDto>> SangriasAsync(Guid sessaoId, CancellationToken ct);
 
+    /// <summary>Soma dos suprimentos (reforço de troco) registrados no turno.</summary>
+    Task<decimal> TotalSuprimentosAsync(Guid sessaoId, CancellationToken ct);
+
+    /// <summary>Os suprimentos do turno, do mais novo para o mais antigo.</summary>
+    Task<List<SuprimentoDto>> SuprimentosAsync(Guid sessaoId, CancellationToken ct);
+
     /// <summary>Nome do usuário para compor o retorno da sangria recém-registrada.</summary>
     Task<string> NomeDoUsuarioAsync(Guid usuarioId, CancellationToken ct);
 
@@ -149,13 +183,15 @@ public interface IPdvRepositorio
 
     void Adicionar(SangriaDeCaixa sangria);
 
+    void Adicionar(SuprimentoDeCaixa suprimento);
+
     /// <summary>Grava a venda com os itens, os pagamentos e as saídas do estoque.</summary>
     void Adicionar(Venda venda);
 
     /// <summary>
     /// Roda a ação numa transação com a linha do turno e as dos produtos
     /// travadas (sempre na mesma ordem, para duas vendas não travarem uma à
-    /// outra). Com o turno travado, fechar o caixa ou fazer sangria espera a operação terminar.
+    /// outra). Com o turno travado, fechar o caixa, sangria e suprimento esperam a operação terminar.
     /// </summary>
     Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos, Func<Task<T>> acao,
         CancellationToken ct);
@@ -166,18 +202,23 @@ public interface IPdvRepositorio
 
 public static class Pdv
 {
-    /// <summary>Dinheiro físico esperado na gaveta: abertura + vendas em dinheiro (sem troco) - sangrias.</summary>
-    public static decimal DinheiroDisponivel(SessaoDeCaixa sessao, ResumoDaSessao resumo, decimal totalSangrias) =>
-        sessao.ValorAbertura + resumo.LiquidoPorForma.GetValueOrDefault(FormaDePagamento.Dinheiro) - totalSangrias;
+    /// <summary>Dinheiro físico esperado na gaveta: abertura + vendas em dinheiro (sem troco) + suprimentos - sangrias.</summary>
+    public static decimal DinheiroDisponivel(SessaoDeCaixa sessao, ResumoDaSessao resumo, decimal totalSangrias,
+        decimal totalSuprimentos = 0m) =>
+        sessao.ValorAbertura + resumo.LiquidoPorForma.GetValueOrDefault(FormaDePagamento.Dinheiro)
+        + totalSuprimentos - totalSangrias;
 
-    /// <summary>A linha do relatório do turno a partir da venda gravada.</summary>
+    /// <summary>
+    /// A linha do relatório do turno a partir da venda gravada (com os itens).
+    /// Subtotal antes de qualquer desconto; desconto = itens (F7) + cliente.
+    /// </summary>
     public static VendaDoTurnoDto VendaDoTurno(Venda v, string? cliente) => new(
         v.Numero,
         v.FinalizadaEm ?? v.IniciadaEm,
         cliente,
         v.Itens.Select(i => i.ProdutoId).Distinct().Count(),
-        v.Subtotal,
-        v.Desconto,
+        v.Subtotal + v.DescontoNosItens,
+        v.Desconto + v.DescontoNosItens,
         v.Subtotal - v.Desconto,
         string.Join(", ", v.Pagamentos.OrderBy(p => p.Forma).Select(p => p.Forma switch
         {

@@ -65,6 +65,41 @@ public class AutenticacaoService(
     }
 
     /// <summary>
+    /// Confere o login e a senha de um Gerente ou Admin no caixa (desconto no
+    /// item). Erra a senha: conta para o bloqueio do gerente e vai para o
+    /// registro de acessos, como no login. Recusa com 400, não 401: o 401
+    /// derrubaria a sessão de quem está no caixa.
+    /// </summary>
+    public async Task<Usuario> ConferirGerenteAsync(string? login, string? senha, string? ip, CancellationToken ct)
+    {
+        const string Invalido = "Usuário ou senha do gerente inválidos.";
+        var usuario = await repositorio.BuscarPorLoginAsync(login ?? "", ct);
+        if (usuario is null)
+        {
+            hasher.Conferir(senha ?? "", HashFalso);
+            await Registrar(login ?? "", null, sucesso: false, ip, ct);
+            throw new ArgumentException(Invalido);
+        }
+        if (usuario.EstaBloqueado(Agora))
+        {
+            await Registrar(login ?? "", usuario.Id, sucesso: false, ip, ct);
+            throw new ArgumentException("Muitas senhas erradas para este gerente. Espere alguns minutos.");
+        }
+        if (!usuario.Ativo || !hasher.Conferir(senha ?? "", usuario.SenhaHash))
+        {
+            if (usuario.Ativo)
+                usuario.RegistrarFalhaDeLogin(Agora);
+            await Registrar(login ?? "", usuario.Id, sucesso: false, ip, ct);
+            throw new ArgumentException(Invalido);
+        }
+        if (usuario.Perfil is not (Perfil.Admin or Perfil.Gerente))
+            throw new ArgumentException($"{usuario.Nome} não é gerente: peça para um Gerente ou o Admin autorizar.");
+
+        await Registrar(login ?? "", usuario.Id, sucesso: true, ip, ct);
+        return usuario;
+    }
+
+    /// <summary>
     /// Manda o código por e-mail se o login existir. Quem chama não fica
     /// sabendo se existe: a resposta é sempre a mesma.
     /// </summary>

@@ -29,6 +29,7 @@ class SessaoDeCaixa {
     required this.totalVendido,
     this.totalSangrias = 0,
     this.dinheiroDisponivel = 0,
+    this.totalSuprimentos = 0,
   });
 
   final String id;
@@ -39,6 +40,7 @@ class SessaoDeCaixa {
   final double totalVendido;
   final double totalSangrias;
   final double dinheiroDisponivel;
+  final double totalSuprimentos;
 
   factory SessaoDeCaixa.fromJson(Map<String, dynamic> j) => SessaoDeCaixa(
     id: j['id'] as String,
@@ -49,12 +51,13 @@ class SessaoDeCaixa {
     totalVendido: (j['totalVendido'] as num).toDouble(),
     totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
     dinheiroDisponivel: (j['dinheiroDisponivel'] as num?)?.toDouble() ?? 0,
+    totalSuprimentos: (j['totalSuprimentos'] as num?)?.toDouble() ?? 0,
   );
 }
 
-/// Uma retirada de dinheiro da gaveta durante o turno.
-class SangriaDoCaixa {
-  const SangriaDoCaixa({
+/// Dinheiro que sai (sangria) ou entra (suprimento) na gaveta durante o turno, sem ser venda.
+class MovimentoDaGaveta {
+  const MovimentoDaGaveta({
     required this.id,
     required this.valor,
     required this.motivo,
@@ -68,7 +71,7 @@ class SangriaDoCaixa {
   final String usuario;
   final DateTime ocorridaEm;
 
-  factory SangriaDoCaixa.fromJson(Map<String, dynamic> j) => SangriaDoCaixa(
+  factory MovimentoDaGaveta.fromJson(Map<String, dynamic> j) => MovimentoDaGaveta(
     id: j['id'] as String,
     valor: (j['valor'] as num).toDouble(),
     motivo: j['motivo'] as String,
@@ -76,6 +79,12 @@ class SangriaDoCaixa {
     ocorridaEm: DateTime.parse(j['ocorridaEm'] as String).toLocal(),
   );
 }
+
+/// Retirada de dinheiro da gaveta (Ctrl+S): depósito, pagamento de entrega...
+typedef SangriaDoCaixa = MovimentoDaGaveta;
+
+/// Reforço de troco (Ctrl+U): dinheiro que entra na gaveta sem ser venda.
+typedef SuprimentoDoCaixa = MovimentoDaGaveta;
 
 /// O resumo do turno que acabou de fechar.
 class FechamentoDeCaixa {
@@ -88,6 +97,7 @@ class FechamentoDeCaixa {
     required this.valorContado,
     required this.diferenca,
     this.totalSangrias = 0,
+    this.totalSuprimentos = 0,
   });
 
   final String caixa;
@@ -98,6 +108,7 @@ class FechamentoDeCaixa {
   final double valorContado;
   final double diferenca;
   final double totalSangrias;
+  final double totalSuprimentos;
 
   factory FechamentoDeCaixa.fromJson(Map<String, dynamic> j) => FechamentoDeCaixa(
     caixa: j['caixa'] as String,
@@ -111,6 +122,7 @@ class FechamentoDeCaixa {
     valorContado: (j['valorContado'] as num).toDouble(),
     diferenca: (j['diferenca'] as num).toDouble(),
     totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
+    totalSuprimentos: (j['totalSuprimentos'] as num?)?.toDouble() ?? 0,
   );
 }
 
@@ -162,6 +174,8 @@ class RelatorioDoTurno {
     required this.lista,
     this.totalSangrias = 0,
     this.sangrias = const [],
+    this.totalSuprimentos = 0,
+    this.suprimentos = const [],
   });
 
   final String caixa;
@@ -175,6 +189,8 @@ class RelatorioDoTurno {
   final List<VendaDoTurno> lista;
   final double totalSangrias;
   final List<SangriaDoCaixa> sangrias;
+  final double totalSuprimentos;
+  final List<SuprimentoDoCaixa> suprimentos;
 
   factory RelatorioDoTurno.fromJson(Map<String, dynamic> j) => RelatorioDoTurno(
     caixa: j['caixa'] as String,
@@ -192,11 +208,16 @@ class RelatorioDoTurno {
     totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
     sangrias: [
       for (final s in (j['sangrias'] as List<dynamic>? ?? const []))
-        SangriaDoCaixa.fromJson(s as Map<String, dynamic>),
+        MovimentoDaGaveta.fromJson(s as Map<String, dynamic>),
+    ],
+    totalSuprimentos: (j['totalSuprimentos'] as num?)?.toDouble() ?? 0,
+    suprimentos: [
+      for (final s in (j['suprimentos'] as List<dynamic>? ?? const []))
+        MovimentoDaGaveta.fromJson(s as Map<String, dynamic>),
     ],
   );
 
-   /// As linhas da planilha (CSV): o resumo e depois cada venda.
+  /// As linhas da planilha (CSV): o resumo, cada venda e o dinheiro que entrou e saiu da gaveta.
   List<List<Object?>> paraPlanilha() => [
     ['Relatório de vendas do turno', caixa],
     ['Aberto em', _dataHora(abertaEm)],
@@ -206,11 +227,19 @@ class RelatorioDoTurno {
     ['Descontos dados', totalDeDescontos],
     for (final f in FormaDePagamento.values)
       if (porForma[f] case final v?) ['Recebido em ${f.rotulo.toLowerCase()}', v],
+    if (totalSuprimentos > 0) ['Suprimentos (reforço de troco)', totalSuprimentos],
+    if (totalSangrias > 0) ['Sangrias (retiradas)', totalSangrias],
     ['Dinheiro esperado na gaveta', dinheiroEsperado],
     [],
     ['Venda', 'Hora', 'Cliente', 'Produtos', 'Subtotal', 'Desconto', 'Total', 'Pagamento'],
     for (final v in lista)
       [v.numero, horaCurta(v.finalizadaEm), v.cliente ?? '', v.produtos, v.subtotal, v.desconto, v.total, v.formas],
+    if (suprimentos.isNotEmpty || sangrias.isNotEmpty) ...[
+      [],
+      ['Gaveta', 'Hora', 'Quem', 'Motivo', 'Valor'],
+      for (final m in suprimentos) ['Suprimento', horaCurta(m.ocorridaEm), m.usuario, m.motivo, m.valor],
+      for (final m in sangrias) ['Sangria', horaCurta(m.ocorridaEm), m.usuario, m.motivo, -m.valor],
+    ],
   ];
 }
 
@@ -291,6 +320,7 @@ class VendaFinalizada {
     required this.troco,
     this.cliente,
     required this.finalizadaEm,
+    this.pagamentos = const {},
   });
 
   final int numero;
@@ -301,6 +331,20 @@ class VendaFinalizada {
   final String? cliente;
   final DateTime finalizadaEm;
 
+  /// O que o cliente entregou em cada forma (guardado pelo caixa, para o cupom).
+  final Map<FormaDePagamento, double> pagamentos;
+
+  VendaFinalizada comPagamentos(Map<FormaDePagamento, double> recebidos) => VendaFinalizada(
+    numero: numero,
+    subtotal: subtotal,
+    desconto: desconto,
+    total: total,
+    troco: troco,
+    cliente: cliente,
+    finalizadaEm: finalizadaEm,
+    pagamentos: recebidos,
+  );
+
   factory VendaFinalizada.fromJson(Map<String, dynamic> j) => VendaFinalizada(
     numero: j['numero'] as int,
     subtotal: (j['subtotal'] as num).toDouble(),
@@ -309,6 +353,23 @@ class VendaFinalizada {
     troco: (j['troco'] as num).toDouble(),
     cliente: j['cliente'] as String?,
     finalizadaEm: DateTime.parse(j['finalizadaEm'] as String).toLocal(),
+  );
+}
+
+/// A autorização do gerente para o desconto no item (F7): vale por alguns minutos.
+class AutorizacaoDeDesconto {
+  const AutorizacaoDeDesconto({required this.token, required this.gerente, required this.expiraEm});
+
+  final String token;
+  final String gerente;
+  final DateTime expiraEm;
+
+  bool get valeAinda => DateTime.now().isBefore(expiraEm.subtract(const Duration(seconds: 30)));
+
+  factory AutorizacaoDeDesconto.fromJson(Map<String, dynamic> j) => AutorizacaoDeDesconto(
+    token: j['token'] as String,
+    gerente: j['gerente'] as String,
+    expiraEm: DateTime.parse(j['expiraEm'] as String).toLocal(),
   );
 }
 
@@ -333,14 +394,28 @@ int descontoEmCentavos(int subtotal, double percentual) {
 
 /// Uma linha da venda: o mesmo produto passado de novo soma na mesma linha.
 class ItemDoCaixa {
-  ItemDoCaixa(this.produto, this.milesimos);
+  ItemDoCaixa(this.produto, int milesimos) : _milesimos = milesimos;
 
   final ProdutoDoPdv produto;
-  int milesimos;
+  int _milesimos;
+
+  /// Desconto no item (F7), em centavos. Some quando a quantidade muda.
+  int descontoEmCentavos = 0;
+
+  int get milesimos => _milesimos;
+  set milesimos(int novo) {
+    if (novo != _milesimos) descontoEmCentavos = 0;
+    _milesimos = novo;
+  }
 
   double get quantidade => milesimos / 1000;
   int get precoEmCentavos => emCentavos(produto.preco);
-  int get totalEmCentavos => totalDaLinha(milesimos, precoEmCentavos);
+
+  /// Quantidade × preço, antes do desconto do item.
+  int get brutoEmCentavos => totalDaLinha(milesimos, precoEmCentavos);
+
+  /// O que o item custa já com o desconto dele (igual à coluna total do banco).
+  int get totalEmCentavos => brutoEmCentavos - descontoEmCentavos;
   bool get fracionado => aceitaFracao(produto.unidade);
 
   /// "3 UN" ou "0,355 KG".
@@ -358,7 +433,13 @@ class CarrinhoDoCaixa {
   final List<ItemDoCaixa> itens = [];
   ClienteDoPdv? cliente;
 
+  /// A autorização do gerente usada nos descontos dos itens desta venda.
+  AutorizacaoDeDesconto? autorizacao;
+
   bool get vazio => itens.isEmpty;
+
+  /// Soma dos descontos dados nos itens (F7).
+  int get descontoEmCentavosDosItens => itens.fold(0, (s, i) => s + i.descontoEmCentavos);
 
   /// Volumes: quantas peças passaram (o que é pesado conta 1 por linha).
   int get volumes => itens.fold(0, (s, i) => s + (i.fracionado ? 1 : i.milesimos ~/ 1000));
@@ -372,7 +453,7 @@ class CarrinhoDoCaixa {
   int milesimosDe(String produtoId) =>
       itens.where((i) => i.produto.id == produtoId).fold(0, (s, i) => s + i.milesimos);
 
-  /// Lança o produto. Já na venda: soma na linha dele. Devolve a linha.
+  /// Lança o produto. Já na venda: soma na linha dele (e o desconto dela sai). Devolve a linha.
   ItemDoCaixa adicionar(ProdutoDoPdv produto, int milesimos) {
     for (final i in itens) {
       if (i.produto.id == produto.id) {
@@ -388,17 +469,42 @@ class CarrinhoDoCaixa {
   void limpar() {
     itens.clear();
     cliente = null;
+    autorizacao = null;
+  }
+
+  /// Leva os itens, o cliente e a autorização para outro carrinho (venda em espera) e fica vazio.
+  CarrinhoDoCaixa separar() {
+    final outro = CarrinhoDoCaixa()
+      ..itens.addAll(itens)
+      ..cliente = cliente
+      ..autorizacao = autorizacao;
+    limpar();
+    return outro;
+  }
+
+  /// Volta com a venda que estava em espera (o carrinho precisa estar vazio).
+  void retomar(CarrinhoDoCaixa outro) {
+    limpar();
+    itens.addAll(outro.itens);
+    cliente = outro.cliente;
+    autorizacao = outro.autorizacao;
   }
 
   Map<String, Object?> paraApi(Map<FormaDePagamento, int> pagamentosEmCentavos) => {
     'clienteId': cliente?.id,
     'itens': [
-      for (final i in itens) {'produtoId': i.produto.id, 'quantidade': i.quantidade},
+      for (final i in itens)
+        {
+          'produtoId': i.produto.id,
+          'quantidade': i.quantidade,
+          if (i.descontoEmCentavos > 0) 'desconto': deCentavos(i.descontoEmCentavos),
+        },
     ],
     'pagamentos': [
       for (final p in pagamentosEmCentavos.entries)
         if (p.value > 0) {'forma': p.key.api, 'valor': deCentavos(p.value)},
     ],
+    if (descontoEmCentavosDosItens > 0) 'autorizacaoDeDesconto': autorizacao?.token,
   };
 }
 

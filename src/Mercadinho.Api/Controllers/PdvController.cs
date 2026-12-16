@@ -1,6 +1,8 @@
+using Mercadinho.Api.Autenticacao;
 using Mercadinho.Application.Comum;
 using Mercadinho.Application.Vendas;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Mercadinho.Api.Controllers;
 
@@ -35,7 +37,26 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
     public Task<List<SangriaDto>> Sangrias(CancellationToken ct) =>
         servico.SangriasDoTurnoAsync(ct);
 
-    /// <summary>Relatório de vendas e sangrias do turno aberto, ao sair do caixa.</summary>
+    /// <summary>Reforço de troco: dinheiro que entra na gaveta durante o turno aberto.</summary>
+    [HttpPost("caixa/suprimentos")]
+    public Task<SuprimentoDto> RegistrarSuprimento(RegistrarSuprimentoRequest dados, CancellationToken ct) =>
+        servico.RegistrarSuprimentoAsync(dados, usuario.IdObrigatorio(), ct);
+
+    /// <summary>Suprimentos registrados no turno aberto, do mais novo para o mais antigo.</summary>
+    [HttpGet("caixa/suprimentos")]
+    public Task<List<SuprimentoDto>> Suprimentos(CancellationToken ct) =>
+        servico.SuprimentosDoTurnoAsync(ct);
+
+    /// <summary>
+    /// Senha do gerente para o desconto no item (F7). Com o mesmo limite de
+    /// tentativas do login: o caixa não vira um jeito de chutar senhas.
+    /// </summary>
+    [HttpPost("autorizacao-de-desconto")]
+    [EnableRateLimiting(LimiteDeTentativas.Politica)]
+    public Task<AutorizacaoDeDescontoDto> AutorizarDesconto(AutorizarDescontoRequest dados, CancellationToken ct) =>
+        servico.AutorizarDescontoAsync(dados, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+
+    /// <summary>Relatório de vendas, sangrias e suprimentos do turno aberto, ao sair do caixa.</summary>
     [HttpGet("caixa/relatorio")]
     public Task<RelatorioDoTurnoDto> Relatorio(CancellationToken ct) => servico.RelatorioDoTurnoAsync(ct);
 
