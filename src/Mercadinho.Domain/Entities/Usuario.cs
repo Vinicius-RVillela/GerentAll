@@ -20,11 +20,24 @@ public class Usuario
     public const int TamanhoMaximoEmail = 254;      // limite do padrão de e-mail (RFC 5321)
     public const int TamanhoMaximoHash = 500;
     public const int TentativasAntesDoBloqueio = 5;
+
+    /// <summary>O código do operador no PDV vai de 0001 a 9999.</summary>
+    public const int MaiorCodigoPdv = 9999;
     public static readonly TimeSpan TempoDeBloqueio = TimeSpan.FromMinutes(15);
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
     public string Nome { get; private set; } = null!;
-    public string Email { get; private set; } = null!;
+    /// <summary>Obrigatório para Admin e Gerente. O Operador entra só pelo código do PDV e pode não ter.</summary>
+    public string? Email { get; private set; }
+
+    /// <summary>
+    /// Código do Operador para entrar no PDV pela tela de login (1 a 9999, em
+    /// sequência, dado pelo Admin). Só o Operador tem; ele não entra no gerenciamento.
+    /// </summary>
+    public int? CodigoPdv { get; private set; }
+
+    /// <summary>O código com 4 casas ("0007"), como aparece na tela.</summary>
+    public string? CodigoPdvFormatado => CodigoPdv?.ToString("D4");
     public string SenhaHash { get; private set; } = null!;
     public Perfil Perfil { get; private set; }
     public bool Ativo { get; private set; } = true;
@@ -57,6 +70,29 @@ public class Usuario
         AlterarEmail(email);
         DefinirSenhaHash(senhaHash);
         AlterarPerfil(perfil);
+    }
+
+    /// <summary>
+    /// Operador do caixa: só nome e código, sem e-mail. O hash é de uma senha
+    /// sorteada que ninguém sabe (o Operador não entra com senha).
+    /// </summary>
+    public static Usuario NovoOperador(string nome, int codigoPdv, string senhaHashSorteada)
+    {
+        var u = new Usuario { Perfil = Perfil.Operador };
+        u.Renomear(nome);
+        u.DefinirSenhaHash(senhaHashSorteada);
+        u.DefinirCodigoPdv(codigoPdv);
+        return u;
+    }
+
+    /// <summary>Dá o código do PDV (só para Operador; de 1 a 9999).</summary>
+    public void DefinirCodigoPdv(int codigo)
+    {
+        if (Perfil != Perfil.Operador)
+            throw new ArgumentException("Só o Operador tem código do PDV.", nameof(codigo));
+        if (codigo is < 1 or > MaiorCodigoPdv)
+            throw new ArgumentException($"O código do PDV vai de 0001 a {MaiorCodigoPdv}.", nameof(codigo));
+        CodigoPdv = codigo;
     }
 
     // ------------------------------------------------------------------

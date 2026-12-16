@@ -178,6 +178,7 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-13_sangria_caixa.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16_suprimento_e_desconto_no_item.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16b_desconto_na_venda.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-17_codigo_do_operador.sql
 ```
 
 **2. Create a user just for the API**, which reads and writes data but cannot
@@ -265,7 +266,11 @@ role, or deactivating the user, logs out open sessions immediately.
 
 ### Roles
 
-The Operator can only look things up (without cost, margin and tax data).
+The Operator only uses the POS: they sign in with the **PDV** button on the
+login screen, with a code of up to 4 digits (0001, 0002...), no e-mail or
+password. The Admin creates the Operator on the Users screen with just a name,
+and the code is the next in sequence. The Operator cannot open the management
+side, and the API refuses (403) any route outside the checkout for them.
 Catalog, invoices, stock entry, sale, damage and adjustment belong to the
 Manager (and the Admin). Store data and system updates, only the Admin.
 
@@ -312,14 +317,14 @@ Click each topic to expand it.
 - **Customers:** name, optional CPF, full address, block for financial reasons
   and discount (10, 15, 20% or custom). Each customer gets a 4-character
   alphanumeric code, drawn at registration, so the checkout can find them.
-  The Operator can only look them up, with the CPF partially hidden.
+  The checkout finds the customer by code or CPF.
 
 </details>
 
 <details>
 <summary><b>POS (checkout), first version</b></summary>
 
-Opens the register with the starting change and asks whether the customer has
+Lives on the login screen (PDV button, with the Operator's code). Opens the register with the starting change and asks whether the customer has
 a code (Enter types the code, Esc searches by CPF); the customer's discount is
 applied automatically. The list shows barcode, quantity, price and total of
 each item, item count, subtotal, discount and amount due.
@@ -739,8 +744,8 @@ connection). The address is saved only on your computer.
 
 ### In progress
 
-- **NFC-e at the POS:** the checkout already records sales ("Abrir o caixa",
-  open the register, in the menu, for every role), with item and sale discounts, cash
+- **NFC-e at the POS:** the checkout already records sales (PDV button on the
+  login screen, with the Operator's code), with item and sale discounts, cash
   withdrawal and top-up, parked sales and a non-fiscal receipt; still missing:
   issuing the NFC-e, store credit and the scale (the keys are already reserved
   in the F1 help, under "Em breve", coming soon).

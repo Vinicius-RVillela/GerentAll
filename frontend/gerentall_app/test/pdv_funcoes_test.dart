@@ -7,7 +7,6 @@ import 'package:gerentall_app/api/api_cliente.dart';
 import 'package:gerentall_app/app.dart';
 import 'package:gerentall_app/modelos/cupom.dart';
 import 'package:gerentall_app/modelos/pdv.dart';
-import 'package:gerentall_app/modelos/sessao.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -49,6 +48,10 @@ class _ApiFalsa {
     final p = req.url.path;
     pedidos.add((metodo: req.method, caminho: p, corpo: corpo));
     switch ((req.method, p)) {
+      case ('POST', '/api/autenticacao/pdv'):
+        return (corpo as Map<String, dynamic>)['codigo'] == '1'
+            ? _json({'token': 't', 'nome': 'Ana Souza', 'perfil': 'Operador', 'expiraEmUtc': '2030-01-01T00:00:00Z'})
+            : _erro('Código de operador não encontrado ou desativado.', 401);
       case ('GET', '/api/pdv/caixa'):
         return _json({
           'id': 's1', 'caixa': 'Caixa 1', 'abertaEm': '2026-12-16T11:00:00Z', 'valorAbertura': 100,
@@ -97,10 +100,13 @@ Future<_ApiFalsa> _abrirPdv(WidgetTester tester) async {
   await tester.pumpWidget(GerentAllApp(
     api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
-    sessaoInicial: Sessao(token: 't', nome: 'Ana Souza', perfil: 'Operador', expiraEm: DateTime.utc(2030)),
   ));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('abrirCaixa')));
+  // O Operador entra pelo botão PDV da tela de login, com o código.
+  await tester.tap(find.byKey(const Key('entrarNoPdv')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('codigoDoOperador')), '1');
+  await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
   // "O cliente possui código?" Esc, Esc: venda sem cliente.
   await _tecla(tester, LogicalKeyboardKey.escape);

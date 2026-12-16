@@ -167,15 +167,14 @@ public class DadosFiscaisApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Operador_ve_a_loja_sem_o_csc_e_nao_altera()
+    public async Task Operador_nao_ve_a_loja_nem_altera()
     {
         await SalvarLoja(LojaCompleta());
         using var operador = _app.CreateClient();
         operador.DefaultRequestHeaders.Authorization = ApiFactory.Cabecalho(_app.Services,
             new Domain.Entities.Usuario("Operador", "op@teste.local", "hash", Perfil.Operador));
 
-        var json = await operador.GetStringAsync("/api/loja");
-        Assert.DoesNotContain(Csc, json);
+        Assert.Equal(HttpStatusCode.Forbidden, (await operador.GetAsync("/api/loja")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await operador.PutAsJsonAsync("/api/loja", LojaCompleta())).StatusCode);
     }
 }

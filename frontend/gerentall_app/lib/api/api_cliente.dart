@@ -119,6 +119,15 @@ class ApiCliente {
     return nova;
   }
 
+  /// O Operador entra no PDV só com o código (até 4 números). O token só abre o caixa.
+  Future<Sessao> entrarNoPdv(String codigo) async {
+    final json = await _enviar('POST', '/api/autenticacao/pdv', corpo: {'codigo': codigo});
+    final nova = Sessao.fromJson(json as Map<String, dynamic>);
+    token = nova.token;
+    sessao = nova;
+    return nova;
+  }
+
   void sair() {
     token = null;
     sessao = null;
@@ -462,15 +471,15 @@ class ApiCliente {
 
   Future<UsuarioDoSistema> criarUsuario({
     required String nome,
-    required String email,
+    String? email,
     required PerfilDeUsuario perfil,
-    required String senha,
+    String? senha,
   }) async =>
       UsuarioDoSistema.fromJson(await _enviar('POST', '/api/usuarios',
           corpo: {'nome': nome, 'email': email, 'perfil': perfil.api, 'senha': senha}) as Map<String, dynamic>);
 
   Future<UsuarioDoSistema> alterarUsuario(String id,
-          {required String nome, required String email, required PerfilDeUsuario perfil}) async =>
+          {required String nome, String? email, required PerfilDeUsuario perfil}) async =>
       UsuarioDoSistema.fromJson(await _enviar('PUT', '/api/usuarios/$id',
           corpo: {'nome': nome, 'email': email, 'perfil': perfil.api}) as Map<String, dynamic>);
 

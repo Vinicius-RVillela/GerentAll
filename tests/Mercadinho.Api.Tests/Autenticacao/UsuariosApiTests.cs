@@ -49,29 +49,71 @@ public class UsuariosApiTests : IDisposable
         return c;
     }
 
-    [Fact]
-    public async Task Admin_cria_operador_que_ja_consegue_entrar()
+    private async Task<HttpResponseMessage> EntrarNoPdv(string codigo) =>
+        await _factory.CreateClient().PostAsJsonAsync("/api/autenticacao/pdv", new EntrarNoPdvRequest(codigo));
+
+    private async Task<UsuarioDto> CriarOperador(string nome)
     {
-        var ana = await Criar("Ana Souza", " Ana@Loja.com ", "Operador");
+        var r = await _admin.PostAsJsonAsync(Rota, new CriarUsuarioRequest(nome, null, "Operador", null));
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        return (await r.Content.ReadFromJsonAsync<UsuarioDto>())!;
+    }
 
-        Assert.Equal("ana@loja.com", ana.Email);
+    [Fact]
+    public async Task Admin_cria_operador_com_codigo_em_sequencia_que_so_entra_no_pdv()
+    {
+        var ana = await CriarOperador("Ana Souza");
+        var bia = await CriarOperador("Bia Lima");
+
+        Assert.Equal(("0001", "0002"), (ana.CodigoPdv, bia.CodigoPdv));
+        Assert.Null(ana.Email);
         Assert.Equal("Operador", ana.Perfil);
-        Assert.True(ana.Ativo);
-        var lista = await _admin.GetFromJsonAsync<List<UsuarioDto>>(Rota);
-        Assert.Contains(lista!, u => u.Email == "ana@loja.com");
 
-        var login = await Entrar("ana@loja.com", "senha-boa-123");
+        // "1" é o 0001: entra no PDV, e o token só abre o caixa.
+        var login = await EntrarNoPdv("1");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        Assert.Equal("Operador", (await login.Content.ReadFromJsonAsync<SessaoDto>())!.Perfil);
+        var sessao = (await login.Content.ReadFromJsonAsync<SessaoDto>())!;
+        Assert.Equal(("Ana Souza", "Operador"), (sessao.Nome, sessao.Perfil));
+        using var caixa = _factory.CreateClient();
+        caixa.DefaultRequestHeaders.Authorization = new("Bearer", sessao.Token);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await caixa.GetAsync("/api/pdv/caixa")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await caixa.GetAsync("/api/produtos")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await caixa.GetAsync("/api/clientes")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EntrarNoPdv("0003")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EntrarNoPdv("12345")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EntrarNoPdv("abc")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Operador_nao_entra_no_gerenciamento_nem_tem_senha()
+    {
+        // Operador antigo, com e-mail e senha: o login normal recusa.
+        var hasher = _factory.Services.GetRequiredService<IHasherDeSenha>();
+        Repositorio.Adicionar(new Usuario("Antigo", "antigo@loja.com", hasher.Gerar("senha-boa-123"), Perfil.Operador));
+        var r = await Entrar("antigo@loja.com", "senha-boa-123");
+        Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode);
+        Assert.Contains("botão PDV", await r.Content.ReadAsStringAsync());
+
+        var ana = await CriarOperador("Ana");
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await _admin.PostAsJsonAsync($"{Rota}/{ana.Id}/senha", new DefinirSenhaRequest("outra-senha-456"))).StatusCode);
+        // Virar Gerente (ou o contrário) é outro cadastro.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _admin.PutAsJsonAsync($"{Rota}/{ana.Id}",
+            new AlterarUsuarioRequest("Ana", "ana@loja.com", "Gerente"))).StatusCode);
+        var renomeada = await _admin.PutAsJsonAsync($"{Rota}/{ana.Id}", new AlterarUsuarioRequest("Ana Paula", null, "Operador"));
+        Assert.Equal(HttpStatusCode.OK, renomeada.StatusCode);
+        Assert.Equal("0001", (await renomeada.Content.ReadFromJsonAsync<UsuarioDto>())!.CodigoPdv);
     }
 
     [Theory]
-    [InlineData("Ana", "ana@loja.com", "Operador", "curta", HttpStatusCode.BadRequest)]      // senha < 8
-    [InlineData("Ana", "nao-e-email", "Operador", "senha-boa-123", HttpStatusCode.BadRequest)]
+    [InlineData("Ana", "ana@loja.com", "Gerente", "curta", HttpStatusCode.BadRequest)]      // senha < 8
+    [InlineData("Ana", "nao-e-email", "Gerente", "senha-boa-123", HttpStatusCode.BadRequest)]
+    [InlineData("Ana", null, "Gerente", "senha-boa-123", HttpStatusCode.BadRequest)]        // gerente precisa de e-mail
     [InlineData("Ana", "ana@loja.com", "Chefe", "senha-boa-123", HttpStatusCode.BadRequest)] // perfil que não existe
     [InlineData("Ana", "ana@loja.com", "2", "senha-boa-123", HttpStatusCode.BadRequest)]     // número não vale
     [InlineData("", "ana@loja.com", "Operador", "senha-boa-123", HttpStatusCode.BadRequest)]
-    public async Task Cadastro_invalido_responde_400(string nome, string email, string perfil, string senha,
+    public async Task Cadastro_invalido_responde_400(string nome, string? email, string perfil, string senha,
         HttpStatusCode esperado)
     {
         var r = await _admin.PostAsJsonAsync(Rota, new CriarUsuarioRequest(nome, email, perfil, senha));
@@ -82,7 +124,7 @@ public class UsuariosApiTests : IDisposable
     [Fact]
     public async Task Email_repetido_responde_409()
     {
-        await Criar("Ana", "ana@loja.com", "Operador");
+        await Criar("Ana", "ana@loja.com", "Gerente");
 
         var r = await _admin.PostAsJsonAsync(Rota, new CriarUsuarioRequest("Outra Ana", "ANA@loja.com", "Gerente", "senha-boa-123"));
 
@@ -107,28 +149,33 @@ public class UsuariosApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await gerente.GetAsync("/api/sistema/versao")).StatusCode);
 
         var r = await _admin.PutAsJsonAsync($"{Rota}/{gerenteDeVerdade.Id}",
-            new AlterarUsuarioRequest("Gê", "gerente@loja.com", "Operador"));
+            new AlterarUsuarioRequest("Gê", "gerente@loja.com", "Admin"));
 
-        Assert.Equal("Operador", (await r.Content.ReadFromJsonAsync<UsuarioDto>())!.Perfil);
+        Assert.Equal("Admin", (await r.Content.ReadFromJsonAsync<UsuarioDto>())!.Perfil);
         Assert.Equal(HttpStatusCode.Unauthorized, (await gerente.GetAsync("/api/sistema/versao")).StatusCode);
     }
 
     [Fact]
     public async Task Desativar_tira_o_acesso_e_ativar_devolve()
     {
-        var ana = await Criar("Ana", "ana@loja.com", "Operador");
+        var ana = await Criar("Ana", "ana@loja.com", "Gerente");
+        var bia = await CriarOperador("Bia");
 
         Assert.Equal(HttpStatusCode.NoContent, (await _admin.PostAsync($"{Rota}/{ana.Id}/desativar", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _admin.PostAsync($"{Rota}/{bia.Id}/desativar", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Entrar("ana@loja.com", "senha-boa-123")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EntrarNoPdv(bia.CodigoPdv!)).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await _admin.PostAsync($"{Rota}/{ana.Id}/ativar", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _admin.PostAsync($"{Rota}/{bia.Id}/ativar", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Entrar("ana@loja.com", "senha-boa-123")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await EntrarNoPdv(bia.CodigoPdv!)).StatusCode);
     }
 
     [Fact]
     public async Task Admin_define_senha_nova_e_a_antiga_para_de_valer()
     {
-        var ana = await Criar("Ana", "ana@loja.com", "Operador");
+        var ana = await Criar("Ana", "ana@loja.com", "Gerente");
 
         var r = await _admin.PostAsJsonAsync($"{Rota}/{ana.Id}/senha", new DefinirSenhaRequest("outra-senha-456"));
 

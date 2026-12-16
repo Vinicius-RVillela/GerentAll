@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/conexao_celular.dart';
@@ -15,12 +16,16 @@ class LoginTela extends StatefulWidget {
     required this.api,
     required this.servidor,
     required this.aoEntrar,
+    this.aoEntrarNoPdv,
     this.lerQrCode,
   });
 
   final ApiCliente api;
   final PreferenciasDeServidor servidor;
   final ValueChanged<Sessao> aoEntrar;
+
+  /// O Operador entrou no PDV com o código. null (no celular): sem o botão PDV.
+  final ValueChanged<Sessao>? aoEntrarNoPdv;
 
   /// Só no celular: lê o QR code do computador para conectar à loja.
   final LerQrCode? lerQrCode;
@@ -168,6 +173,15 @@ class _LoginTelaState extends State<LoginTela> {
     } finally {
       if (mounted) setState(() => _entrando = false);
     }
+  }
+
+  /// Botão PDV: o Operador digita o código (0001 a 9999) e vai direto ao caixa.
+  Future<void> _entrarNoPdv() async {
+    if (!_aplicarServidor()) return;
+    final sessao = await showDialog<Sessao>(context: context, builder: (_) => CodigoDoOperadorDialogo(api: widget.api));
+    if (sessao == null || !mounted) return;
+    await widget.servidor.salvar();
+    widget.aoEntrarNoPdv?.call(sessao);
   }
 
   Future<void> _esqueciSenha() async {
@@ -328,6 +342,30 @@ class _LoginTelaState extends State<LoginTela> {
                           onPressed: _entrando ? null : _esqueciSenha,
                           child: const Text('Esqueci minha senha'),
                         ),
+                        if (widget.aoEntrarNoPdv != null) ...[
+                          const SizedBox(height: 8),
+                          Divider(color: cores.controleBorda, height: 1),
+                          const SizedBox(height: 16),
+                          // O caixa: o Operador entra só com o código, sem o gerenciamento.
+                          OutlinedButton.icon(
+                            key: const Key('entrarNoPdv'),
+                            onPressed: _entrando ? null : _entrarNoPdv,
+                            icon: const Icon(Icons.point_of_sale, size: 22),
+                            label: const Text('PDV · Frente de caixa'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Operador: entre com o código que o Admin passou.',
+                            textAlign: TextAlign.center,
+                            style: tema.textTheme.bodySmall?.copyWith(color: cores.textoSuave),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
                         const SizedBox(height: 8),
                         Divider(color: cores.controleBorda, height: 1),
                         const SizedBox(height: 8),
@@ -452,6 +490,103 @@ class _LoginTelaState extends State<LoginTela> {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// O código do Operador para entrar no PDV (até 4 números: "7" é o 0007).
+/// Devolve a sessão do caixa, ou null se a pessoa desistiu (Esc).
+class CodigoDoOperadorDialogo extends StatefulWidget {
+  const CodigoDoOperadorDialogo({super.key, required this.api});
+
+  final ApiCliente api;
+
+  @override
+  State<CodigoDoOperadorDialogo> createState() => _CodigoDoOperadorDialogoState();
+}
+
+class _CodigoDoOperadorDialogoState extends State<CodigoDoOperadorDialogo> {
+  final _codigo = TextEditingController();
+  final _foco = FocusNode();
+  bool _entrando = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _codigo.dispose();
+    _foco.dispose();
+    super.dispose();
+  }
+
+  Future<void> _entrar() async {
+    final codigo = _codigo.text.trim();
+    if (codigo.isEmpty || _entrando) {
+      _foco.requestFocus();
+      return;
+    }
+    setState(() {
+      _entrando = true;
+      _erro = null;
+    });
+    try {
+      final sessao = await widget.api.entrarNoPdv(codigo);
+      if (mounted) Navigator.pop(context, sessao);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _erro = e.mensagem);
+      _codigo.clear();
+      _foco.requestFocus();
+    } finally {
+      if (mounted) setState(() => _entrando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return AlertDialog(
+      icon: const Icon(Icons.point_of_sale, size: 36),
+      title: const Text('Entrar no PDV'),
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Digite o seu código de operador.', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('codigoDoOperador'),
+              controller: _codigo,
+              focusNode: _foco,
+              autofocus: true,
+              enabled: !_entrando,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              maxLength: 4,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: tema.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 10),
+              decoration: const InputDecoration(hintText: '0000', counterText: ''),
+              onSubmitted: (_) => _entrar(),
+            ),
+            if (_erro != null) ...[
+              const SizedBox(height: 10),
+              Semantics(
+                liveRegion: true,
+                child: Text(_erro!,
+                    key: const Key('erroDoCodigo'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: tema.colorScheme.error)),
+              ),
+            ],
+            if (_entrando) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _entrando ? null : () => Navigator.pop(context), child: const Text('Voltar')),
+        FilledButton(onPressed: _entrando ? null : _entrar, child: const Text('Entrar')),
       ],
     );
   }

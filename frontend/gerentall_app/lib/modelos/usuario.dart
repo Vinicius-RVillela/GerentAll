@@ -2,7 +2,7 @@
 enum PerfilDeUsuario {
   admin('Admin', 'Admin', 'Tudo: usuários, dados da loja e atualização'),
   gerente('Gerente', 'Gerente', 'Cadastros, notas, estoque e relatórios'),
-  operador('Operador', 'Operador', 'Só consulta: saldo, validade e fornecedores');
+  operador('Operador', 'Operador', 'Só o PDV: entra com o código, sem o gerenciamento');
 
   const PerfilDeUsuario(this.api, this.rotulo, this.descricao);
   final String api;
@@ -24,11 +24,19 @@ class UsuarioDoSistema {
     required this.criadoEm,
     this.ultimoAcessoEm,
     this.bloqueado = false,
+    this.codigoPdv,
   });
 
   final String id;
   final String nome;
-  final String email;
+  /// Admin e Gerente entram com o e-mail; o Operador pode não ter.
+  final String? email;
+
+  /// O código do Operador no PDV ("0007"); só o Operador tem.
+  final String? codigoPdv;
+
+  /// Identifica a linha na tela (o e-mail, ou o código do Operador).
+  String get chave => email ?? 'pdv-$codigoPdv';
   final PerfilDeUsuario perfil;
   final bool ativo;
   final DateTime criadoEm;
@@ -40,7 +48,8 @@ class UsuarioDoSistema {
   factory UsuarioDoSistema.fromJson(Map<String, dynamic> j) => UsuarioDoSistema(
     id: j['id'] as String,
     nome: j['nome'] as String,
-    email: j['email'] as String,
+    email: j['email'] as String?,
+    codigoPdv: j['codigoPdv'] as String?,
     perfil: PerfilDeUsuario.deApi(j['perfil'] as String?),
     ativo: j['ativo'] as bool,
     // A API grava em UTC; na tela vai a hora local.

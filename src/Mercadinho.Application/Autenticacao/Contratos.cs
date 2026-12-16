@@ -4,6 +4,9 @@ namespace Mercadinho.Application.Autenticacao;
 
 public record EntrarRequest(string Login, string Senha);
 
+/// <summary>Entrada do Operador no PDV, pela tela de login: só o código (até 4 números).</summary>
+public record EntrarNoPdvRequest(string Codigo);
+
 /// <summary>O que o app recebe depois de um login certo.</summary>
 public record SessaoDto(string Token, DateTime ExpiraEmUtc, string Nome, string Perfil);
 
@@ -56,6 +59,12 @@ public interface IUsuarioRepositorio
     Task<List<Usuario>> ListarAsync(CancellationToken ct);
 
     Task<Usuario?> BuscarAsync(Guid id, CancellationToken ct);
+
+    /// <summary>O usuário com este código do PDV (null se não há).</summary>
+    Task<Usuario?> BuscarPorCodigoPdvAsync(int codigo, CancellationToken ct);
+
+    /// <summary>O maior código do PDV já dado (0 se nenhum): o próximo é este + 1.</summary>
+    Task<int> MaiorCodigoPdvAsync(CancellationToken ct);
 
     void Adicionar(Usuario usuario);
 

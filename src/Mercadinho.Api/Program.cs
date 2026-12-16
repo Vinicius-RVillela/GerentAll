@@ -156,6 +156,7 @@ if (app.Environment.IsDevelopment())
 await CriarAdministradorInicial(app);
 
 app.UseAuthentication();
+app.UseOperadorSoNoPdv();
 app.UseRateLimiter();
 app.UseAuthorization();
 

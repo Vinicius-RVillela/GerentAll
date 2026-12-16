@@ -295,13 +295,10 @@ public class RelatoriosApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Operador_ve_o_painel_sem_os_numeros_de_venda()
+    public async Task Operador_nao_ve_o_painel()
     {
         using var operador = Operador();
 
-        var painel = await operador.GetFromJsonAsync<PainelDto>("/api/painel");
-
-        Assert.Null(painel!.Vendas);
-        Assert.NotNull(painel.Estoque);
+        Assert.Equal(HttpStatusCode.Forbidden, (await operador.GetAsync("/api/painel")).StatusCode);
     }
 }

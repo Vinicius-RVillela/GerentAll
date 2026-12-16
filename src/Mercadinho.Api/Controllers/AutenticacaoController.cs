@@ -16,6 +16,11 @@ public class AutenticacaoController(AutenticacaoService servico) : ControllerBas
     public Task<SessaoDto> Entrar(EntrarRequest dados, CancellationToken ct) =>
         servico.EntrarAsync(dados, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
 
+    /// <summary>O Operador entra no PDV só com o código (botão PDV da tela de login).</summary>
+    [HttpPost("pdv")]
+    public Task<SessaoDto> EntrarNoPdv(EntrarNoPdvRequest dados, CancellationToken ct) =>
+        servico.EntrarNoPdvAsync(dados, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+
     /// <summary>
     /// Responde 202 sempre, exista o login ou não, para não revelar
     /// quais contas existem.

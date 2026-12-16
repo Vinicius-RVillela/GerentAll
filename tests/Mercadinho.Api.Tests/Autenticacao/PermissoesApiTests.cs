@@ -91,20 +91,18 @@ public class PermissoesApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Operador_consulta_produto_sem_custo_e_sem_margem()
+    public async Task Operador_so_usa_o_pdv()
     {
         var p = await ProdutoComSaldo();
 
-        var lista = await Json(await _operador.GetAsync("/api/produtos"));
-        var umSo = await Json(await _operador.GetAsync($"/api/produtos/{p.Id}"));
+        // O Operador entra só com o código do PDV: o token dele não abre o gerenciamento.
+        foreach (var rota in new[] { "/api/produtos", $"/api/produtos/{p.Id}", "/api/estoque",
+                     $"/api/estoque/{p.Id}/movimentacoes", "/api/fornecedores", "/api/painel", "/api/categorias",
+                     "/api/sistema/versao" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await _operador.GetAsync(rota)).StatusCode);
 
-        foreach (var produto in new[] { lista[0], umSo })
-        {
-            Assert.Equal("Leite integral 1L", produto.GetProperty("nome").GetString());
-            Assert.Equal(5.99m, produto.GetProperty("precoVenda").GetDecimal());
-            foreach (var campo in new[] { "precoCusto", "margemPercentual", "markupPercentual", "perdaPercentual", "preco" })
-                Assert.Equal(JsonValueKind.Null, produto.GetProperty(campo).ValueKind);
-        }
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await _operador.GetAsync("/api/pdv/caixa")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await _gerente.GetAsync("/api/produtos")).StatusCode);
     }
 
     [Fact]
@@ -116,40 +114,6 @@ public class PermissoesApiTests : IDisposable
 
         Assert.Equal(4.10m, produto.GetProperty("precoCusto").GetDecimal());
         Assert.Equal(JsonValueKind.Object, produto.GetProperty("preco").ValueKind);
-    }
-
-    [Fact]
-    public async Task Operador_ve_o_saldo_sem_o_valor_em_estoque_nem_o_custo_do_extrato()
-    {
-        var p = await ProdutoComSaldo();
-
-        var saldo = (await Json(await _operador.GetAsync("/api/estoque")))[0];
-        var extrato = await Json(await _operador.GetAsync($"/api/estoque/{p.Id}/movimentacoes"));
-
-        Assert.Equal(12m, saldo.GetProperty("saldo").GetDecimal());
-        Assert.Equal(JsonValueKind.Null, saldo.GetProperty("precoCusto").ValueKind);
-        Assert.Equal(JsonValueKind.Null, saldo.GetProperty("valorEmEstoque").ValueKind);
-        Assert.Equal(JsonValueKind.Null, extrato[0].GetProperty("custoUnitario").ValueKind);
-    }
-
-    [Fact]
-    public async Task Operador_ve_se_o_fornecedor_esta_ativo_mas_nao_os_dados_fiscais()
-    {
-        var r = await _admin.PostAsJsonAsync("/api/fornecedores",
-            new SalvarFornecedorRequest(TipoDeFornecedor.PessoaFisica, "52998224725", "João da Horta", Telefone: "1133334444"));
-        var id = (await Json(r)).GetProperty("id").GetGuid();
-
-        var lista = await Json(await _operador.GetAsync("/api/fornecedores"));
-        var umSo = await Json(await _operador.GetAsync($"/api/fornecedores/{id}"));
-        var doGerente = await Json(await _gerente.GetAsync($"/api/fornecedores/{id}"));
-
-        foreach (var f in new[] { lista[0], umSo })
-        {
-            Assert.True(f.GetProperty("ativo").GetBoolean());
-            Assert.Equal("1133334444", f.GetProperty("telefone").GetString());
-            Assert.Equal(JsonValueKind.Null, f.GetProperty("fiscal").ValueKind);
-        }
-        Assert.Equal(JsonValueKind.Object, doGerente.GetProperty("fiscal").ValueKind);
     }
 
     [Fact]
@@ -224,17 +188,5 @@ public class PermissoesApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _operador.GetAsync($"/api/produtos/{p.Id}/historico")).StatusCode);
         Assert.NotEqual(HttpStatusCode.Forbidden, (await _gerente.GetAsync($"/api/produtos/{p.Id}/historico")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Operador_ve_o_painel_sem_o_valor_em_estoque()
-    {
-        await ProdutoComSaldo();
-
-        var painel = await Json(await _operador.GetAsync("/api/painel"));
-        var doGerente = await Json(await _gerente.GetAsync("/api/painel"));
-
-        Assert.Equal(JsonValueKind.Null, painel.GetProperty("estoque").GetProperty("valorEmEstoque").ValueKind);
-        Assert.Equal(49.2m, doGerente.GetProperty("estoque").GetProperty("valorEmEstoque").GetDecimal());   // 12 × 4,10
     }
 }

@@ -30,8 +30,10 @@ Map<String, Object?> _fornecedor() => {
       'situacao': 'Ativa', 'situacaoConsultadaEm': null, 'fiscal': null,
     };
 
-Map<String, Object?> _usuario(String nome, String email, String perfil, {bool ativo = true}) => {
-      'id': 'u-$email', 'nome': nome, 'email': email, 'perfil': perfil, 'ativo': ativo,
+String _texto(WidgetTester tester, String chave) => tester.widget<Text>(find.byKey(Key(chave))).data!;
+
+Map<String, Object?> _usuario(String nome, String? email, String perfil, {bool ativo = true}) => {
+      'id': 'u-${email ?? nome}', 'nome': nome, 'email': email, 'perfil': perfil, 'ativo': ativo,
       'criadoEm': '2026-11-01T12:00:00Z', 'ultimoAcessoEm': null, 'bloqueado': false,
     };
 
@@ -53,10 +55,13 @@ class _ApiFalsa {
       ('GET', '/api/categorias') => _json([{'id': 'c1', 'nome': 'Bebidas', 'ativo': true}]),
       ('GET', '/api/usuarios') => _json([
           _usuario('Villela', 'admin@loja.com', 'Admin'),
-          _usuario('Ana Souza', 'ana@loja.com', 'Operador'),
+          _usuario('Ana Souza', 'ana@loja.com', 'Gerente'),
+          {..._usuario('Caixa Bia', null, 'Operador'), 'codigoPdv': '0001'},
         ]),
-      ('POST', '/api/usuarios') => _json(_usuario(corpo!['nome'] as String, corpo['email'] as String,
-          corpo['perfil'] as String), status: 201),
+      ('POST', '/api/usuarios') => _json({
+          ..._usuario(corpo!['nome'] as String, corpo['email'] as String?, corpo['perfil'] as String),
+          if (corpo['perfil'] == 'Operador') 'codigoPdv': '0002',
+        }, status: 201),
       ('POST', _) when p.endsWith('/senha') => http.Response('', 204),
       _ => _json([]),
     };
@@ -159,7 +164,35 @@ void main() {
 
       expect(find.text('Ana Souza'), findsOneWidget);
       expect(find.text('ana@loja.com'), findsOneWidget);
-      expect(find.text('Nunca entrou'), findsNWidgets(2));
+      expect(find.text('PDV 0001'), findsOneWidget);
+      expect(find.text('Nunca entrou'), findsNWidgets(3));
+    });
+
+    testWidgets('novo operador: só o nome, e o código do PDV aparece para passar à pessoa', (tester) async {
+      final api = await _abrir(tester, sessaoAdmin);
+      await _irPara(tester, 'Usuários');
+
+      await tester.tap(find.byKey(const Key('novoUsuario')));
+      await tester.pumpAndSettle();
+      // Operador é o padrão: sem e-mail e sem senha.
+      expect(find.byKey(const Key('emailUsuario')), findsNothing);
+      expect(find.byKey(const Key('senhaUsuario')), findsNothing);
+      await tester.enterText(find.byKey(const Key('nomeUsuario')), 'Caixa Carlos');
+      await tester.tap(find.byKey(const Key('salvarUsuario')));
+      await tester.pumpAndSettle();
+
+      expect(_texto(tester, 'codigoCriado'), '0002');
+      final criado = api.pedidos.singleWhere((p) => p.metodo == 'POST' && p.caminho == '/api/usuarios');
+      expect(criado.corpo, {'nome': 'Caixa Carlos', 'email': null, 'perfil': 'Operador', 'senha': null});
+      await tester.tap(find.text('Entendi'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+
+      // O Operador não tem "Definir senha nova".
+      await tester.tap(find.byKey(const Key('acoes-pdv-0001')));
+      await tester.pumpAndSettle();
+      expect(find.text('Definir senha nova'), findsNothing);
+      expect(find.text('Editar o nome'), findsOneWidget);
     });
 
     testWidgets('novo usuário: confere a senha antes e manda o perfil escolhido', (tester) async {
@@ -167,6 +200,10 @@ void main() {
       await _irPara(tester, 'Usuários');
 
       await tester.tap(find.byKey(const Key('novoUsuario')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('perfilUsuario')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gerente').last);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('nomeUsuario')), 'Bruno Lima');
       await tester.enterText(find.byKey(const Key('emailUsuario')), 'bruno@loja.com');
@@ -179,10 +216,6 @@ void main() {
       expect(api.pedidos.where((p) => p.metodo == 'POST'), isEmpty);
 
       await tester.enterText(find.byKey(const Key('confirmacaoUsuario')), 'senha-boa-123');
-      await tester.tap(find.byKey(const Key('perfilUsuario')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Gerente').last);
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('salvarUsuario')));
       await tester.pumpAndSettle();
 

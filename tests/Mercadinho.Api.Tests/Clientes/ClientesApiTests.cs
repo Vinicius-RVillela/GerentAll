@@ -122,18 +122,13 @@ public class ClientesApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Operador_ve_so_o_necessario_e_nao_cadastra()
+    public async Task Operador_nao_ve_o_cadastro_de_clientes_nem_cadastra()
     {
         var maria = await Criar(new SalvarClienteRequest("Maria", "52998224725", Endereco, true, "Conta em aberto", 15));
 
-        var vista = Assert.Single((await _operador.GetFromJsonAsync<List<ClienteDto>>("/api/clientes"))!);
-        Assert.Equal("***.982.247-**", vista.Cpf);
-        Assert.Null(vista.Endereco);
-        Assert.Null(vista.MotivoBloqueio);
-        Assert.True(vista.Bloqueado);
-        Assert.Equal(15, vista.DescontoPercentual);
-        Assert.Equal(maria.Codigo, vista.Codigo);
-        Assert.Null((await _operador.GetFromJsonAsync<ClienteDto>($"/api/clientes/codigo/{maria.Codigo}"))!.Endereco);
+        // O Operador só usa o PDV (lá ele acha o cliente pelo código ou CPF, sem o endereço).
+        Assert.Equal(HttpStatusCode.Forbidden, (await _operador.GetAsync("/api/clientes")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _operador.GetAsync($"/api/clientes/codigo/{maria.Codigo}")).StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden,
             (await _operador.PostAsJsonAsync("/api/clientes", new SalvarClienteRequest("X", null, Endereco))).StatusCode);

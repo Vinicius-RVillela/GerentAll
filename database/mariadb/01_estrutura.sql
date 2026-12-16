@@ -104,7 +104,8 @@ INSERT INTO unidade (id, sigla, descricao, aceita_fracao) VALUES
 CREATE TABLE usuario (
     id                 UUID             NOT NULL DEFAULT UUID(),
     nome               VARCHAR(120)     NOT NULL,
-    email              VARCHAR(254)     NOT NULL COMMENT 'Sempre minúsculo e sem espaços',
+    email              VARCHAR(254)     NULL COMMENT 'Sempre minúsculo e sem espaços; o Operador pode não ter',
+    codigo_pdv         SMALLINT UNSIGNED NULL COMMENT 'Código do Operador no PDV (0001 a 9999), em sequência',
     senha_hash         VARCHAR(500)     NOT NULL COMMENT 'NUNCA a senha: só o hash',
     perfil_id          TINYINT UNSIGNED NOT NULL,
     ativo              BOOLEAN          NOT NULL DEFAULT TRUE,
@@ -116,6 +117,7 @@ CREATE TABLE usuario (
                        COMMENT 'Muda ao trocar senha/perfil/ativo: derruba logins abertos',
     PRIMARY KEY (id),
     UNIQUE KEY uq_usuario_email (email),
+    UNIQUE KEY uq_usuario_codigo_pdv (codigo_pdv),
     CONSTRAINT fk_usuario_perfil FOREIGN KEY (perfil_id) REFERENCES perfil (id),
     CONSTRAINT ck_usuario_nome CHECK (CHAR_LENGTH(TRIM(nome)) > 0),
     -- CAST AS BINARY: sem ele, a comparação ignora maiúsculas (collation _ci)
@@ -124,7 +126,10 @@ CREATE TABLE usuario (
         CHECK (CAST(email AS BINARY) = CAST(LOWER(TRIM(email)) AS BINARY)),
     CONSTRAINT ck_usuario_email_formato
         CHECK (email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'),
-    CONSTRAINT ck_usuario_hash CHECK (CHAR_LENGTH(senha_hash) > 0)
+    CONSTRAINT ck_usuario_hash CHECK (CHAR_LENGTH(senha_hash) > 0),
+    -- Admin e Gerente entram com e-mail e senha; só o Operador (perfil 3) tem código do PDV.
+    CONSTRAINT ck_usuario_email_ou_operador CHECK (email IS NOT NULL OR perfil_id = 3),
+    CONSTRAINT ck_usuario_codigo_pdv CHECK (codigo_pdv IS NULL OR (perfil_id = 3 AND codigo_pdv BETWEEN 1 AND 9999))
 ) ENGINE=InnoDB;
 
 -- Toda tentativa de login (certa ou errada). Serve para auditoria e para
@@ -1277,4 +1282,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-12_pdv.sql'),
     ('2026-12-13_sangria_caixa.sql'),
     ('2026-12-16_suprimento_e_desconto_no_item.sql'),
-    ('2026-12-16b_desconto_na_venda.sql');
+    ('2026-12-16b_desconto_na_venda.sql'),
+    ('2026-12-17_codigo_do_operador.sql');

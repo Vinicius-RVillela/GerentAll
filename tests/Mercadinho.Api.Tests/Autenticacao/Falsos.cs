@@ -33,6 +33,12 @@ public class UsuarioRepositorioEmMemoria : IUsuarioRepositorio
     public Task<Usuario?> BuscarAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Usuarios.FirstOrDefault(u => u.Id == id));
 
+    public Task<Usuario?> BuscarPorCodigoPdvAsync(int codigo, CancellationToken ct) =>
+        Task.FromResult(Usuarios.FirstOrDefault(u => u.CodigoPdv == codigo));
+
+    public Task<int> MaiorCodigoPdvAsync(CancellationToken ct) =>
+        Task.FromResult(Usuarios.Max(u => u.CodigoPdv) ?? 0);
+
     public void Adicionar(Usuario usuario) => Usuarios.Add(usuario);
 
     public void RegistrarAcesso(RegistroDeAcesso registro) => Acessos.Add(registro);

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Mercadinho.Application.Autenticacao;
 using Mercadinho.Application.Comum;
 using Mercadinho.Domain.Entities;
@@ -9,22 +10,25 @@ namespace Mercadinho.Application.Usuarios;
 public record UsuarioDto(
     Guid Id,
     string Nome,
-    string Email,
+    string? Email,
     string Perfil,
     bool Ativo,
     DateTime CriadoEm,
     DateTime? UltimoAcessoEm,
-    bool Bloqueado)
+    bool Bloqueado,
+    string? CodigoPdv = null)
 {
     public static UsuarioDto De(Usuario u, DateTime agoraUtc) => new(
-        u.Id, u.Nome, u.Email, u.Perfil.ToString(), u.Ativo, u.CriadoEm, u.UltimoAcessoEm, u.EstaBloqueado(agoraUtc));
+        u.Id, u.Nome, u.Email, u.Perfil.ToString(), u.Ativo, u.CriadoEm, u.UltimoAcessoEm, u.EstaBloqueado(agoraUtc),
+        u.CodigoPdvFormatado);
 }
 
 /// <param name="Perfil">"Admin", "Gerente" ou "Operador".</param>
-/// <param name="Senha">Senha inicial, que o Admin passa para a pessoa (mínimo 8 caracteres).</param>
-public record CriarUsuarioRequest(string Nome, string Email, string Perfil, string Senha);
+/// <param name="Email">Obrigatório para Admin e Gerente; o Operador não usa.</param>
+/// <param name="Senha">Senha inicial, que o Admin passa para a pessoa (mínimo 8 caracteres). O Operador não usa.</param>
+public record CriarUsuarioRequest(string Nome, string? Email, string Perfil, string? Senha);
 
-public record AlterarUsuarioRequest(string Nome, string Email, string Perfil);
+public record AlterarUsuarioRequest(string Nome, string? Email, string Perfil);
 
 public record DefinirSenhaRequest(string NovaSenha);
 
@@ -46,10 +50,30 @@ public class UsuarioService(IUsuarioRepositorio repositorio, IHasherDeSenha hash
     public async Task<UsuarioDto> CriarAsync(CriarUsuarioRequest dados, CancellationToken ct)
     {
         var perfil = LerPerfil(dados.Perfil);
-        AutenticacaoService.ValidarSenhaNova(dados.Senha);
-        var usuario = new Usuario(dados.Nome ?? "", dados.Email ?? "", hasher.Gerar(dados.Senha), perfil);
-        await ConferirEmailLivre(usuario.Email, null, ct);
+        if (perfil == Perfil.Operador)
+            return await CriarOperadorAsync(dados.Nome ?? "", ct);
 
+        AutenticacaoService.ValidarSenhaNova(dados.Senha);
+        var usuario = new Usuario(dados.Nome ?? "", dados.Email ?? "", hasher.Gerar(dados.Senha!), perfil);
+        await ConferirEmailLivre(usuario.Email!, null, ct);
+
+        repositorio.Adicionar(usuario);
+        await repositorio.SalvarAsync(ct);
+        return UsuarioDto.De(usuario, Agora);
+    }
+
+    /// <summary>
+    /// Operador do caixa: só o nome. O código do PDV é o próximo da sequência
+    /// (0001, 0002...) e a senha é sorteada e jogada fora: ele entra só com o código.
+    /// </summary>
+    private async Task<UsuarioDto> CriarOperadorAsync(string nome, CancellationToken ct)
+    {
+        var proximo = await repositorio.MaiorCodigoPdvAsync(ct) + 1;
+        if (proximo > Usuario.MaiorCodigoPdv)
+            throw new ConflitoException($"Os códigos do PDV acabaram (o último é {Usuario.MaiorCodigoPdv}).");
+
+        var senhaSorteada = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var usuario = Usuario.NovoOperador(nome, proximo, hasher.Gerar(senhaSorteada));
         repositorio.Adicionar(usuario);
         await repositorio.SalvarAsync(ct);
         return UsuarioDto.De(usuario, Agora);
@@ -66,9 +90,17 @@ public class UsuarioService(IUsuarioRepositorio repositorio, IHasherDeSenha hash
             await ConferirOutroAdminAtivo(id, ct);
         }
 
+        // Operador (código do PDV) e conta do gerenciamento (e-mail e senha) são cadastros diferentes.
+        if (perfil != usuario.Perfil && (perfil == Perfil.Operador || usuario.Perfil == Perfil.Operador))
+            throw new ArgumentException(
+                "Operador do PDV e conta do gerenciamento são cadastros diferentes: crie um usuário novo.", nameof(dados));
+
         usuario.Renomear(dados.Nome ?? "");
-        usuario.AlterarEmail(dados.Email ?? "");
-        await ConferirEmailLivre(usuario.Email, id, ct);
+        if (usuario.Perfil != Perfil.Operador)
+        {
+            usuario.AlterarEmail(dados.Email ?? "");
+            await ConferirEmailLivre(usuario.Email!, id, ct);
+        }
         usuario.AlterarPerfil(perfil);
         await repositorio.SalvarAsync(ct);
         return UsuarioDto.De(usuario, Agora);
@@ -96,6 +128,8 @@ public class UsuarioService(IUsuarioRepositorio repositorio, IHasherDeSenha hash
     public async Task DefinirSenhaAsync(Guid id, DefinirSenhaRequest dados, CancellationToken ct)
     {
         var usuario = await Carregar(id, ct);
+        if (usuario.Perfil == Perfil.Operador)
+            throw new ArgumentException("O Operador não usa senha: entra no PDV só com o código.", nameof(id));
         AutenticacaoService.ValidarSenhaNova(dados.NovaSenha);
         usuario.DefinirSenhaHash(hasher.Gerar(dados.NovaSenha));
         await repositorio.SalvarAsync(ct);

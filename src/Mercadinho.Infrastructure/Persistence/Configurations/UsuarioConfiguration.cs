@@ -16,7 +16,9 @@ public class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
         builder.Property(u => u.Nome).HasColumnName("nome")
             .HasMaxLength(Usuario.TamanhoMaximoNome).IsRequired();
         builder.Property(u => u.Email).HasColumnName("email")
-            .HasMaxLength(Usuario.TamanhoMaximoEmail).IsRequired();
+            .HasMaxLength(Usuario.TamanhoMaximoEmail);
+        builder.Property(u => u.CodigoPdv).HasColumnName("codigo_pdv");
+        builder.HasIndex(u => u.CodigoPdv).IsUnique();
         builder.Property(u => u.SenhaHash).HasColumnName("senha_hash")
             .HasMaxLength(Usuario.TamanhoMaximoHash).IsRequired();
         builder.Property(u => u.Perfil).HasColumnName("perfil_id")

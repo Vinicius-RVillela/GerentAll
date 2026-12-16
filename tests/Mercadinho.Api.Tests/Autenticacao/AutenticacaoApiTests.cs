@@ -32,7 +32,7 @@ public class AutenticacaoApiTests : IDisposable
         _usuarios.Adicionar(new Usuario("Villela", "villela@teste.local",
             new HasherPbkdf2().Gerar(SenhaDoAdmin), Perfil.Admin));
         _usuarios.Adicionar(new Usuario("Ana Souza", "ana@teste.local",
-            new HasherPbkdf2().Gerar("senha-da-ana-1"), Perfil.Operador));
+            new HasherPbkdf2().Gerar("senha-da-ana-1"), Perfil.Gerente));
 
         _client = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
         {
@@ -74,12 +74,27 @@ public class AutenticacaoApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Operador_recebe_o_proprio_perfil()
+    public async Task Gerente_recebe_o_proprio_perfil()
     {
         var sessao = await (await Login("ana@teste.local", "senha-da-ana-1"))
             .Content.ReadFromJsonAsync<SessaoDto>();
 
-        Assert.Equal("Operador", sessao?.Perfil);
+        Assert.Equal("Gerente", sessao?.Perfil);
+    }
+
+    [Fact]
+    public async Task Codigo_do_pdv_errado_vai_para_o_registro_de_acessos()
+    {
+        _usuarios.Adicionar(Usuario.NovoOperador("Caixa Bia", 7, new HasherPbkdf2().Gerar("sorteada-123")));
+
+        var certo = await _client.PostAsJsonAsync("/api/autenticacao/pdv", new EntrarNoPdvRequest("0007"));
+        var errado = await _client.PostAsJsonAsync("/api/autenticacao/pdv", new EntrarNoPdvRequest("8"));
+
+        Assert.Equal("Caixa Bia", (await certo.Content.ReadFromJsonAsync<SessaoDto>())!.Nome);
+        Assert.Equal(HttpStatusCode.Unauthorized, errado.StatusCode);
+        Assert.Contains(_usuarios.Acessos, a => a.LoginInformado == "PDV 0007" && a.Sucesso);
+        // Código que não existe entra como "não cadastrado" (o registro não guarda o que foi chutado).
+        Assert.Contains(_usuarios.Acessos, a => a.UsuarioId is null && !a.Sucesso);
     }
 
     [Theory]

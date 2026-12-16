@@ -170,6 +170,7 @@ mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-13_sangria_caixa.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16_suprimento_e_desconto_no_item.sql
 mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-16b_desconto_na_venda.sql
+mysql -h 127.0.0.1 -u root -p gerentall < database/mariadb/atualizacoes/2026-12-17_codigo_do_operador.sql
 ```
 
 **2. Crie um usuário só para a API**, que lê e grava dados mas não pode apagar
@@ -254,9 +255,12 @@ perfil, ou desativar o usuário, derruba na hora os logins abertos.
 
 ### Perfis
 
-O Operador só consulta (sem custo, margem e dados fiscais). Cadastros, notas,
-entrada, venda, avaria e ajuste de estoque são do Gerente (e do Admin). Os dados
-da loja e a atualização do sistema, só do Admin.
+O Operador só usa o PDV: entra pelo botão **PDV** da tela de login, com um
+código de até 4 números (0001, 0002...), sem e-mail nem senha. O Admin cria o
+Operador na tela de Usuários só com o nome, e o código sai na sequência. O
+Operador não entra no gerenciamento, e a API recusa (403) qualquer rota fora do
+caixa para ele. Cadastros, notas, entrada, venda, avaria e ajuste de estoque
+são do Gerente (e do Admin). Os dados da loja e a atualização do sistema, só do Admin.
 
 ### Esqueci minha senha
 
@@ -300,14 +304,14 @@ Clique em cada assunto para abrir.
 - **Clientes:** nome, CPF opcional, endereço completo, bloqueio por motivo
   financeiro e desconto (10, 15, 20% ou personalizado). Cada cliente ganha um
   código de 4 letras e números, sorteado no cadastro, para o caixa achá-lo.
-  O Operador só consulta, com o CPF parcialmente escondido.
+  O caixa acha o cliente pelo código ou pelo CPF.
 
 </details>
 
 <details>
 <summary><b>PDV (frente de caixa), 1ª versão</b></summary>
 
-Abre o caixa com o troco inicial e pergunta se o cliente tem código (Enter
+Fica na tela de login (botão PDV, com o código do Operador). Abre o caixa com o troco inicial e pergunta se o cliente tem código (Enter
 digita o código, Esc busca pelo CPF); o desconto do cliente entra sozinho.
 Lista com código de barras, quantidade, preço e total de cada item, volumes,
 subtotal, desconto e total a pagar.
@@ -698,8 +702,8 @@ e use **Testar conexão**. O endereço fica salvo só no seu computador.
 
 ### Em andamento
 
-- **NFC-e no PDV:** a frente de caixa já registra as vendas (botão "Abrir o
-  caixa" no menu, para todos os perfis), com desconto no item e na venda, sangria,
+- **NFC-e no PDV:** a frente de caixa já registra as vendas (botão PDV na tela
+  de login, com o código do Operador), com desconto no item e na venda, sangria,
   suprimento, venda em espera e cupom não fiscal; falta emitir a NFC-e, o
   fiado e a balança (as teclas já estão reservadas na ajuda F1, em "Em breve").
 

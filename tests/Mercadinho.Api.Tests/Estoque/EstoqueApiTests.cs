@@ -316,9 +316,9 @@ public class EstoqueApiTests : IDisposable
         var r = await cliente.PostAsJsonAsync($"/api/estoque/{leite.Id}/ajuste", new AjusteRequest(3, "x"));
         Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
 
-        // Entrada sem nota e cadastro também são do gerente; consultar o estoque, não.
+        // Entrada sem nota também é do gerente; e o Operador nem consulta o estoque (só usa o PDV).
         var entrada = await cliente.PostAsJsonAsync($"/api/estoque/{leite.Id}/entrada", new EntradaRequest(5));
         Assert.Equal(HttpStatusCode.Forbidden, entrada.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/api/estoque")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/api/estoque")).StatusCode);
     }
 }

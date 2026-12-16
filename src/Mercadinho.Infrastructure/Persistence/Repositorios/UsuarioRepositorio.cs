@@ -35,6 +35,12 @@ public class UsuarioRepositorio(AppDbContext db) : IUsuarioRepositorio
     public Task<Usuario?> BuscarAsync(Guid id, CancellationToken ct) =>
         db.Usuarios.FirstOrDefaultAsync(u => u.Id == id, ct);
 
+    public Task<Usuario?> BuscarPorCodigoPdvAsync(int codigo, CancellationToken ct) =>
+        db.Usuarios.FirstOrDefaultAsync(u => u.CodigoPdv == codigo, ct);
+
+    public async Task<int> MaiorCodigoPdvAsync(CancellationToken ct) =>
+        await db.Usuarios.MaxAsync(u => u.CodigoPdv, ct) ?? 0;
+
     public void Adicionar(Usuario usuario) => db.Usuarios.Add(usuario);
 
     public void RegistrarAcesso(RegistroDeAcesso registro) => db.RegistrosDeAcesso.Add(registro);

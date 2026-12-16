@@ -158,7 +158,7 @@ class _UsuariosTelaState extends State<UsuariosTela> {
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
             child: Row(children: [
               Expanded(flex: 3, child: Text('NOME', style: cab)),
-              Expanded(flex: 3, child: Text('E-MAIL', style: cab)),
+              Expanded(flex: 3, child: Text('E-MAIL / CÓDIGO DO PDV', style: cab)),
               SizedBox(width: 130, child: Text('PERFIL', style: cab)),
               SizedBox(width: 150, child: Text('ÚLTIMO ACESSO', style: cab)),
               SizedBox(width: 110, child: Text('SITUAÇÃO', style: cab)),
@@ -187,7 +187,7 @@ class _UsuariosTelaState extends State<UsuariosTela> {
             ? ('Bloqueado', erro)
             : ('Ativo', Paleta.destaque);
     return InkWell(
-      key: Key('usuario-${u.email}'),
+      key: Key('usuario-${u.chave}'),
       onTap: () => _abrir(u),
       child: Opacity(
         opacity: u.ativo ? 1 : .55,
@@ -198,7 +198,17 @@ class _UsuariosTelaState extends State<UsuariosTela> {
               flex: 3,
               child: Text(u.nome, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
-            Expanded(flex: 3, child: Text(u.email, overflow: TextOverflow.ellipsis, style: TextStyle(color: cores.textoSuave))),
+            Expanded(
+              flex: 3,
+              child: u.codigoPdv != null
+                  ? Row(children: [
+                      Icon(Icons.point_of_sale, size: 16, color: cores.textoSuave),
+                      const SizedBox(width: 6),
+                      Text('PDV ${u.codigoPdv}',
+                          key: Key('codigoPdv-${u.codigoPdv}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ])
+                  : Text(u.email ?? '', overflow: TextOverflow.ellipsis, style: TextStyle(color: cores.textoSuave)),
+            ),
             SizedBox(
               width: 130,
               child: Row(children: [
@@ -226,7 +236,7 @@ class _UsuariosTelaState extends State<UsuariosTela> {
             SizedBox(
               width: 48,
               child: PopupMenuButton<String>(
-                key: Key('acoes-${u.email}'),
+                key: Key('acoes-${u.chave}'),
                 tooltip: 'Ações',
                 onSelected: (acao) => switch (acao) {
                   'editar' => _abrir(u),
@@ -234,8 +244,12 @@ class _UsuariosTelaState extends State<UsuariosTela> {
                   _ => _ativarOuDesativar(u),
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'editar', child: Text('Editar nome, e-mail e perfil')),
-                  const PopupMenuItem(value: 'senha', child: Text('Definir senha nova')),
+                  PopupMenuItem(
+                      value: 'editar',
+                      child: Text(u.perfil == PerfilDeUsuario.operador ? 'Editar o nome' : 'Editar nome, e-mail e perfil')),
+                  // O Operador não tem senha: entra no PDV só com o código.
+                  if (u.perfil != PerfilDeUsuario.operador)
+                    const PopupMenuItem(value: 'senha', child: Text('Definir senha nova')),
                   PopupMenuItem(value: 'ativo', child: Text(u.ativo ? 'Desativar' : 'Reativar')),
                 ],
               ),
@@ -274,6 +288,15 @@ class _UsuarioDialogoState extends State<_UsuarioDialogo> {
   String? _erro;
 
   bool get _novo => widget.usuario == null;
+  bool get _operador => _perfil == PerfilDeUsuario.operador;
+
+  /// Operador (código do PDV) e conta do gerenciamento são cadastros diferentes:
+  /// ao editar, o perfil só troca entre Admin e Gerente.
+  List<PerfilDeUsuario> get _perfisPossiveis => _novo
+      ? PerfilDeUsuario.values
+      : widget.usuario!.perfil == PerfilDeUsuario.operador
+          ? const [PerfilDeUsuario.operador]
+          : const [PerfilDeUsuario.admin, PerfilDeUsuario.gerente];
 
   @override
   void dispose() {
@@ -288,9 +311,11 @@ class _UsuarioDialogoState extends State<_UsuarioDialogo> {
     final email = _email.text.trim();
     String? problema;
     if (nome.isEmpty) problema = 'Informe o nome.';
-    if (problema == null && !email.contains('@')) problema = 'Informe um e-mail válido.';
-    if (problema == null && _novo && _senha.text.length < 8) problema = 'A senha precisa ter pelo menos 8 caracteres.';
-    if (problema == null && _novo && _senha.text != _confirmacao.text) problema = 'As duas senhas não são iguais.';
+    if (!_operador) {
+      if (problema == null && !email.contains('@')) problema = 'Informe um e-mail válido.';
+      if (problema == null && _novo && _senha.text.length < 8) problema = 'A senha precisa ter pelo menos 8 caracteres.';
+      if (problema == null && _novo && _senha.text != _confirmacao.text) problema = 'As duas senhas não são iguais.';
+    }
     if (problema != null) {
       setState(() => _erro = problema);
       return;
@@ -301,10 +326,31 @@ class _UsuarioDialogoState extends State<_UsuarioDialogo> {
       _erro = null;
     });
     try {
-      if (_novo) {
+      if (_novo && _operador) {
+        final criado = await widget.api.criarUsuario(nome: nome, perfil: _perfil);
+        if (!mounted) return;
+        // O código sai em sequência: o Admin passa para a pessoa.
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            icon: const Icon(Icons.point_of_sale, size: 36),
+            title: Text('Código de ${criado.nome}'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(criado.codigoPdv ?? '',
+                  key: const Key('codigoCriado'),
+                  style: Theme.of(c).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 8)),
+              const SizedBox(height: 10),
+              const Text('Passe este código para o operador. Ele entra pelo botão PDV da tela de login.',
+                  textAlign: TextAlign.center),
+            ]),
+            actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi'))],
+          ),
+        );
+      } else if (_novo) {
         await widget.api.criarUsuario(nome: nome, email: email, perfil: _perfil, senha: _senha.text);
       } else {
-        await widget.api.alterarUsuario(widget.usuario!.id, nome: nome, email: email, perfil: _perfil);
+        await widget.api.alterarUsuario(widget.usuario!.id,
+            nome: nome, email: _operador ? null : email, perfil: _perfil);
       }
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
@@ -332,25 +378,37 @@ class _UsuarioDialogoState extends State<_UsuarioDialogo> {
               decoration: const InputDecoration(labelText: 'Nome'),
             ),
             const SizedBox(height: 10),
-            TextField(
-              key: const Key('emailUsuario'),
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'E-mail (é o login)'),
-            ),
-            const SizedBox(height: 10),
             DropdownButtonFormField<PerfilDeUsuario>(
               key: const Key('perfilUsuario'),
               initialValue: _perfil,
               decoration: const InputDecoration(labelText: 'Perfil'),
               items: [
-                for (final p in PerfilDeUsuario.values) DropdownMenuItem(value: p, child: Text(p.rotulo)),
+                for (final p in _perfisPossiveis) DropdownMenuItem(value: p, child: Text(p.rotulo)),
               ],
-              onChanged: (p) => setState(() => _perfil = p ?? _perfil),
+              onChanged: _perfisPossiveis.length < 2 ? null : (p) => setState(() => _perfil = p ?? _perfil),
             ),
             const SizedBox(height: 4),
             Text(_perfil.descricao, style: TextStyle(color: cores.textoSuave, fontSize: 12)),
-            if (_novo) ...[
+            if (_operador) ...[
+              const SizedBox(height: 10),
+              Text(
+                _novo
+                    ? 'O Operador não tem e-mail nem senha: ganha o próximo código do PDV (0001, 0002...) '
+                        'e entra só no caixa, pelo botão PDV da tela de login.'
+                    : 'Código do PDV: ${widget.usuario!.codigoPdv ?? '-'}',
+                key: const Key('avisoOperador'),
+                style: TextStyle(color: cores.textoSuave, fontSize: 12.5),
+              ),
+            ] else ...[
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('emailUsuario'),
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'E-mail (é o login)'),
+              ),
+            ],
+            if (_novo && !_operador) ...[
               const SizedBox(height: 10),
               TextField(
                 key: const Key('senhaUsuario'),
@@ -369,7 +427,7 @@ class _UsuarioDialogoState extends State<_UsuarioDialogo> {
               const SizedBox(height: 6),
               Text('Passe a senha para a pessoa. Ela pode trocar depois pelo "Esqueci minha senha".',
                   style: TextStyle(color: cores.textoSuave, fontSize: 12)),
-            ] else if (_perfil != widget.usuario!.perfil) ...[
+            ] else if (!_novo && _perfil != widget.usuario!.perfil) ...[
               const SizedBox(height: 8),
               Text('Trocar o perfil encerra os logins abertos dessa pessoa.',
                   style: TextStyle(color: cores.textoSuave, fontSize: 12)),
