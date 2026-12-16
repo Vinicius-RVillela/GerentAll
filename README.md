@@ -19,6 +19,9 @@ o visual novo e a primeira versão do PDV. Agora: emissão da NFC-e no caixa. Ve
 namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
 porque descrevem o domínio do sistema, que é o mercadinho.
 
+**Visão técnica e de negócio:** o [estudo de caso](docs/ESTUDO_DE_CASO.md) resume
+o problema, as regras de negócio, a arquitetura, a segurança e as decisões do projeto.
+
 *Read in English: [README.en.md](README.en.md).*
 
 <!-- Prints (Fase 6): PDV, Painel e o app coletor no Android -->
@@ -652,8 +655,8 @@ Dados pessoais que o GerentAll guarda e por quê:
 
 | Dado | Onde | Para quê | Por quanto tempo |
 |---|---|---|---|
-| Nome, e-mail e hash da senha dos usuários | `usuario` | login | enquanto o usuário existir |
-| Login digitado e IP de cada tentativa | `log_acesso` | notar quem chuta senhas | 180 dias |
+| Nome, e-mail e hash da senha dos usuários (o Operador tem só nome e código do PDV) | `usuario` | login | enquanto o usuário existir |
+| Login digitado (ou `PDV 0001`) e IP de cada tentativa | `log_acesso` | notar quem chuta senhas | 180 dias |
 | CPF, nome e contato de fornecedor pessoa física ou MEI | `fornecedor` | cadastro e notas de compra | enquanto houver notas dele (obrigação fiscal: 5 anos) |
 | Nome, CPF (opcional), endereço e situação financeira dos clientes | `cliente` | achar o cliente no caixa, desconto e bloqueio | enquanto houver o cadastro; apagado a pedido |
 | Dados do emitente da NF-e | `nota_entrada`, `fornecedor` | importar a nota | igual ao fornecedor |

@@ -5,6 +5,10 @@
 ![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
 
+**Technical and business overview:** the [case study](docs/ESTUDO_DE_CASO.md)
+(in Portuguese) covers the problem, business rules, architecture, security and
+design decisions.
+
 *Leia em português: [README.md](README.md).*
 
 Back-office and point-of-sale (POS) system for small shops and grocery stores:
@@ -690,8 +694,8 @@ LGPD is Brazil's data protection law. Personal data GerentAll keeps and why:
 
 | Data | Where | Purpose | Retention |
 |---|---|---|---|
-| Users' name, e-mail and password hash | `usuario` | login | while the user exists |
-| Login typed and IP of each attempt | `log_acesso` | spot password guessing | 180 days |
+| Users' name, e-mail and password hash (the Operator has only a name and POS code) | `usuario` | login | while the user exists |
+| Login typed (or `PDV 0001`) and IP of each attempt | `log_acesso` | spot password guessing | 180 days |
 | CPF, name and contact of individual or MEI suppliers | `fornecedor` | records and purchase invoices | while there are invoices from them (tax obligation: 5 years) |
 | Customers' name, CPF (optional), address and credit status | `cliente` | find the customer at checkout, discount and block | while the record exists; deleted on request |
 | NF-e issuer data | `nota_entrada`, `fornecedor` | import the invoice | same as the supplier |
