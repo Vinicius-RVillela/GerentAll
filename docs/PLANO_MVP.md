@@ -24,13 +24,13 @@ Emissão fiscal (devolução, NFS-e) fica fora do MVP de propósito.
 
 ```
 src/
-  Mercadinho.Domain/          entidades e regras (sem dependência de banco/UI)
-  Mercadinho.Application/     casos de uso (ex.: RegistrarAvaria, ImportarNFe)
-  Mercadinho.Infrastructure/  EF Core, MariaDB, leitor de XML
-  Mercadinho.Api/             controllers, auth, Swagger
+  GerentAll.Domain/          entidades e regras (sem dependência de banco/UI)
+  GerentAll.Application/     casos de uso (ex.: RegistrarAvaria, ImportarNFe)
+  GerentAll.Infrastructure/  EF Core, MariaDB, leitor de XML
+  GerentAll.Api/             controllers, auth, Swagger
 tests/
-  Mercadinho.Domain.Tests/
-  Mercadinho.Api.Tests/       integração com Testcontainers
+  GerentAll.Domain.Tests/
+  GerentAll.Api.Tests/       integração com Testcontainers
 frontend/
   gerentall_app/              app Flutter (telas, cliente HTTP da API)
 docker-compose.yml

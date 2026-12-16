@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GerentAll.Api/GerentAll.Api.csproj" />
+    <Project Path="src/GerentAll.Application/GerentAll.Application.csproj" />
+    <Project Path="src/GerentAll.Domain/GerentAll.Domain.csproj" />
+    <Project Path="src/GerentAll.Infrastructure/GerentAll.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GerentAll.Api.Tests/GerentAll.Api.Tests.csproj" />
+    <Project Path="tests/GerentAll.Domain.Tests/GerentAll.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

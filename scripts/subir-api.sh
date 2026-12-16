@@ -133,8 +133,8 @@ iniciar() {
     erro "Não achei o dotnet. Instale o .NET 10 SDK ou ponha ele no PATH."
     return 1
   fi
-  if [ ! -d "$RAIZ/src/Mercadinho.Api" ]; then
-    erro "Não achei o código-fonte da API em $RAIZ/src/Mercadinho.Api."
+  if [ ! -d "$RAIZ/src/GerentAll.Api" ]; then
+    erro "Não achei o código-fonte da API em $RAIZ/src/GerentAll.Api."
     return 1
   fi
   if ativo "$SERVICO_DEV"; then
@@ -156,7 +156,7 @@ iniciar() {
     --setenv=PATH="$(dirname "$(readlink -f "$dotnet")"):/usr/local/bin:/usr/bin:/bin" \
     --setenv=DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     --setenv=MSBUILDDISABLENODEREUSE=1 \
-    "$dotnet" run --project src/Mercadinho.Api --launch-profile http \
+    "$dotnet" run --project src/GerentAll.Api --launch-profile http \
     || { erro "Não consegui subir a API (systemd-run)."; return 1; }
   esperar 180
 }

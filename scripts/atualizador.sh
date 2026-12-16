@@ -59,15 +59,30 @@ parar_api() {
   fi
 }
 
+# Até a 1.x a API se chamava Mercadinho.Api.dll; da 2.0 em diante, GerentAll.Api.dll.
+dll_da_api() {
+  if [ -f "$BASE/api/GerentAll.Api.dll" ]; then echo GerentAll.Api.dll; else echo Mercadinho.Api.dll; fi
+}
+
 iniciar_api() {
-  if usa_systemd; then systemctl --user start gerentall-api.service; return; fi
+  if usa_systemd; then
+    # O serviço aponta para a DLL da versão instalada (muda na 2.0 e na volta
+    # para a anterior, quando a atualização falha).
+    local unidade="$HOME/.config/systemd/user/gerentall-api.service" dll
+    dll="$(dll_da_api)"
+    if [ -f "$unidade" ] && ! grep -q "/$dll\$" "$unidade"; then
+      sed -i -E "s#/(Mercadinho|GerentAll)\.Api\.dll\$#/$dll#" "$unidade"
+      systemctl --user daemon-reload
+    fi
+    systemctl --user start gerentall-api.service; return
+  fi
   (
     set -a; [ -f "$CONFIG/api.env" ] && . "$CONFIG/api.env"; set +a
     cd "$BASE/api" || exit 1
     # Aberto pelo programa, sem o ~/.bashrc: o dotnet pode estar só em ~/.dotnet.
     local dotnet; dotnet="$(command -v dotnet || echo "$HOME/.dotnet/dotnet")"
     export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$dotnet")")}"
-    setsid "$dotnet" Mercadinho.Api.dll >>"$BASE/atualizacao/api.log" 2>&1 </dev/null &
+    setsid "$dotnet" "$(dll_da_api)" >>"$BASE/atualizacao/api.log" 2>&1 </dev/null &
     echo $! >"$BASE/api.pid"
   )
 }

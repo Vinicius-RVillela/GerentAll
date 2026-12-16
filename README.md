@@ -17,7 +17,7 @@ estão prontas, além do coletor, clientes, compras e financeiro, backup do banc
 o visual novo e a primeira versão do PDV. Agora: emissão da NFC-e no caixa. Veja o [Roadmap](#roadmap).
 
 **Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
-namespaces usam **Mercadinho** (`Mercadinho.Api`, `Mercadinho.Domain`...),
+namespaces usam **Mercadinho** (`GerentAll.Api`, `GerentAll.Domain`...),
 porque descrevem o domínio do sistema, que é o mercadinho.
 
 **Visão técnica e de negócio:** o [estudo de caso](docs/ESTUDO_DE_CASO.md) mostra
@@ -95,7 +95,7 @@ e nas seções seguintes.
 
 ```
 App Flutter desktop  ──HTTP (localhost)──┐
-                                         ├─▶  Mercadinho.Api (ASP.NET Core)
+                                         ├─▶  GerentAll.Api (ASP.NET Core)
 App Flutter celular  ──HTTPS (Wi-Fi)─────┘              │
                                               Application (casos de uso)
                                                         │
@@ -192,14 +192,14 @@ do .NET guarda fora da pasta do projeto. Use a mesma senha do passo 2
 (com o MariaDB do Docker, use `Port=3307` e a senha do `.env`):
 
 ```bash
-dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost;Port=3306;Database=gerentall;Uid=gerentall_app;Pwd=SUA_SENHA" --project src/Mercadinho.Api
+dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost;Port=3306;Database=gerentall;Uid=gerentall_app;Pwd=SUA_SENHA" --project src/GerentAll.Api
 ```
 
 **4. Configure o login** (chave do JWT e primeiro administrador), como em
 [Login e usuários](#login-e-usuários). Depois, rode a API:
 
 ```bash
-dotnet run --project src/Mercadinho.Api
+dotnet run --project src/GerentAll.Api
 ```
 
 ### App desktop (Flutter)
@@ -237,16 +237,16 @@ O login devolve um token JWT, que o app manda no cabeçalho `Authorization`.
 A API precisa de uma chave para assinar os tokens (32 caracteres ou mais):
 
 ```bash
-dotnet user-secrets set "Jwt:Chave" "$(openssl rand -base64 48)" --project src/Mercadinho.Api
+dotnet user-secrets set "Jwt:Chave" "$(openssl rand -base64 48)" --project src/GerentAll.Api
 ```
 
 Em desenvolvimento, o primeiro administrador é criado quando a API sobe, a partir
 do user-secrets. Se ele já existir, nada muda (a senha trocada pelo app continua valendo):
 
 ```bash
-dotnet user-secrets set "AdminInicial:Nome" "SeuNome" --project src/Mercadinho.Api
-dotnet user-secrets set "AdminInicial:Email" "voce@exemplo.com" --project src/Mercadinho.Api
-dotnet user-secrets set "AdminInicial:Senha" "uma-senha-forte" --project src/Mercadinho.Api
+dotnet user-secrets set "AdminInicial:Nome" "SeuNome" --project src/GerentAll.Api
+dotnet user-secrets set "AdminInicial:Email" "voce@exemplo.com" --project src/GerentAll.Api
+dotnet user-secrets set "AdminInicial:Senha" "uma-senha-forte" --project src/GerentAll.Api
 ```
 
 O login aceita o e-mail ou o nome (o nome só funciona se for único).
@@ -395,7 +395,7 @@ CNPJ ou com certificado vencido não entra.
 
 Para conferir também se o certificado é mesmo da **ICP-Brasil**, coloque os
 certificados das ACs (raízes e intermediárias) na pasta
-`src/Mercadinho.Api/certificados-icp-brasil/` (ou aponte outra em
+`src/GerentAll.Api/certificados-icp-brasil/` (ou aponte outra em
 `Nfe:CertificadosIcpBrasil`). O pacote oficial é o `ACcompactado.zip` do ITI:
 <https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip>.
 Descompacte na pasta e reinicie a API. Sem eles, a prévia avisa que a cadeia
@@ -687,7 +687,7 @@ cd frontend/gerentall_app && flutter test
 ```
 
 Os testes não precisam de senha nem de banco: a API de teste usa uma conexão
-falsa (`tests/Mercadinho.Api.Tests/ApiFactory.cs`), e os do app usam uma API
+falsa (`tests/GerentAll.Api.Tests/ApiFactory.cs`), e os do app usam uma API
 falsa (`MockClient` do pacote `http`). O CI roda os dois a cada push.
 
 ### Servidor de teste (ZimaOS, pelo Tailscale)
@@ -724,13 +724,13 @@ e use **Testar conexão**. O endereço fica salvo só no seu computador.
 
 ```
 src/
-  Mercadinho.Domain/          entidades e regras de negócio
-  Mercadinho.Application/     casos de uso
-  Mercadinho.Infrastructure/  banco de dados (EF Core + MariaDB)
-  Mercadinho.Api/             API REST (+ Rede/: https para o celular)
+  GerentAll.Domain/          entidades e regras de negócio
+  GerentAll.Application/     casos de uso
+  GerentAll.Infrastructure/  banco de dados (EF Core + MariaDB)
+  GerentAll.Api/             API REST (+ Rede/: https para o celular)
 tests/
-  Mercadinho.Domain.Tests/
-  Mercadinho.Api.Tests/
+  GerentAll.Domain.Tests/
+  GerentAll.Api.Tests/
 frontend/
   gerentall_app/              aplicativo Flutter: desktop (Linux, Windows) e Android
 database/

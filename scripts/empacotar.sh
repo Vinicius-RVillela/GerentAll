@@ -19,7 +19,7 @@ CHAVE="${CHAVE_ATUALIZACAO:-$HOME/.config/gerentall/chave-atualizacao.pem}"
 NOTAS=""
 PORTA=5280
 ASSINAR=1
-VERSAO_API="$(grep -oPm1 '(?<=<Version>)[^<]+' "$RAIZ/src/Mercadinho.Api/Mercadinho.Api.csproj")"
+VERSAO_API="$(grep -oPm1 '(?<=<Version>)[^<]+' "$RAIZ/src/GerentAll.Api/GerentAll.Api.csproj")"
 VERSAO_APP="$(grep -oPm1 '^version:\s*\K[0-9.]+' "$RAIZ/frontend/gerentall_app/pubspec.yaml")"
 
 while [ $# -gt 0 ]; do
@@ -46,7 +46,7 @@ trap 'rm -rf "$TRABALHO"' EXIT
 mkdir -p "$SAIDA"
 
 echo "== API $VERSAO_API"
-dotnet publish "$RAIZ/src/Mercadinho.Api" -c Release -r linux-x64 --self-contained false \
+dotnet publish "$RAIZ/src/GerentAll.Api" -c Release -r linux-x64 --self-contained false \
   -p:Version="$VERSAO_API" -o "$TRABALHO/api" --nologo -v q
 # A pasta de certificados não vai no pacote (o instalador copia para a instalação).
 rm -rf "$TRABALHO/api/certificados-icp-brasil"

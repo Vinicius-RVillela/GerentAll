@@ -43,7 +43,7 @@ if [ -z "$PACOTE" ]; then
 fi
 
 # Confere a assinatura também na instalação.
-openssl dgst -sha256 -verify "$RAIZ/src/Mercadinho.Api/Atualizacao/chave-publica.pem" \
+openssl dgst -sha256 -verify "$RAIZ/src/GerentAll.Api/Atualizacao/chave-publica.pem" \
   -signature "$PACOTE/manifesto.json.sig" "$PACOTE/manifesto.json" >/dev/null \
   || { echo "Assinatura do pacote inválida." >&2; exit 1; }
 item() { python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]['arquivo'])" "$PACOTE/manifesto.json" "$1"; }
@@ -57,9 +57,9 @@ mv "$TMP/api" "$BASE/api"
 mv "$TMP/app" "$BASE/app"
 install -m 755 "$TMP/sistema/atualizador.sh" "$BASE/atualizador.sh"
 mkdir -p "$BASE/atualizacao"
-if [ -d "$RAIZ/src/Mercadinho.Api/certificados-icp-brasil" ]; then
+if [ -d "$RAIZ/src/GerentAll.Api/certificados-icp-brasil" ]; then
   rm -rf "$BASE/certificados-icp-brasil"
-  cp -r "$RAIZ/src/Mercadinho.Api/certificados-icp-brasil" "$BASE/certificados-icp-brasil"
+  cp -r "$RAIZ/src/GerentAll.Api/certificados-icp-brasil" "$BASE/certificados-icp-brasil"
 fi
 
 # ------------------------------------------------------------ configuração
@@ -70,7 +70,7 @@ elif [ ! -f "$CONFIG/api.env" ]; then
   umask 077
   # Entre aspas simples: o systemd e o bash leem igual. Valor com aspas simples
   # dentro (raro) não tem como ficar igual nos dois: aí é preciso ajustar à mão.
-  dotnet user-secrets list --project "$RAIZ/src/Mercadinho.Api" 2>/dev/null | python3 -I -c '
+  dotnet user-secrets list --project "$RAIZ/src/GerentAll.Api" 2>/dev/null | python3 -I -c '
 import sys
 for linha in sys.stdin:
     if " = " not in linha: continue
@@ -105,7 +105,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=$BASE/api
-ExecStart=$(command -v dotnet) $BASE/api/Mercadinho.Api.dll
+ExecStart=$(command -v dotnet) $BASE/api/GerentAll.Api.dll
 EnvironmentFile=$CONFIG/api.env
 Restart=on-failure
 RestartSec=5

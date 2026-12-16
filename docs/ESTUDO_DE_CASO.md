@@ -152,7 +152,7 @@ flowchart LR
     D -- HTTP localhost --> API
     C -- HTTPS na rede da loja<br/>certificado fixado --> API
     subgraph Backend[.NET 10]
-        API[Mercadinho.Api<br/>controllers, autenticação, limites]
+        API[GerentAll.Api<br/>controllers, autenticação, limites]
         APP[Application<br/>casos de uso]
         DOM[Domain<br/>regras, sem dependências]
         INF[Infrastructure<br/>EF Core, e-mail, backup]

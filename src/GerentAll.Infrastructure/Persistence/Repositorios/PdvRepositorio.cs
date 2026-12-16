@@ -1,0 +1,121 @@
+using GerentAll.Application.Vendas;
+using GerentAll.Domain.Vendas;
+using Microsoft.EntityFrameworkCore;
+
+namespace GerentAll.Infrastructure.Persistence.Repositorios;
+
+public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
+{
+    private const string NomeDoPrimeiroCaixa = "Caixa 1";
+
+    public async Task<(byte Id, string Nome)> CaixaAsync(CancellationToken ct)
+    {
+        var caixa = await PrimeiroCaixa(ct);
+        if (caixa is null)
+        {
+            // INSERT IGNORE: dois caixas abrindo o PDV ao mesmo tempo não dão erro de nome repetido.
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT IGNORE INTO caixa (nome) VALUES ({NomeDoPrimeiroCaixa})", ct);
+            caixa = await PrimeiroCaixa(ct) ?? throw new InvalidOperationException("Não deu para criar o caixa.");
+        }
+        return ((byte)caixa.Id, caixa.Nome);
+    }
+
+    private Task<LinhaDoCaixa?> PrimeiroCaixa(CancellationToken ct) =>
+        db.Database.SqlQuery<LinhaDoCaixa>($"SELECT CAST(id AS SIGNED) AS Id, nome AS Nome FROM caixa WHERE ativo ORDER BY id LIMIT 1")
+            .FirstOrDefaultAsync(ct);
+
+    public Task<SessaoDeCaixa?> SessaoAbertaAsync(byte caixaId, CancellationToken ct) =>
+        db.SessoesDeCaixa.FirstOrDefaultAsync(s => s.CaixaId == caixaId && s.FechadaEm == null, ct);
+
+    public async Task<ResumoDaSessao> ResumoAsync(Guid sessaoId, CancellationToken ct)
+    {
+        var vendas = db.Vendas.Where(v => v.SessaoDeCaixaId == sessaoId && v.Status == StatusDaVenda.Finalizada);
+        var quantas = await vendas.CountAsync(ct);
+        var total = await vendas.SumAsync(v => (decimal?)(v.Subtotal - v.Desconto), ct) ?? 0;
+        var porForma = await vendas.SelectMany(v => v.Pagamentos)
+            .GroupBy(p => p.Forma)
+            .Select(g => new { Forma = g.Key, Liquido = g.Sum(p => p.Valor - p.Troco) })
+            .ToListAsync(ct);
+        return new ResumoDaSessao(quantas, total, porForma.ToDictionary(x => x.Forma, x => x.Liquido));
+    }
+
+    public async Task<decimal> TotalSangriasAsync(Guid sessaoId, CancellationToken ct) =>
+        await db.SangriasDeCaixa
+            .Where(s => s.SessaoDeCaixaId == sessaoId)
+            .SumAsync(s => (decimal?)s.Valor, ct) ?? 0m;
+
+    public Task<List<SangriaDto>> SangriasAsync(Guid sessaoId, CancellationToken ct) =>
+        (from s in db.SangriasDeCaixa.AsNoTracking()
+         where s.SessaoDeCaixaId == sessaoId
+         join u in db.Usuarios on s.UsuarioId equals u.Id into ju
+         from u in ju.DefaultIfEmpty()
+         orderby s.OcorridaEm descending
+         select new SangriaDto(s.Id, s.Valor, s.Motivo, u == null ? "" : u.Nome, s.OcorridaEm))
+        .ToListAsync(ct);
+
+    public async Task<decimal> TotalSuprimentosAsync(Guid sessaoId, CancellationToken ct) =>
+        await db.SuprimentosDeCaixa
+            .Where(s => s.SessaoDeCaixaId == sessaoId)
+            .SumAsync(s => (decimal?)s.Valor, ct) ?? 0m;
+
+    public Task<List<SuprimentoDto>> SuprimentosAsync(Guid sessaoId, CancellationToken ct) =>
+        (from s in db.SuprimentosDeCaixa.AsNoTracking()
+         where s.SessaoDeCaixaId == sessaoId
+         join u in db.Usuarios on s.UsuarioId equals u.Id into ju
+         from u in ju.DefaultIfEmpty()
+         orderby s.OcorridaEm descending
+         select new SuprimentoDto(s.Id, s.Valor, s.Motivo, u == null ? "" : u.Nome, s.OcorridaEm))
+        .ToListAsync(ct);
+
+    public async Task<string> NomeDoUsuarioAsync(Guid usuarioId, CancellationToken ct) =>
+        await db.Usuarios.Where(u => u.Id == usuarioId).Select(u => u.Nome).FirstOrDefaultAsync(ct) ?? "";
+
+    public async Task<List<VendaDoTurnoDto>> VendasAsync(Guid sessaoId, CancellationToken ct)
+    {
+        var lista = await (from v in db.Vendas.AsNoTracking().Include(v => v.Pagamentos).Include(v => v.Itens)
+                           where v.SessaoDeCaixaId == sessaoId && v.Status == StatusDaVenda.Finalizada
+                           join c in db.Clientes on v.ClienteId equals c.Id into jc
+                           from c in jc.DefaultIfEmpty()
+                           orderby v.Numero descending
+                           select new { Venda = v, Cliente = c == null ? null : c.Nome })
+                          .ToListAsync(ct);
+        return lista.Select(x => Pdv.VendaDoTurno(x.Venda, x.Cliente)).ToList();
+    }
+
+    public Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct) =>
+        db.Vendas.AsNoTracking().Include(v => v.Itens).Include(v => v.Pagamentos)
+            .FirstOrDefaultAsync(v => v.Numero == numero && v.Status == StatusDaVenda.Finalizada, ct);
+
+    public void Adicionar(SessaoDeCaixa sessao) => db.SessoesDeCaixa.Add(sessao);
+    public void Adicionar(SangriaDeCaixa sangria) => db.SangriasDeCaixa.Add(sangria);
+    public void Adicionar(SuprimentoDeCaixa suprimento) => db.SuprimentosDeCaixa.Add(suprimento);
+    public void Adicionar(Venda venda) => db.Vendas.Add(venda);
+
+    public async Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
+        Func<Task<T>> acao, CancellationToken ct)
+    {
+        if (!db.Database.IsRelational())
+            return await acao();
+        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        // Primeiro o turno: o fechamento, a sangria e o suprimento esperam a operação em andamento.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT id FROM sessao_caixa WHERE id = {sessaoId.ToString()} FOR UPDATE", ct);
+        // Sempre na mesma ordem: duas vendas com os mesmos produtos esperam uma
+        // pela outra em vez de cada uma travar um e esperar o outro para sempre.
+        foreach (var id in produtos.Select(p => p.ToString()).Order(StringComparer.Ordinal))
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM produto WHERE id = {id} FOR UPDATE", ct);
+        var resultado = await acao();
+        await transacao.CommitAsync(ct);
+        return resultado;
+    }
+
+    // Os erros do banco (trigger, índice único) o AppDbContext já traduz.
+    public Task SalvarAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+
+    private sealed class LinhaDoCaixa
+    {
+        public long Id { get; set; }
+        public string Nome { get; set; } = "";
+    }
+}
