@@ -49,9 +49,21 @@ public class TratadorDeErros(IProblemDetailsService problemDetails) : IException
     // Só as ArgumentException do Domain e da Application têm mensagem para o
     // usuário. Uma vinda do .NET ou de um pacote pode trazer detalhe interno:
     // essa vira 500, sem a mensagem.
+    //
+    // No build Release, o JIT pode embutir (inline) um método nosso curto, como
+    // `Task X() { if (...) throw ...; return ...; }`, dentro do método dinâmico
+    // que o MVC gera para chamar a action. Aí o TargetSite é esse método
+    // dinâmico, sem DeclaringType. O .NET lança as dele por ThrowHelper, que
+    // nunca é embutido (o TargetSite aponta para System.*), então um TargetSite
+    // dinâmico só pode ser código nosso.
     private static bool LancadaPeloNossoCodigo(Exception e) =>
-        e.TargetSite?.DeclaringType?.Assembly.GetName().Name?
-            .StartsWith("Mercadinho.", StringComparison.Ordinal) == true;
+        e.TargetSite switch
+        {
+            null => false,
+            { DeclaringType: null } => true,
+            { DeclaringType: var tipo } => tipo.Assembly.GetName().Name?
+                .StartsWith("Mercadinho.", StringComparison.Ordinal) == true,
+        };
 
     // ArgumentException acrescenta " (Parameter 'x')" na Message; tira isso.
     private static string MensagemSemParametro(ArgumentException e) =>
