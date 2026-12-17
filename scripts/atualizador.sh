@@ -59,30 +59,27 @@ parar_api() {
   fi
 }
 
-# Até a 1.x a API se chamava Mercadinho.Api.dll; da 2.0 em diante, GerentAll.Api.dll.
-dll_da_api() {
-  if [ -f "$BASE/api/GerentAll.Api.dll" ]; then echo GerentAll.Api.dll; else echo Mercadinho.Api.dll; fi
+# O iniciar-api.sh acha a API instalada (com ou sem o .NET junto; GerentAll.Api
+# da 2.0 em diante, Mercadinho.Api na 1.x). Instalação antiga, de antes dele,
+# recebe uma cópia e o serviço passa a chamá-lo.
+garantir_iniciador() {
+  if [ -f "$PASTA/sistema/iniciar-api.sh" ]; then
+    install -m 755 "$PASTA/sistema/iniciar-api.sh" "$BASE/iniciar-api.sh.novo" \
+      && mv -f "$BASE/iniciar-api.sh.novo" "$BASE/iniciar-api.sh"
+  fi
+  [ -x "$BASE/iniciar-api.sh" ] || return 0
+  local unidade="$HOME/.config/systemd/user/gerentall-api.service"
+  if [ -f "$unidade" ] && ! grep -q "^ExecStart=$BASE/iniciar-api.sh\$" "$unidade"; then
+    sed -i -E "s#^ExecStart=.*#ExecStart=$BASE/iniciar-api.sh#" "$unidade"
+    systemctl --user daemon-reload
+  fi
 }
 
 iniciar_api() {
-  if usa_systemd; then
-    # O serviço aponta para a DLL da versão instalada (muda na 2.0 e na volta
-    # para a anterior, quando a atualização falha).
-    local unidade="$HOME/.config/systemd/user/gerentall-api.service" dll
-    dll="$(dll_da_api)"
-    if [ -f "$unidade" ] && ! grep -q "/$dll\$" "$unidade"; then
-      sed -i -E "s#/(Mercadinho|GerentAll)\.Api\.dll\$#/$dll#" "$unidade"
-      systemctl --user daemon-reload
-    fi
-    systemctl --user start gerentall-api.service; return
-  fi
+  if usa_systemd; then systemctl --user start gerentall-api.service; return; fi
   (
     set -a; [ -f "$CONFIG/api.env" ] && . "$CONFIG/api.env"; set +a
-    cd "$BASE/api" || exit 1
-    # Aberto pelo programa, sem o ~/.bashrc: o dotnet pode estar só em ~/.dotnet.
-    local dotnet; dotnet="$(command -v dotnet || echo "$HOME/.dotnet/dotnet")"
-    export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$dotnet")")}"
-    setsid "$dotnet" "$(dll_da_api)" >>"$BASE/atualizacao/api.log" 2>&1 </dev/null &
+    setsid "$BASE/iniciar-api.sh" >>"$BASE/atualizacao/api.log" 2>&1 </dev/null &
     echo $! >"$BASE/api.pid"
   )
 }
@@ -147,6 +144,7 @@ fi
 
 if [ "$ATUALIZA_API" = "true" ]; then
   parar_api
+  garantir_iniciador
   # Se ainda responde, alguém mais mantém a API no ar: trocar agora derrubaria a nova.
   if [ "$(curl -s -m 2 "$URL_API/health/live" 2>/dev/null)" = "Healthy" ]; then
     resultado false "A API antiga continua no ar (foi iniciada fora do atualizador). Pare ela e tente de novo."

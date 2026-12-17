@@ -560,7 +560,49 @@ docker compose exec -T db sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" 
 
 ## Instalação e atualização
 
-### Instalar nesta máquina
+### Instalar pelo zip (computador da empresa)
+
+Na página [Releases](https://github.com/Vinicius-RVillela/GerentAll/releases),
+baixe o `gerentall-<versão>-linux-x64.zip`, descompacte e, dentro da pasta:
+
+```bash
+./instalar.sh
+```
+
+O instalador:
+- instala o que falta (MariaDB, GTK, ICU; o .NET já vem no zip);
+- cria o banco com senhas geradas na hora;
+- liga o serviço `gerentall-api`, que sobe com o computador;
+- põe o atalho no menu;
+- no fim, mostra a senha do primeiro administrador.
+
+Rodar o `instalar.sh` de um zip mais novo atualiza no lugar: os dados ficam e
+o banco ganha um backup antes. Para desinstalar, use
+`~/.local/share/gerentall/desinstalar.sh`; o banco só é apagado com
+`--apagar-banco`.
+
+Funciona do Linux Mint 21 / Ubuntu 22.04 em diante (e derivados), no Debian 12+,
+no Fedora 40+, no openSUSE e no Arch, só em 64 bits (x86-64). No Mint 21 e no
+Ubuntu 22.04, o MariaDB vem do repositório oficial do MariaDB (11.4 LTS),
+porque o da distribuição é velho demais. Detalhes e regras: seção 11.1 do
+[plano da 2.0](docs/PLANO_VERSAO_2.md#111-distribuição-para-linux-feita).
+
+### Conferir o download
+
+O hash do zip vai no `manifesto.json`, que é assinado com a chave do projeto.
+Baixe da mesma Release o zip, o `manifesto.json` e o `manifesto.json.sig`, e
+pegue a chave pública do repositório:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Vinicius-RVillela/GerentAll/main/src/GerentAll.Api/Atualizacao/chave-publica.pem
+openssl dgst -sha256 -verify chave-publica.pem -signature manifesto.json.sig manifesto.json
+python3 -c 'import json; z=json.load(open("manifesto.json"))["zip"]; print(z["sha256"]+"  "+z["arquivo"])' | sha256sum -c -
+```
+
+Os dois comandos de conferência precisam responder `Verified OK` e
+`SUCESSO`/`OK`. Se algum falhar, não instale.
+
+### Instalar a partir do código (desenvolvimento)
 
 ```bash
 scripts/instalar-linux.sh
@@ -569,7 +611,13 @@ scripts/instalar-linux.sh
 Empacota a versão atual, instala em `~/.local/share/gerentall`, cria o
 serviço `gerentall-api` (porta 5280, sobe sozinho com o computador), o atalho
 do programa no menu e a configuração em `~/.config/gerentall/api.env`
-(copiada do user-secrets, com permissão 600).
+(copiada do user-secrets, com permissão 600). Supõe o MariaDB e o banco já
+prontos.
+
+Para montar os zips aqui: `scripts/empacotar.sh --zip`. O programa liga na
+glibc de quem monta, então, para o zip servir do Mint 21 em diante, monte o
+programa num Ubuntu 22.04 com `scripts/montar-programa.sh` e passe a pasta em
+`--app-pronto`. Na publicação, o GitHub faz isso sozinho.
 
 ### Atualizar pelo botão
 
@@ -596,11 +644,16 @@ crie a tag:
 git tag -a v1.1.0 -m "O que mudou nesta versão" && git push origin v1.1.0
 ```
 
-O workflow `Versão` empacota, assina e cria a Release. O build roda num job
+O workflow `Versão` (no Ubuntu 22.04) empacota, monta o zip completo, assina e cria a Release. O build roda num job
 sem a chave; outro job, que só usa `openssl` e `gh`, assina e publica. Ele precisa do segredo
 `CHAVE_ATUALIZACAO` no GitHub (Settings → Secrets → Actions) com o conteúdo de
 `~/.config/gerentall/chave-atualizacao.pem`. Essa chave nunca vai para o Git:
 sem ela ninguém consegue publicar uma atualização que o programa aceite.
+
+Como o .NET vai dentro do pacote, as correções de segurança dele só chegam
+numa versão nova do GerentAll: a cada patch do .NET 10, publique uma versão
+de correção (ex.: `v2.0.1`).
+
 
 ### Subir a API pela Área de Trabalho
 

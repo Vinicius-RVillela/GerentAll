@@ -1,7 +1,11 @@
 # Publica uma versão do GerentAll quando você cria uma tag v1.2.3:
 #   git tag v1.2.3 && git push origin v1.2.3
-# Gera os pacotes (API, programa e sistema), o manifesto assinado e uma
-# Release no GitHub. O botão "Procurar atualizações" do programa lê daqui.
+# Gera os pacotes (API, programa e sistema), o manifesto assinado, o zip
+# completo para instalar numa máquina nova (gerentall-<v>-linux-x64.zip) e
+# uma Release no GitHub. O botão "Procurar atualizações" do programa lê daqui.
+#
+# Monta no Ubuntu 22.04 de propósito: o programa liga na glibc de quem monta,
+# e assim o mesmo zip roda do Linux Mint 21 / Ubuntu 22.04 em diante.
 # Precisa do segredo CHAVE_ATUALIZACAO (a chave privada de
 # ~/.config/gerentall/chave-atualizacao.pem) em Settings > Secrets > Actions.
 #
@@ -15,7 +19,7 @@ on:
 
 jobs:
   empacotar:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     permissions:
       contents: read
     steps:
@@ -29,11 +33,28 @@ jobs:
           channel: stable
       - name: Dependências do build Linux
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+      - name: Certificados das ACs da ICP-Brasil (públicos, do ITI)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ac.zip" \
+            https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip
+          mkdir -p "$RUNNER_TEMP/certificados" && unzip -q -j "$RUNNER_TEMP/ac.zip" -d "$RUNNER_TEMP/certificados"
+          # O ITI atualiza o pacote de tempos em tempos: o hash não dá para fixar,
+          # mas fica registrado na Release (asset certificados-icp-brasil.txt).
+          {
+            echo "Certificados das ACs da ICP-Brasil que vão no zip desta versão"
+            echo "Origem: https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip"
+            echo "Baixado em: $(date -u '+%F %T UTC')"
+            echo "SHA-256 do ACcompactado.zip: $(sha256sum "$RUNNER_TEMP/ac.zip" | cut -d' ' -f1)"
+            echo "Arquivos: $(ls "$RUNNER_TEMP/certificados" | wc -l)"
+          } >"$RUNNER_TEMP/certificados-icp-brasil.txt"
+          cat "$RUNNER_TEMP/certificados-icp-brasil.txt"
       - name: Empacotar (sem assinar)
         run: |
           cd frontend/gerentall_app && flutter pub get && cd ../..
-          scripts/empacotar.sh --saida dist --sem-assinatura \
+          scripts/empacotar.sh --saida dist --sem-assinatura --zip \
+            --certificados "$RUNNER_TEMP/certificados" \
             --notas "$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
+          cp "$RUNNER_TEMP/certificados-icp-brasil.txt" dist/
       - uses: actions/upload-artifact@v4
         with:
           name: pacotes

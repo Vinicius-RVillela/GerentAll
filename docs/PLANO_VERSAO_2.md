@@ -11,13 +11,14 @@
 2. [O que muda da 1.0 para a 2.0](#2-o-que-muda-da-10-para-a-20)
 3. [Decisões tomadas](#3-decisões-tomadas)
 4. [Fase 1: renomeação](#4-fase-1-renomeação-feita)
-5. [Fase 2: GerentAll para qualquer negócio](#5-fase-2-gerentall-para-qualquer-negócio)
+5. [Fase 2: GerentAll para qualquer negócio](#5-fase-2-gerentall-para-qualquer-negócio-feita)
 6. [Fase 3: contas a receber e fiado](#6-fase-3-contas-a-receber-e-fiado)
 7. [Fase 4: fluxo de caixa, resultado e relatório do operador](#7-fase-4-fluxo-de-caixa-resultado-e-relatório-do-operador)
 8. [Fase 5: auditoria](#8-fase-5-auditoria)
 9. [Fase 6: PDV como programa separado, API reserva e conferência](#9-fase-6-pdv-como-programa-separado-api-reserva-e-conferência)
 10. [Fase 7: frontend](#10-fase-7-frontend)
 11. [Fase 8: migração, documentação e publicação](#11-fase-8-migração-documentação-e-publicação)
+    - [11.1 Distribuição para Linux (feita)](#111-distribuição-para-linux-feita)
 12. [Fora do escopo da 2.0](#12-fora-do-escopo-da-20)
 13. [Riscos](#13-riscos)
 
@@ -92,7 +93,15 @@ mensagem de entrega e no README da 2.0).
 
 ---
 
-## 5. Fase 2: GerentAll para qualquer negócio
+## 5. Fase 2: GerentAll para qualquer negócio (feita)
+
+> **Feito (backend):** ramo e módulos (`api/modulos`, filtro `[ExigeModulo]`),
+> unidades da empresa (`api/unidades`, com casas decimais), produto ou serviço,
+> "empresa" no lugar de "loja" nas mensagens. Banco: `01_estrutura.sql` e o
+> script `atualizacoes/2026-12-18_qualquer_negocio.sql`, testado num MariaDB
+> descartável (1.0 atualizada = instalação nova; rodar duas vezes não estraga).
+> Os gatilhos repetem as regras no banco: serviço sem estoque, quantidade nas
+> casas da unidade, unidade do sistema não se apaga. As telas ficam na fase 7.
 
 ### 5.1 Ramo do negócio
 
@@ -544,7 +553,7 @@ Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
 ## 11. Fase 8: migração, documentação e publicação
 
 - **Banco:** os scripts de atualização da 2.0 ficam em
-  `database/mariadb/atualizacoes/2027-*`, todos idempotentes e testados num
+  `database/mariadb/atualizacoes/` (o da fase 2 é o `2026-12-18_qualquer_negocio.sql`), todos idempotentes e testados num
   banco descartável com as duas situações (a estrutura da 1.0 e uma
   instalação nova). Na migração:
   - todos os produtos viram `PRODUTO`;
@@ -554,7 +563,94 @@ Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
   ficam disponíveis, sem surpresa.
 - **Documentação:** README, estudo de caso, `CHANGELOG.md` e manual do PDV.
 - **Publicação:** só depois da confirmação. A tag `v2.0.0` gera a Release com
-  três pacotes assinados (`api`, `app` e `pdv`).
+  os pacotes assinados (`api`, `app` e `pdv`) e o zip completo (11.1). A 1.0
+  ganha a mesma Release com o zip dela, montado da tag `v1.0.0`.
+
+### 11.1 Distribuição para Linux (feita)
+
+**Objetivo:** quem tem um computador com Linux baixa um zip no GitHub, roda
+`./instalar.sh` e o sistema fica pronto, sem saber o que é .NET ou MariaDB.
+
+**O que vai na Release de cada versão**
+
+| Arquivo | Para quê |
+|---|---|
+| `gerentall-<v>-linux-x64.zip` | Instalar do zero ou por cima (novo) |
+| `gerentall-api/app/sistema-<v>….tar.gz` | Atualização pelo botão do programa |
+| `manifesto.json` + `.sig` | Versões, tamanhos e SHA-256 de tudo, **inclusive do zip**, assinados |
+| `gerentall-<v>-linux-x64.zip.sha256` | Conferência rápida |
+| `certificados-icp-brasil.txt` | Origem, data e SHA-256 dos certificados do ITI que foram no zip |
+
+**Dentro do zip:** `api/` (com o .NET junto), `programa/`, `banco/`
+(`01_estrutura.sql` e `atualizacoes/`), `certificados-icp-brasil/`,
+`instalar.sh`, `desinstalar.sh`, `atualizador.sh`, `iniciar-api.sh`,
+`LEIA-ME.txt`, `LICENSE`, `NOTICE` e `VERSAO`. Na 2.0 entra também `pdv/` (fase 6).
+
+**Regras**
+
+- **RN-8.1:** a API vai *self-contained*: o cliente não instala o .NET.
+- **RN-8.2:** o programa é montado no Ubuntu 22.04 (runner `ubuntu-22.04`):
+  ele liga na glibc de quem monta, e o mais alto que ele pede é a 2.34. Assim
+  o mesmo zip roda do Mint 21 / Ubuntu 22.04 em diante.
+- **RN-8.3:** o instalador roda como o usuário (recusa root) e pede o sudo só
+  para pacotes e para o root do MariaDB, pelo socket. Ele reconhece a família da
+  distribuição pelo `/etc/os-release` (`apt`, `dnf`, `zypper` ou `pacman`) e
+  escolhe os nomes que mudam entre versões (`libgtk-3-0t64`, `libicuNN`).
+- **RN-8.4:** o banco usa o tipo UUID (MariaDB 10.7+); o mínimo aceito é a 10.11.
+  Distribuição com MariaDB mais velho (Mint 21, Ubuntu 22.04, Zorin 17: 10.6)
+  recebe o repositório oficial do MariaDB 11.4 LTS. A chave entra no keyring
+  só se a impressão digital for `177F 4010 FE56 CA33 3630 0305 F165 6F24 C74C D1D8`,
+  e só ela entra.
+- **RN-8.5:** banco novo: `01_estrutura.sql`. Banco que já existe: backup
+  (`mariadb-dump`) e só os scripts que faltam em `atualizacao_banco`. O
+  instalador nunca apaga um banco.
+- **RN-8.6:** as senhas do banco (conta da API só com SELECT, INSERT, UPDATE,
+  DELETE e EXECUTE; conta de migração), a chave do JWT e a senha do primeiro
+  administrador são geradas na hora. Elas ficam só em `~/.config/gerentall`
+  (700/600). A senha do administrador aparece uma vez na tela e sai do
+  `api.env` assim que a API responde.
+- **RN-8.7:** o serviço chama o `iniciar-api.sh`, que acha a API instalada:
+  `GerentAll.Api` ou `Mercadinho.Api`, com ou sem o .NET junto. Atualizar, ou
+  voltar para a versão anterior quando a atualização falha, não mexe no
+  serviço. Instalações antigas passam a usá-lo na primeira atualização.
+- **RN-8.8:** a API sobe com o computador (`loginctl enable-linger`), mesmo
+  antes do login, porque o celular e os outros caixas dependem dela.
+- **RN-8.9:** o desinstalador tira o programa e mantém o banco e a
+  configuração. `--apagar-banco` exige digitar APAGAR e faz backup antes.
+- **RN-8.10 (correções do .NET):** com o .NET dentro do zip, as correções de
+  segurança dele não chegam pelo apt. A cada patch do .NET 10 sai uma versão
+  de correção do GerentAll (ex.: 2.0.1), que chega pelo botão
+  "Procurar atualizações". Conferir uma vez por mês (a Microsoft publica na
+  segunda terça-feira).
+- **RN-8.11:** os certificados das ACs vêm do pacote oficial do ITI, baixado
+  na montagem. O hash não dá para fixar porque o ITI atualiza o pacote; ele
+  fica registrado em `certificados-icp-brasil.txt` na Release.
+
+**Compatibilidade**
+
+| Sistema | Situação |
+|---|---|
+| Linux Mint 21+, Ubuntu 22.04+, Zorin 17+, Pop!_OS 22.04+, elementary 7+ | Suportado (**testado no Ubuntu 22.04**, base do Mint 21) |
+| Debian 12+ | Suportado (MariaDB 10.11 do próprio Debian) |
+| Fedora 40+, openSUSE, Arch | Suportado pelo instalador; falta testar |
+| 32 bits, ARM (Raspberry Pi) | Não suportado |
+
+**Testes feitos (Ubuntu 22.04.5 limpo, isolado, usuário comum com sudo)**
+
+1. Instalação da 2.0 do zero: pacotes (MariaDB 11.4 do repositório oficial,
+   GTK, ICU 70), banco, contas, API saudável, login da administradora,
+   `api/modulos`, `api/unidades`, nenhuma biblioteca faltando no programa.
+2. Desinstalação com `--tudo`: backup, banco e contas apagados.
+3. 1.0 instalada, com produto cadastrado; depois a 2.0 por cima: backup, só o
+   script novo, produto mantido (tipo Produto), mesma senha, `api.anterior` com
+   a 1.0.
+4. A chave do MariaDB exportada só pela impressão digital, aceita pelo apt.
+
+Falta testar numa máquina com systemd de verdade (serviço do usuário, linger
+e atalho no menu) e abrir o programa com tela; fica para a VM com Mint antes
+da publicação.
+
+**Conferir o download:** README, seção "Conferir o download".
 
 ---
 
@@ -578,3 +674,7 @@ Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
 | Relatório de fechamento contestado | Fotografia com hash, reimpressão marcada como 2ª via |
 | Auditoria adulterada | Tabela só de inclusão, com gatilhos e cadeia de hash |
 | Excesso de opções assustar o pequeno comerciante | O ramo escolhe os padrões e as opções avançadas ficam recolhidas |
+| Zip trocado no caminho | O hash do zip vai no manifesto assinado; o README ensina a conferir |
+| .NET embutido ficar sem correção | RN-8.10: versão de correção a cada patch do .NET 10 |
+| Distribuição com MariaDB velho | RN-8.4: repositório oficial com a chave fixada |
+| Programa não abrir em Linux mais velho | RN-8.2: montado no Ubuntu 22.04 |

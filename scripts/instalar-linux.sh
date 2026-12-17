@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Instalação de DESENVOLVIMENTO: usa o user-secrets deste projeto e supõe o
+# MariaDB e o banco prontos. Para a máquina de um cliente, use o zip
+# (scripts/empacotar.sh --zip) e o instalar.sh que vai dentro dele.
+#
 # Instala o GerentAll nesta máquina (Linux), já pronto para se atualizar
 # pelo botão "Procurar atualizações":
 #   ~/.local/share/gerentall/{api,app,atualizador.sh}
@@ -55,7 +59,7 @@ for c in api app sistema; do tar -xzf "$PACOTE/$(item "$c")" -C "$TMP"; done
 rm -rf "$BASE/api" "$BASE/app"
 mv "$TMP/api" "$BASE/api"
 mv "$TMP/app" "$BASE/app"
-install -m 755 "$TMP/sistema/atualizador.sh" "$BASE/atualizador.sh"
+install -m 755 "$TMP/sistema/atualizador.sh" "$TMP/sistema/iniciar-api.sh" "$BASE/"
 mkdir -p "$BASE/atualizacao"
 if [ -d "$RAIZ/src/GerentAll.Api/certificados-icp-brasil" ]; then
   rm -rf "$BASE/certificados-icp-brasil"
@@ -105,7 +109,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=$BASE/api
-ExecStart=$(command -v dotnet) $BASE/api/GerentAll.Api.dll
+ExecStart=$BASE/iniciar-api.sh
 EnvironmentFile=$CONFIG/api.env
 Restart=on-failure
 RestartSec=5
@@ -122,7 +126,7 @@ UNIT
 [Desktop Entry]
 Type=Application
 Name=GerentAll
-Comment=Controle de estoque do mercadinho
+Comment=Gestão de estoque, vendas e caixa
 Exec=$BASE/app/gerentall_app
 Terminal=false
 Categories=Office;

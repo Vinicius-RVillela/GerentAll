@@ -22,7 +22,7 @@ public class SistemaTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var versao = await client.GetFromJsonAsync<SistemaController.VersaoDto>("/api/sistema/versao");
 
-        Assert.Equal("1.0.0", versao?.Versao);
+        Assert.Equal("2.0.0", versao?.Versao);
         Assert.Equal("Testing", versao?.Ambiente);
     }
 }

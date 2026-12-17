@@ -1,0 +1,68 @@
+GerentAll {VERSAO} para Linux (64 bits)
+=======================================
+
+Gestão de estoque, vendas e caixa para pequenas e médias empresas.
+
+Funciona em
+-----------
+  - Linux Mint 21 ou mais novo
+  - Ubuntu 22.04 ou mais novo, e os derivados dele (Zorin OS 17+,
+    Pop!_OS 22.04+, elementary OS 7+, Kubuntu, Xubuntu...)
+  - Debian 12 ou mais novo
+  - Fedora 40 ou mais novo, openSUSE e Arch
+Precisa de computador de 64 bits (x86-64) e de internet durante a instalação.
+Computador de 32 bits e Raspberry Pi (ARM) não funcionam.
+
+Como instalar
+-------------
+  1. Descompacte o zip (botão direito > Extrair aqui).
+  2. Abra um terminal dentro da pasta extraída (botão direito > Abrir no
+     terminal) e rode:
+
+        ./instalar.sh
+
+  3. Digite a sua senha quando ela for pedida (é a senha do sudo, para
+     instalar o banco de dados MariaDB e o que mais faltar).
+  4. Informe o nome e o e-mail do administrador. No fim, o instalador mostra
+     a senha do primeiro acesso: anote-a, porque ela não fica guardada.
+  5. Abra o GerentAll pelo menu de aplicativos.
+
+O instalador:
+  - instala o que falta: MariaDB (no Mint 21 e no Ubuntu 22.04, pelo
+    repositório oficial do MariaDB, porque o deles é velho demais), GTK e
+    ICU. O .NET já vem dentro do zip;
+  - cria o banco "gerentall" com senhas geradas na hora, guardadas só em
+    ~/.config/gerentall (só o seu usuário lê);
+  - copia o sistema para ~/.local/share/gerentall;
+  - liga o serviço gerentall-api, que sobe junto com o computador;
+  - põe o atalho GerentAll no menu.
+
+Já tem o GerentAll instalado?
+-----------------------------
+Rode o ./instalar.sh do zip novo: ele atualiza no lugar. Os dados e a
+configuração ficam, o banco ganha os scripts novos (com um backup antes, em
+~/.local/share/gerentall/atualizacao) e a versão anterior fica guardada em
+api.anterior e app.anterior. Daí em diante, as atualizações chegam pelo
+botão "Procurar atualizações" do programa.
+
+Celular coletor
+---------------
+O celular conecta pela rede da empresa (porta 5281). Se o firewall estiver
+ligado, libere a porta:  sudo ufw allow 5281/tcp
+Para usar só neste computador:  ./instalar.sh --sem-celular
+
+Problemas
+---------
+  - Ver o que a API registrou:  journalctl --user -u gerentall-api -n 50
+  - Reiniciar a API:            systemctl --user restart gerentall-api
+  - Opções do instalador:       ./instalar.sh --help
+
+Desinstalar
+-----------
+  ~/.local/share/gerentall/desinstalar.sh
+O banco e a configuração ficam, para reinstalar sem perder nada. Para apagar
+também os dados (com um backup antes):  desinstalar.sh --apagar-banco
+
+Licença
+-------
+Apache 2.0. Veja os arquivos LICENSE e NOTICE.

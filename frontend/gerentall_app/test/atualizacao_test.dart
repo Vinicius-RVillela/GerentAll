@@ -18,11 +18,11 @@ http.Response _json(Object? corpo, {int status = 200}) =>
     http.Response.bytes(utf8.encode(jsonEncode(corpo)), status, headers: {'content-type': 'application/json'});
 
 Map<String, Object?> _achada({bool disponivel = true, bool instalado = true}) => {
-      'disponivel': disponivel, 'versaoDaApi': '1.0.0', 'versaoDoApp': '1.0.0',
-      'versaoNova': disponivel ? '1.1.0' : null, 'atualizaApi': disponivel, 'atualizaApp': disponivel,
-      'apiNova': '1.1.0', 'appNovo': '1.1.0', 'notas': disponivel ? 'Estoque e importação de NF-e.' : null,
+      'disponivel': disponivel, 'versaoDaApi': '2.0.0', 'versaoDoApp': '2.0.0',
+      'versaoNova': disponivel ? '2.1.0' : null, 'atualizaApi': disponivel, 'atualizaApp': disponivel,
+      'apiNova': '2.1.0', 'appNovo': '2.1.0', 'notas': disponivel ? 'Estoque e importação de NF-e.' : null,
       'tamanhoMb': 42.3, 'instalado': instalado,
-      'mensagem': disponivel ? 'Versão 1.1.0 disponível.' : 'Você já está na versão mais nova.',
+      'mensagem': disponivel ? 'Versão 2.1.0 disponível.' : 'Você já está na versão mais nova.',
     };
 
 class _Api {
@@ -35,10 +35,10 @@ class _Api {
     return switch (req.url.path) {
       '/api/sistema/atualizacao' => _json(achada),
       '/api/sistema/atualizacao/preparar' => preparo ??
-          _json({'versaoNova': '1.1.0', 'atualizaApi': true, 'atualizaApp': true,
-                 'pasta': '/base/atualizacao/1.1.0', 'atualizador': '/base/atualizador.sh'}),
+          _json({'versaoNova': '2.1.0', 'atualizaApi': true, 'atualizaApp': true,
+                 'pasta': '/base/atualizacao/2.1.0', 'atualizador': '/base/atualizador.sh'}),
       '/health/live' => http.Response('Healthy', 200),
-      '/api/sistema/versao' => _json({'versao': '1.0.0', 'ambiente': 'Production'}),
+      '/api/sistema/versao' => _json({'versao': '2.0.0', 'ambiente': 'Production'}),
       '/api/fornecedores' => _json([]),
       _ => http.Response('', 404),
     };
@@ -75,9 +75,9 @@ void main() {
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Versão 1.1.0 disponível.'), findsOneWidget);
-    expect(find.text('Programa: 1.0.0 para 1.1.0'), findsOneWidget);
-    expect(find.text('API: 1.0.0 para 1.1.0'), findsOneWidget);
+    expect(find.text('Versão 2.1.0 disponível.'), findsOneWidget);
+    expect(find.text('Programa: 2.0.0 para 2.1.0'), findsOneWidget);
+    expect(find.text('API: 2.0.0 para 2.1.0'), findsOneWidget);
     expect(find.text('Download: 42,3 MB'), findsOneWidget);
     expect(find.text('Estoque e importação de NF-e.'), findsOneWidget);
 
@@ -87,7 +87,7 @@ void main() {
 
     expect(api.caminhos, contains('/api/sistema/atualizacao/preparar'));
     expect(iniciados.single.atualizador, '/base/atualizador.sh');
-    expect(iniciados.single.pasta, '/base/atualizacao/1.1.0');
+    expect(iniciados.single.pasta, '/base/atualizacao/2.1.0');
   });
 
   testWidgets('em dia ou rodando pelo código-fonte: não oferece instalar', (tester) async {
@@ -170,10 +170,10 @@ void main() {
     await tester.pumpWidget(GerentAllApp(
       api: ApiCliente(cliente: _Api().cliente, baseUrl: 'https://api.teste'),
       relogioAoVivo: false,
-      avisoInicial: 'Atualizado para a versão 1.1.0.',
+      avisoInicial: 'Atualizado para a versão 2.1.0.',
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Atualizado para a versão 1.1.0.'), findsOneWidget);
+    expect(find.text('Atualizado para a versão 2.1.0.'), findsOneWidget);
   });
 }
