@@ -163,7 +163,44 @@ Future<void> _entrarNoCaixa(WidgetTester tester) async {
   await _tecla(tester, LogicalKeyboardKey.escape); // CPF? não
 }
 
+/// Chaveiro que não responde (Linux sem Secret Service) até alguém ligar.
+class _ChaveiroQuebrado extends ArmazenamentoEmMemoria {
+  bool funcionando = false;
+
+  @override
+  Future<void> gravar(String chave, String valor) async {
+    if (!funcionando) throw PlatformException(code: 'Libsecret error', message: 'sem serviço');
+    return super.gravar(chave, valor);
+  }
+}
+
 void main() {
+  testWidgets('chaveiro indisponível: o PDV avisa antes do pareamento e volta ao normal quando o chaveiro sobe', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final falsa = _Falsa();
+    final chaveiro = _ChaveiroQuebrado();
+    await tester.pumpWidget(PdvApp(
+      api: ApiCliente(cliente: falsa.cliente, baseUrl: 'http://localhost:5272'),
+      dados: DadosDoTerminal(chaveiro),
+      aparencia: AparenciaController(),
+      relogioAoVivo: false,
+      versao: '2.0.0',
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chaveiro-titulo')), findsOneWidget);
+    expect(find.textContaining('sudo apt install gnome-keyring'), findsOneWidget);
+    // Nenhum pedido saiu: o código de pareamento (uso único) não foi gasto.
+    expect(falsa.pedidos, isEmpty);
+
+    chaveiro.funcionando = true;
+    await tester.tap(find.byKey(const Key('chaveiro-tentar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chaveiro-titulo')), findsNothing);
+    expect(find.text('Código de pareamento'), findsOneWidget);
+  });
+
   testWidgets('sem terminal pareado abre o pareamento; o código certo guarda o token e passa para a entrada', (tester) async {
     final m = await _abrir(tester, pareado: false);
 

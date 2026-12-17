@@ -1,6 +1,6 @@
 # GerentAll 2.0: plano técnico e de negócio
 
-> **Situação:** em construção na branch `feat/versao-2`. A versão estável é a
+> **Situação:** pronta na branch `feat/versao-2`, falta publicar. A versão estável é a
 > [1.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
 > A 2.0 só será publicada (tag `v2.0.0`) depois da confirmação do autor.
 > Ordem de trabalho: **backend primeiro, frontend por último**.
@@ -17,7 +17,7 @@
 8. [Fase 5: auditoria (feita)](#8-fase-5-auditoria-feita)
 9. [Fase 6: PDV como programa separado, API reserva e conferência (6a e 6b feitas)](#9-fase-6-pdv-como-programa-separado-api-reserva-e-conferência-6a-e-6b-feitas)
 10. [Fase 7: frontend](#10-fase-7-frontend)
-11. [Fase 8: migração, documentação e publicação](#11-fase-8-migração-documentação-e-publicação)
+11. [Fase 8: migração, documentação e publicação (feita, falta publicar)](#11-fase-8-migração-documentação-e-publicação-feita-falta-publicar)
     - [11.1 Distribuição para Linux (feita)](#111-distribuição-para-linux-feita)
 12. [Fora do escopo da 2.0](#12-fora-do-escopo-da-20)
 13. [Riscos](#13-riscos)
@@ -643,256 +643,7 @@ da ação ("preço" acha as alterações de produto).
 >   relatório antes do UPDATE do turno e o gatilho recusava (500). Agora o
 >   turno é salvo primeiro, na mesma transação.
 >
-> **Decisões tomadas na implementação:**
-> - **Despesas sem categoria:** a conta a pagar não tem categoria, então o
->   resultado agrupa as despesas pela descrição da conta (Aluguel, Luz...).
-> - **Contas de mercadoria:** das contas ligadas a uma nota de entrada ou a um
->   pedido de compra, só os juros e a multa entram como despesa ("Juros e
->   multas de compras"). A mercadoria já está no custo das vendas; contar o
->   pagamento dela de novo dobraria o custo. Abatimento por devolução não é
->   pagamento e fica de fora.
-> - **Custo:** o do lote baixado (o custo da entrada que criou o lote). Sem
->   ele, o preço de custo do cadastro que valia no dia da venda, pelo
->   histórico de preços (RN-4.1). Serviço usa o custo do cadastro e não entra
->   no aviso. A devolução de cliente devolve o custo do que voltou.
-> - **Taxas:** calculadas em cada pagamento, sobre o valor recebido (sem o
->   troco). Sem nada configurado: dinheiro, Pix e vale sem taxa e na hora;
->   débito D+1 e crédito D+30 com a taxa média do cartão que já existia.
-> - **Projeção:** começa **amanhã** (o realizado vai até hoje) e parte do
->   saldo que a empresa informa (`saldoInicial`, padrão 0), porque o sistema
->   não conhece o saldo do banco. Conta vencida entra no primeiro dia como
->   atrasada; a que vence hoje também pesa no primeiro dia.
-> - **Cancelamentos:** o caixa ainda não registra itens nem vendas canceladas,
->   então o relatório do operador sai sem essa linha. Ela entra quando o
->   cancelamento for gravado (fase 6, PDV separado, ou fase 5, auditoria).
-> - **Vendas lançadas à mão no estoque** não guardam preço e ficam fora do
->   resultado; o relatório avisa quantas foram.
-> - **Fechamento:** a fotografia guarda o JSON completo, inclusive as linhas de
->   40 colunas (sem acento, para qualquer impressora térmica). Caixas fechados
->   antes da 2.0 não têm fotografia e a 2ª via avisa isso. O operador vê só a
->   2ª via dos turnos que abriu ou fechou; a gestão vê todas.
-
-### 7.1 Dois regimes, duas perguntas
-
-| Relatório | Pergunta | Regime | Quando a venda no fiado conta (a partir da 2.5) |
-|---|---|---|---|
-| **Resultado (DRE gerencial)** | "Ganhei dinheiro no mês?" | Competência | Na data da venda |
-| **Fluxo de caixa** | "Vou ter dinheiro para pagar as contas?" | Caixa | Na data do recebimento |
-
-### 7.2 Resultado (DRE gerencial)
-
-```
-  Receita bruta de vendas            (soma dos itens, antes dos descontos)
-− Descontos concedidos               (item + cliente + venda)
-− Devoluções de clientes
-= Receita líquida
-− Custo das mercadorias vendidas     (custo do lote baixado; serviço: custo informado)
-= Lucro bruto                        (e margem bruta %)
-− Despesas pagas no período          (contas a pagar, pela descrição)
-− Taxas das formas de pagamento      (configuráveis: ex. débito 1,2%, crédito 3,1%)
-= Resultado do período
-```
-
-- **RN-4.1:** o custo vem do lote baixado na venda (`venda_item.lote_id`).
-  Um item sem lote usa o custo médio do produto naquela data, e o relatório
-  avisa quantos itens entraram assim.
-- **RN-4.2:** o relatório é **gerencial**. Ele não substitui a contabilidade
-  e diz isso no rodapé.
-
-### 7.3 Fluxo de caixa
-
-- **Realizado:** o que entrou (vendas à vista, recebimentos) e o que saiu
-  (contas pagas), dia a dia.
-- **Projetado em 30, 60 e 90 dias:** contas a receber e a pagar em aberto,
-  mais os **repasses** de cartão e Pix. Cada forma ganha dois parâmetros:
-  prazo (por exemplo, Pix D+0, débito D+1, crédito D+30) e taxa.
-- **RN-4.3:** uma conta vencida e não paga aparece na projeção como
-  "atrasada", não como entrada certa.
-- **RN-4.4:** se o saldo projetado ficar negativo, o dia aparece em vermelho,
-  com a conta que causa o buraco.
-
-### 7.4 Relatório do operador (dia, semana e mês)
-
-O operador é o usuário que abriu a sessão de caixa. Uma venda pertence à
-sessão em que foi feita.
-
-| Indicador | Como é calculado |
-|---|---|
-| Vendas e ticket médio | Vendas finalizadas, total ÷ quantidade |
-| Itens por venda | Média de itens por cupom |
-| Por forma de pagamento | Dinheiro, Pix, Débito, Crédito, Vale (Fiado a partir da 2.5) |
-| Descontos | Separados por item, cliente e venda, com **quem autorizou** |
-| Cancelamentos | Itens cancelados e vendas canceladas (quantidade e R$), quando o caixa passar a registrá-los |
-| Sangrias e suprimentos | Quantidade e R$ |
-| Fiado concedido e recebido | R$ (a partir da 2.5) |
-| Diferença de caixa | Contado − esperado, somado por sessão |
-
-- **RN-4.5:** a semana vai de segunda a domingo e o mês é o do calendário,
-  sempre no fuso da empresa (o `relogio.LocalTimeZone` que já existe).
-- **RN-4.6:** o Operador **não** vê esse relatório no gerenciamento (ele não
-  entra lá). Gerente e Admin veem todos os operadores e podem compará-los.
-- **RN-4.7:** a **tolerância de diferença** é configurável (padrão R$ 2,00).
-  Acima dela, o fechamento pede uma justificativa e o relatório marca a
-  sessão.
-
-### 7.5 Relatório de fechamento do caixa
-
-- **RN-4.8:** ao fechar o caixa, a API gera o relatório e guarda uma
-  **fotografia** em `relatorio_fechamento`: o JSON completo e o hash SHA-256
-  dele. A fotografia não muda depois, mesmo que alguém estorne algo daquele
-  dia. O estorno aparece no relatório do período, não no do fechamento.
-- **RN-4.9:** a reimpressão sai com "2ª VIA" e a data em que foi reimpressa.
-- **RN-4.10:** é impresso em 40 colunas, na mesma impressora do cupom.
-- Na 2.0 o exemplo abaixo sai sem as linhas "Fiado" e "Recebimentos de
-  fiado"; elas entram na 2.5.
-
-```
-========================================
-        GERENTALL - FECHAMENTO
-       Caixa 01 - Operador PDV 0003
-  Aberto 16/12 08:02  Fechado 16/12 14:10
-----------------------------------------
-Vendas (112)                   3.482,90
-  Dinheiro                       912,40
-  Pix                          1.240,00
-  Debito                         688,10
-  Credito                        555,00
-  Fiado                           87,40
-Descontos                       -41,80
-Cancelamentos (2 itens)          -12,98
-----------------------------------------
-GAVETA
-  Abertura                       150,00
-  Vendas em dinheiro             912,40
-  Recebimentos de fiado           60,00
-  Suprimentos                    100,00
-  Sangrias                      -800,00
-  Esperado                       422,40
-  Contado                        421,90
-  Diferenca                       -0,50
-========================================
-```
-
-**Rotas:** `GET /api/relatorios/resultado`, `GET
-/api/relatorios/fluxo-de-caixa`, `GET
-/api/relatorios/operadores?periodo=Dia|Semana|Mes&data=`, `GET
-/api/relatorios/fechamentos`, `GET /api/pdv/sessoes/{id}/relatorio` e `GET/PUT
-/api/loja/formas-de-pagamento`. O fluxo aceita `de`, `ate`, `horizonte`
-(30, 60 ou 90) e `saldoInicial`.
-
-**Aceite da fase 4:** o DRE fecha com uma planilha feita à mão a partir dos
-dados de exemplo, a fotografia do fechamento não muda depois de um estorno e
-a diferença acima da tolerância exige justificativa. **Atendido nos testes:**
-o resultado e o fluxo batem com a conta feita à mão (`ResultadoApiTests`), a
-fotografia é só inclusão no banco e a 2ª via acusa alteração, e o fechamento
-acima da tolerância volta 400 até vir a justificativa.
-
----
-
-## 8. Fase 5: auditoria (feita)
-
-> **Feito (backend, 17/12/2026):** tabela `auditoria` com cadeia de hash,
-> gatilhos que registram as ações da tabela abaixo, consulta paginada e
-> conferência da cadeia (`GET /api/auditoria/conferencia`), só do Admin.
-> Banco: `01_estrutura.sql` e o script `atualizacoes/2026-12-20_auditoria.sql`,
-> testado num MariaDB descartável (1.0 atualizada = instalação nova; rodar
-> duas vezes não estraga; os 23 tipos de registro conferidos um a um e a
-> cadeia refeita fora do banco com a mesma conta do .NET). As telas ficam na
-> fase 7.
->
-> **Decisões tomadas na implementação:**
-> - **Quem grava:** as mudanças nos dados são registradas por **gatilhos no
->   banco** (como o histórico de preços), então nenhuma tela ou caminho novo
->   escapa. A aplicação diz quem, de onde e o IP (`@usuario_id`, `@origem`,
->   `@ip`) antes de gravar. Backup, restauração e atualização não mudam
->   dados: esses a API registra.
-> - **Origem:** pela rota. `/api/pdv/leitor` é o COLETOR, o resto de
->   `/api/pdv` é o PDV, as outras rotas são o GERENCIAMENTO. Fora de uma
->   requisição (backup automático, limpeza) é SISTEMA, a quarta origem.
-> - **Coluna `grupo`** além das do plano, para o filtro da tela, e
->   `hash_anterior`, para a conferência saber onde a cadeia começa depois da
->   limpeza de 5 anos.
-> - **Cadeia de hash:** o gatilho põe a hora e o hash (o que a aplicação
->   mandar é ignorado). A tabela `auditoria_cadeia` guarda o último hash e é
->   travada a cada gravação: duas ao mesmo tempo entram uma depois da outra.
->   Antes e depois entram no hash pelo SHA-256 deles, então não dá para
->   passar texto de um campo para o outro sem quebrar a conta.
-> - **Conferência:** refaz o hash de cada linha e aponta a primeira alterada,
->   a que ficou sem a anterior (linha tirada do meio), o começo apagado fora
->   da limpeza e o fim apagado (o último hash guardado não bate). O usuário
->   do banco da API não tem `DROP` nem `TRUNCATE`; quem tiver e zerar a
->   tabela também é pego.
-> - **RN-5.4:** a API apaga uma vez por dia o que passou de 5 anos. O
->   gatilho só deixa apagar linha com mais de 5 anos. A limpeza é registrada
->   **antes** de apagar, com o hash da última linha que sai (a conferência
->   começa dele).
-> - **Fechamento do caixa:** um registro por fechamento, com o esperado, o
->   contado, a diferença e a justificativa, tirados da fotografia (fase 4).
-> - **Estorno:** é a devolução de cliente (dinheiro, Pix, troca ou vale).
-> - **Cancelamento:** o gatilho já registra a venda cancelada; o caixa ainda
->   não cancela (fase 6).
-> - **Bloqueio de cliente:** só o id e o sim/não. O motivo fica fora, porque
->   é texto livre e pode ter dado pessoal (RN-5.3).
-> - **Restauração:** o pedido fica no banco de antes (vai para o backup
->   "antes de restaurar"); a restauração feita é anotada quando a API sobe,
->   já no banco restaurado. A atualização: o preparo e, ao subir, a versão
->   em uso (uma vez por versão).
-> - **Também registrados:** a tolerância de diferença no caixa e a cópia do
->   backup baixada (leva os dados da loja inteira para fora).
-> - **Troca para a API reserva** entra na fase 6, com a API reserva.
-
-Nova tabela `auditoria`, só de inclusão: `quando`, `usuario_id`, `origem`
-(`GERENCIAMENTO`, `PDV` ou `COLETOR`), `acao`, `entidade`, `entidade_id`,
-`antes` (JSON), `depois` (JSON), `ip` e `hash`.
-
-| Grupo | Ações registradas |
-|---|---|
-| Preços e produtos | Preço de venda, custo, tipo, unidade, ativação |
-| Estoque | Ajuste, perda, inventário |
-| Caixa | Abertura, fechamento com diferença, sangria, suprimento, cancelamento |
-| Descontos e crédito | Descontos autorizados e estorno (fiado acima do limite e dispensa de multa e juros entram na 2.5) |
-| Pessoas | Usuários (criar, perfil, senha redefinida), bloqueio de cliente |
-| Sistema | Módulos, ramo, backup, restauração, atualização, troca para a API reserva |
-
-**Regras**
-- **RN-5.1:** gatilhos no banco recusam `UPDATE` e `DELETE` na `auditoria`.
-- **RN-5.2 (cadeia de hash):** cada linha guarda
-  `SHA-256(hash_anterior + conteúdo)`. Uma rotina de conferência aponta a
-  primeira linha adulterada, se houver.
-- **RN-5.3 (LGPD):** a auditoria guarda o **id** do cliente, nunca o CPF nem o
-  endereço. A tela mostra o nome no momento da consulta.
-- **RN-5.4:** os registros ficam guardados por 5 anos e depois são apagados,
-  num processo que também fica registrado.
-- **RN-5.5:** a tela de auditoria é só do Admin.
-
-**Rota:** `GET /api/auditoria?de=&ate=&usuario=&grupo=&texto=&pagina=&tamanho=`,
-paginada (até 100 por página, do mais novo para o mais velho), e `GET
-/api/auditoria/conferencia`. O texto procura no que foi gravado e na descrição
-da ação ("preço" acha as alterações de produto).
-
----
-
-## 9. Fase 6: PDV como programa separado, API reserva e conferência (6a e 6b feitas)
-
-> **Feito (6a, backend, modo A: mesmo banco, 17/12/2026):** chave de
-> idempotência, registro de terminais, versão mínima do PDV e troca de API na
-> auditoria. Banco: `01_estrutura.sql` e o script
-> `atualizacoes/2026-12-21_pdv_terminais_e_chaves.sql`, testado num MariaDB
-> descartável (1.0 atualizada = instalação nova; rodar duas vezes não estraga).
-> Testado também com **duas instâncias da API de verdade** no mesmo banco, com
-> o usuário de banco de permissões limitadas: código gerado numa e pareado na
-> outra, autorização de desconto emitida numa e usada na outra, e venda
-> reenviada à outra sem duplicar (12 envios ao mesmo tempo da mesma chave
-> deram 1 venda e o estoque saiu uma vez).
->
-> **Falta (6b e 7):** o **modo B** (réplica, contingência, numeração a partir
-> de 900.000, conferidor e pendências, 9.6) é um subsistema à parte e fica para
-> um segundo commit. O programa **GerentAll PDV** (9.1), o menu de configuração
-> (9.3), a consulta de `/health/ready` a cada 5 s e a troca e a volta
-> automáticas (RN-6.5 e RN-6.7) são do cliente e entram na fase 7. A segunda
-> instância da API e o instalador dela entram na fase 8.
->
-> **Decisões tomadas na implementação:**
+> **Decisões da 6a:**
 > - **Nada de estado só na memória de uma API.** Com duas APIs no mesmo banco,
 >   o que vive só na memória de uma não vale na outra. A **autorização do
 >   gerente para o desconto** era um dicionário em memória; agora é um token
@@ -1142,7 +893,7 @@ Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
 
 ---
 
-## 11. Fase 8: migração, documentação e publicação
+## 11. Fase 8: migração, documentação e publicação (feita, falta publicar)
 
 - **Banco:** os scripts de atualização da 2.0 ficam em
   `database/mariadb/atualizacoes/` (o da fase 2 é o `2026-12-18_qualquer_negocio.sql`), todos idempotentes e testados num
@@ -1153,10 +904,58 @@ Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
   - os módulos começam ligados, como na 1.0.
 - **Quem atualiza da 1.0** vê o sistema exatamente como antes. As novidades
   ficam disponíveis, sem surpresa.
-- **Documentação:** README, estudo de caso, `CHANGELOG.md` e manual do PDV.
+- **Documentação (feita):** README e README.en, estudo de caso,
+  [`CHANGELOG.md`](../CHANGELOG.md), [manual do PDV](MANUAL_DO_PDV.md) e
+  [guia da API reserva](API_RESERVA.md).
 - **Publicação:** só depois da confirmação. A tag `v2.0.0` gera a Release com
   os pacotes assinados (`api`, `app` e `pdv`) e o zip completo (11.1). A 1.0
   ganha a mesma Release com o zip dela, montado da tag `v1.0.0`.
+
+### 11.0 O que a fase 8 fez (17/12/2026)
+
+- **Migração conferida:** o banco da 1.0 (`01_estrutura.sql` da tag v1.0.0 mais
+  os dados de exemplo) recebeu os 21 scripts de `atualizacoes/` em ordem de
+  bytes, **duas vezes seguidas**, sem erro. A estrutura resultante é igual à de
+  uma instalação nova da 2.0 (927 itens comparados: colunas, índices, gatilhos,
+  rotinas, views e restrições). Os 6 produtos viram `Produto`, o ramo fica
+  "Mercado" e a tabela `modulo` fica sem linhas, que a API lê como "tudo ligado,
+  menos Serviços" (igual à 1.0).
+- **PDV no pacote:** `montar-programa.sh ... pdv` compila `lib/main_pdv.dart`
+  e renomeia o executável para `gerentall_pdv`; a janela se chama "GerentAll
+  PDV". O `empacotar.sh` gera `gerentall-pdv-<v>-linux-x64.tar.gz`, põe `pdv` no
+  manifesto assinado e a pasta `pdv/` no zip (uma raiz anterior à 2.0, como a
+  tag v1.0.0, não tem o PDV e é empacotada sem ele). O workflow `Versão` instala
+  `libsecret-1-dev`. O `instalar.sh` instala `libsecret` e `json-glib` em todas
+  as famílias, copia o PDV e cria o segundo atalho. O `instalar-pdv.sh` serve os
+  computadores só de caixa.
+- **API reserva com banco próprio:** `instalar-reserva.sh usuario@principal`
+  instala a segunda API em outro computador, copia a `Jwt__Chave`, liga
+  `Reserva__BancoProprio` e agenda a cópia. `exportar-replica.sh` (principal,
+  timer de hora em hora) gera `replica/replica.sql.gz` com o SHA-256 ao lado, e
+  `sincronizar-reserva.sh` (reserva, timer `*:10`) busca por SSH, confere e
+  restaura. **A cópia nunca é trocada enquanto há uma contingência no banco da
+  reserva** (checa antes e depois de parar a API); só o
+  `conferir-contingencia.sh`, depois de a principal aceitar o pacote, libera
+  `--apos-conferencia`.
+- **Testado num MariaDB e num sshd descartáveis:** exportar na principal e
+  sincronizar na reserva; repetir (já é a cópia mais nova); com contingência
+  (recusa, saída 3, dado da reserva preservado); depois da conferência (troca e a
+  contingência some); a restauração com a API parada e subindo de novo. O teste
+  achou um defeito real: a API iniciada pelo script herdava a trava (`flock`) e a
+  sincronização seguinte achava que a anterior ainda rodava; a API agora sobe
+  sem o descritor da trava.
+- **PDV sem chaveiro:** o PDV grava, lê e apaga um valor de teste na abertura
+  (8 s de limite) e, se falhar, mostra a tela "Chaveiro do sistema
+  indisponível" com a orientação, **antes** de gastar o código de pareamento
+  (que vale uma vez só). Testado.
+- **Plano duplicado:** os commits 6a e 6b tinham deixado uma cópia velha das
+  seções 7 a 9 no meio deste arquivo; foi removida (a seção 9 junta os
+  textos da 6a e da 6b).
+- **Não testado:** `conferir-contingencia.sh` de ponta a ponta (só a montagem do
+  comando remoto, contra um servidor de mentira); `instalar-reserva.sh` e
+  `instalar-pdv.sh` numa máquina limpa; o systemd e o Secret Service numa
+  sessão real; o PDV num Linux Mint 21; a atualização do PDV pelo botão (hoje é
+  rodar o `instalar-pdv.sh` do zip novo).
 
 ### 11.1 Distribuição para Linux (feita)
 

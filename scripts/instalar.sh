@@ -144,16 +144,19 @@ instalar_pacotes() {
       local gtk=libgtk-3-0 icu
       apt-cache show libgtk-3-0t64 >/dev/null 2>&1 && gtk=libgtk-3-0t64
       icu="$(apt-cache pkgnames libicu 2>/dev/null | grep -E '^libicu[0-9]+$' | sort -V | tail -1)"
-      local lista=(mariadb-server mariadb-client "$gtk" ${icu:+"$icu"} python3 curl openssl ca-certificates)
+      # libsecret e json-glib: o plugin do chaveiro é carregado pelos dois programas (gestão e PDV).
+      local json=libjson-glib-1.0-0
+      apt-cache show libjson-glib-1.0-0t64 >/dev/null 2>&1 && json=libjson-glib-1.0-0t64
+      local lista=(mariadb-server mariadb-client "$gtk" ${icu:+"$icu"} libsecret-1-0 "$json" gnome-keyring python3 curl openssl ca-certificates)
       apt-cache show mariadb-client-compat >/dev/null 2>&1 && lista+=(mariadb-client-compat)
       "${SUDO[@]}" apt-get install -y -q "${lista[@]}" >/dev/null
       ;;
     dnf)
-      "${SUDO[@]}" dnf install -y -q mariadb-server mariadb gtk3 libicu python3 curl openssl >/dev/null ;;
+      "${SUDO[@]}" dnf install -y -q mariadb-server mariadb gtk3 libicu libsecret json-glib gnome-keyring python3 curl openssl >/dev/null ;;
     zypper)
-      "${SUDO[@]}" zypper --non-interactive -q install mariadb mariadb-client gtk3-tools libgtk-3-0 libicu python3 curl openssl >/dev/null ;;
+      "${SUDO[@]}" zypper --non-interactive -q install mariadb mariadb-client gtk3-tools libgtk-3-0 libicu libsecret-1-0 libjson-glib-1_0-0 gnome-keyring python3 curl openssl >/dev/null ;;
     pacman)
-      "${SUDO[@]}" pacman -S --needed --noconfirm mariadb gtk3 icu python curl openssl >/dev/null
+      "${SUDO[@]}" pacman -S --needed --noconfirm mariadb gtk3 icu libsecret json-glib gnome-keyring python curl openssl >/dev/null
       # No Arch o MariaDB vem sem a pasta de dados criada.
       if [ ! -d /var/lib/mysql/mysql ]; then
         "${SUDO[@]}" mariadb-install-db --user=mysql --basedir=/usr --datadir=/var/lib/mysql >/dev/null
@@ -292,7 +295,15 @@ if [ -d "$BASE/api" ]; then rm -rf "$BASE/api.anterior"; mv "$BASE/api" "$BASE/a
 if [ -d "$BASE/app" ]; then rm -rf "$BASE/app.anterior"; mv "$BASE/app" "$BASE/app.anterior"; fi
 cp -r "$AQUI/api" "$BASE/api"
 cp -r "$AQUI/programa" "$BASE/app"
+# O GerentAll PDV (2.0 em diante): o mesmo computador também pode operar o caixa.
+if [ -d "$AQUI/pdv" ]; then
+  if [ -d "$BASE/pdv" ]; then rm -rf "$BASE/pdv.anterior"; mv "$BASE/pdv" "$BASE/pdv.anterior"; fi
+  cp -r "$AQUI/pdv" "$BASE/pdv"
+fi
 install -m 755 "$AQUI/atualizador.sh" "$AQUI/iniciar-api.sh" "$AQUI/desinstalar.sh" "$BASE/"
+for extra in instalar-reserva.sh sincronizar-reserva.sh exportar-replica.sh conferir-contingencia.sh; do
+  [ -f "$AQUI/$extra" ] && install -m 755 "$AQUI/$extra" "$BASE/"
+done
 if [ -d "$AQUI/certificados-icp-brasil" ]; then
   rm -rf "$BASE/certificados-icp-brasil"
   cp -r "$AQUI/certificados-icp-brasil" "$BASE/certificados-icp-brasil"
@@ -335,6 +346,18 @@ Icon=applications-office
 Terminal=false
 Categories=Office;Finance;
 DESK
+  if [ -x "$BASE/pdv/gerentall_pdv" ]; then
+    cat >"$HOME/.local/share/applications/gerentall-pdv.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=GerentAll PDV
+Comment=Frente de caixa do GerentAll
+Exec=$BASE/pdv/gerentall_pdv
+Icon=applications-office
+Terminal=false
+Categories=Office;Finance;
+DESK
+  fi
   command -v update-desktop-database >/dev/null && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 
   passo "Esperando a API responder"
@@ -354,6 +377,7 @@ fi
 
 passo "Pronto: GerentAll $VERSAO instalado"
 echo "Abra pelo menu: GerentAll (ou $BASE/app/gerentall_app)."
+[ -x "$BASE/pdv/gerentall_pdv" ] && echo "O caixa é o GerentAll PDV, também no menu. Outros computadores de caixa: ./instalar-pdv.sh do mesmo zip."
 if [ -n "${SENHA_ADMIN:-}" ]; then
   cat <<FIM
 

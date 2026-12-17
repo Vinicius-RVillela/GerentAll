@@ -1,7 +1,7 @@
 # GerentAll
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
-![Versão 1.0.0](https://img.shields.io/badge/vers%C3%A3o-1.0.0-2E7D32)
+![Versão 2.0.0](https://img.shields.io/badge/vers%C3%A3o-2.0.0-2E7D32)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
@@ -12,9 +12,10 @@ com a assinatura digital conferida, contas a pagar, relatórios com projeção d
 compras e um app de celular que funciona como coletor. O programa roda em
 **Linux e Windows 10/11**, e o coletor no **Android**.
 
-**Versão atual: 1.0.0.** **Situação:** em desenvolvimento. As fases 1 a 5 do [plano](docs/PLANO_MVP.md)
-estão prontas, além do coletor, clientes, compras e financeiro, backup do banco,
-o visual novo e a primeira versão do PDV. Agora: emissão da NFC-e no caixa. Veja o [Roadmap](#roadmap).
+**Versão atual: 2.0.0.** **Situação:** a 2.0 está pronta; a 1.0 continua disponível na
+[Release v1.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
+O que mudou está no [CHANGELOG](CHANGELOG.md) e no [plano da 2.0](docs/PLANO_VERSAO_2.md).
+Agora: emissão da NFC-e no caixa e o fiado (2.5). Veja o [Roadmap](#roadmap).
 
 **Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
 namespaces usam **Mercadinho** (`GerentAll.Api`, `GerentAll.Domain`...),
@@ -30,6 +31,7 @@ segurança, as decisões do projeto e o que a licença Apache 2.0 permite.
 
 ## Sumário
 
+- [Novidades da 2.0](#novidades-da-20)
 - [Módulos](#módulos)
 - [Decisões técnicas](#decisões-técnicas)
 - [Arquitetura](#arquitetura)
@@ -46,13 +48,31 @@ segurança, as decisões do projeto e o que a licença Apache 2.0 permite.
 - [Desenvolvimento com IA](#desenvolvimento-com-ia)
 - [Licença](#licença)
 
+## Novidades da 2.0
+
+- **GerentAll PDV:** programa só do caixa, registrado por um código de 6 números
+  e com o registro guardado no chaveiro do sistema. [Manual do PDV](docs/MANUAL_DO_PDV.md).
+- **API reserva:** se a principal cai, o caixa troca sozinho e a venda não
+  duplica (chave de idempotência). Com **banco próprio**, a reserva cobre a
+  queda do servidor inteiro e a volta é conferida venda por venda.
+  [Guia da reserva](docs/API_RESERVA.md).
+- **Para qualquer negócio:** ramo, módulos que ligam e desligam, unidades
+  configuráveis e cadastro de produto ou serviço.
+- **Resultado (DRE), fluxo de caixa, relatório por operador e fechamentos** com
+  2ª via, mais **auditoria** com cadeia de hash.
+
+Quem atualiza da 1.0 vê o sistema como antes. Veja o [CHANGELOG](CHANGELOG.md).
+
 ## Módulos
 
 | Módulo | O que faz |
 |---|---|
 | Cadastros | Fornecedores (CNPJ pela BrasilAPI), categorias e produtos com EAN, unidades e histórico de alterações |
 | Clientes | Cadastro com código para o caixa, desconto, bloqueio financeiro e CPF opcional |
-| PDV | Frente de caixa com leitor de código de barras, pagamento misto e teclas F1 a F12 |
+| PDV | Programa GerentAll PDV: leitor de código de barras, pagamento misto, teclas F1 a F12, API reserva e contingência |
+| Empresa e módulos | Ramo do negócio, módulos que ligam e desligam, unidades e produto ou serviço |
+| Resultado e caixa | DRE gerencial, fluxo de caixa com projeção, relatório por operador e fechamentos com 2ª via |
+| Auditoria | Registro de quem fez o quê, com cadeia de hash conferida na tela |
 | Devolução de cliente | Pelo número do cupom, com a forma de ressarcimento e o histórico |
 | Estoque | Livro-razão: o saldo é a soma das movimentações, com lote, validade e alertas |
 | NF-e por XML | Assinatura conferida, itens ligados aos produtos e conferência do recebimento |
@@ -570,11 +590,16 @@ baixe o `gerentall-<versão>-linux-x64.zip`, descompacte e, dentro da pasta:
 ```
 
 O instalador:
-- instala o que falta (MariaDB, GTK, ICU; o .NET já vem no zip);
+- instala o que falta (MariaDB, GTK, ICU, o chaveiro do sistema; o .NET já vem no zip);
 - cria o banco com senhas geradas na hora;
 - liga o serviço `gerentall-api`, que sobe com o computador;
 - põe o atalho no menu;
 - no fim, mostra a senha do primeiro administrador.
+
+O mesmo zip instala o **GerentAll PDV** (já vem com o `instalar.sh`; para um computador só de
+caixa, `./instalar-pdv.sh`) e a **API reserva** com banco próprio
+(`./instalar-reserva.sh usuario@principal`, num segundo computador). Veja o
+[manual do PDV](docs/MANUAL_DO_PDV.md) e o [guia da reserva](docs/API_RESERVA.md).
 
 Rodar o `instalar.sh` de um zip mais novo atualiza no lugar: os dados ficam e
 o banco ganha um backup antes. Para desinstalar, use
@@ -760,11 +785,12 @@ e use **Testar conexão**. O endereço fica salvo só no seu computador.
 
 ### Em andamento
 
-- **NFC-e no PDV:** a frente de caixa já registra as vendas (botão PDV na tela
-  de login, com o código do Operador), com desconto no item e na venda, sangria,
-  suprimento, venda em espera e cupom não fiscal; falta emitir a NFC-e, o
-  fiado (versão 2.5) e a balança (as teclas já estão reservadas na ajuda F1, em
-  "Em breve").
+- **NFC-e no PDV:** o caixa (GerentAll PDV) já registra as vendas com desconto
+  no item e na venda, sangria, suprimento, venda em espera e cupom não fiscal;
+  falta emitir a NFC-e, o fiado (versão 2.5) e a balança (as teclas já estão
+  reservadas na ajuda F1, em "Em breve").
+- **Atualizar o PDV pelo botão:** hoje o PDV se atualiza rodando o
+  `instalar-pdv.sh` do zip novo; a Release já publica o pacote `pdv` assinado.
 
 ### Próximos passos
 
@@ -793,6 +819,11 @@ scripts/                      instalar, empacotar, atualizar e subir a API
 .github/workflows/            CI (build e testes) e Versão (Release assinada)
 docs/
   PLANO_MVP.md
+  PLANO_VERSAO_2.md          plano e decisões da 2.0
+  MANUAL_DO_PDV.md           manual do caixa
+  API_RESERVA.md             API reserva e contingência
+  ESTUDO_DE_CASO.md
+CHANGELOG.md
 ```
 
 ## Desenvolvimento com IA

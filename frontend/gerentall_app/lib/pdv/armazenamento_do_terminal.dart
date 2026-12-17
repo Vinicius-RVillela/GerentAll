@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Onde o PDV guarda o token do terminal (RN-6.1) e as configurações que não
@@ -40,6 +42,23 @@ class ArmazenamentoSeguro implements ArmazenamentoDoTerminal {
   Future<void> apagar(String chave) => _a.delete(key: chave);
 }
 
+/// O chaveiro do sistema não respondeu ou recusou gravar. Sem ele o PDV não tem onde guardar o registro do
+/// terminal: melhor avisar na abertura do que perder o código de pareamento (que vale uma vez só).
+class ChaveiroIndisponivel implements Exception {
+  ChaveiroIndisponivel(this.detalhe);
+
+  final String detalhe;
+
+  static const orientacao =
+      'O PDV guarda o registro deste computador no chaveiro do sistema (Secret Service), e ele não respondeu.\n\n'
+      'No Linux Mint, Ubuntu e Zorin ele sobe sozinho quando você entra na sessão: saia da sessão e entre de novo, '
+      'depois abra o PDV.\n'
+      'Se continuar assim, instale o chaveiro: sudo apt install gnome-keyring libsecret-1-0 (e reinicie a sessão).';
+
+  @override
+  String toString() => 'ChaveiroIndisponivel: $detalhe';
+}
+
 /// O que o PDV guarda neste computador.
 class DadosDoTerminal {
   DadosDoTerminal(this._a);
@@ -51,6 +70,25 @@ class DadosDoTerminal {
   static const _caixa = 'pdv.caixa';
   static const _principal = 'pdv.urlPrincipal';
   static const _reserva = 'pdv.urlReserva';
+
+  static const _sonda = 'pdv.sonda';
+
+  /// Grava, lê e apaga um valor de teste. Sem resposta em [espera] (o libsecret pode ficar esperando um
+  /// serviço que não existe) ou com erro, o chaveiro conta como indisponível.
+  Future<void> verificarChaveiro({Duration espera = const Duration(seconds: 8)}) async {
+    try {
+      await Future(() async {
+        await _a.gravar(_sonda, 'ok');
+        final lido = await _a.ler(_sonda);
+        await _a.apagar(_sonda);
+        if (lido != 'ok') throw StateError('o chaveiro gravou e devolveu outro valor');
+      }).timeout(espera);
+    } on ChaveiroIndisponivel {
+      rethrow;
+    } catch (e) {
+      throw ChaveiroIndisponivel(e is TimeoutException ? 'sem resposta em ${espera.inSeconds} s' : '$e');
+    }
+  }
 
   Future<String?> token() => _a.ler(_token);
   Future<String?> nome() => _a.ler(_nome);

@@ -53,6 +53,7 @@ class _PdvAppState extends State<PdvApp> {
 
   ControladorDeApi? _controlador_;
   bool _carregando = true;
+  ChaveiroIndisponivel? _semChaveiro;
   String? _nomeDoTerminal;
   int? _caixaDoTerminal;
 
@@ -63,6 +64,17 @@ class _PdvAppState extends State<PdvApp> {
   }
 
   Future<void> _carregar() async {
+    try {
+      await widget.dados.verificarChaveiro();
+    } on ChaveiroIndisponivel catch (e) {
+      if (mounted) {
+        setState(() {
+          _semChaveiro = e;
+          _carregando = false;
+        });
+      }
+      return;
+    }
     final principal = await widget.dados.urlPrincipal() ?? urlPrincipal;
     final reserva = await widget.dados.urlReserva();
     _criarControlador(principal, reserva);
@@ -74,7 +86,12 @@ class _PdvAppState extends State<PdvApp> {
       _controlador_!.iniciar();
     }
     widget.api.versaoDoPdv = widget.versao;
-    if (mounted) setState(() => _carregando = false);
+    if (mounted) {
+      setState(() {
+        _semChaveiro = null;
+        _carregando = false;
+      });
+    }
   }
 
   void _criarControlador(String principal, String? reserva) {
@@ -193,6 +210,14 @@ class _PdvAppState extends State<PdvApp> {
           builder: (context, filho) => BackdropGroup(child: filho!),
           home: _carregando
               ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+              : _semChaveiro != null
+              ? ChaveiroIndisponivelTela(
+                  detalhe: _semChaveiro!.detalhe,
+                  aoTentarDeNovo: () {
+                    setState(() => _carregando = true);
+                    _carregar();
+                  },
+                )
               : _nomeDoTerminal == null
                   ? PareamentoDoPdvTela(
                       api: widget.api,
@@ -209,6 +234,57 @@ class _PdvAppState extends State<PdvApp> {
                       aoConfigurar: _abrirConfiguracao,
                     ),
         ),
+      ),
+    );
+  }
+}
+
+/// Aviso de abertura quando o chaveiro do sistema não está no ar (Linux sem Secret Service).
+class ChaveiroIndisponivelTela extends StatelessWidget {
+  const ChaveiroIndisponivelTela({super.key, required this.detalhe, required this.aoTentarDeNovo});
+
+  final String detalhe;
+  final VoidCallback aoTentarDeNovo;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Scaffold(
+      body: Stack(
+        children: [
+          const Positioned.fill(child: Fundo()),
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(Icons.lock_outline, size: 48, color: tema.colorScheme.error),
+                    const SizedBox(height: 16),
+                    Text('Chaveiro do sistema indisponível',
+                        key: const Key('chaveiro-titulo'),
+                        textAlign: TextAlign.center,
+                        style: tema.textTheme.headlineSmall),
+                    const SizedBox(height: 12),
+                    Text(ChaveiroIndisponivel.orientacao, key: const Key('chaveiro-orientacao')),
+                    const SizedBox(height: 8),
+                    Text('Detalhe técnico: $detalhe', style: tema.textTheme.bodySmall),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      key: const Key('chaveiro-tentar'),
+                      autofocus: true,
+                      onPressed: aoTentarDeNovo,
+                      child: const Text('Tentar de novo'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

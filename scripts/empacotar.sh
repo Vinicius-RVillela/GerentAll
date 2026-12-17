@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Empacota uma versão do GerentAll para a atualização automática:
 #   gerentall-api-<v>-linux-x64.tar.gz   API publicada (dotnet publish)
-#   gerentall-app-<v>-linux-x64.tar.gz   programa (flutter build linux)
+#   gerentall-app-<v>-linux-x64.tar.gz   programa de gestão (flutter build linux)
+#   gerentall-pdv-<v>-linux-x64.tar.gz   GerentAll PDV, o programa do caixa (lib/main_pdv.dart)
 #   gerentall-sistema-<v>.tar.gz         atualizador.sh, iniciar-api.sh e os scripts do banco
 #   manifesto.json + manifesto.json.sig  versões, tamanhos, SHA-256 e a assinatura
 # e, com --zip, o pacote para baixar e instalar numa máquina nova:
@@ -17,6 +18,7 @@
 #                 com as ferramentas desta (instalador, iniciador, atualizador)
 #   --certificados DIR  certificados das ACs da ICP-Brasil que vão no zip
 #                 (padrão: src/<Api>/certificados-icp-brasil, que fica fora do Git)
+#   --pdv-pronto  o mesmo, para o GerentAll PDV (montado com: montar-programa.sh ... pdv)
 #   --app-pronto  usa o programa já montado (ex.: num Ubuntu 22.04, por
 #                 scripts/montar-programa.sh) em vez de montar aqui
 # A chave privada nunca vai para o Git: o padrão é ~/.config/gerentall/chave-atualizacao.pem.
@@ -38,6 +40,7 @@ ZIP=""
 ZIP_ARQUIVO=""
 NOME_ZIP=""
 APP_PRONTO=""
+PDV_PRONTO=""
 CERTIFICADOS=""
 
 while [ $# -gt 0 ]; do
@@ -53,6 +56,7 @@ while [ $# -gt 0 ]; do
     --nome-zip) NOME_ZIP="$2"; shift 2 ;;
     --raiz) RAIZ="$(cd "$2" && pwd)"; shift 2 ;;
     --app-pronto) APP_PRONTO="$(cd "$2" && pwd)"; shift 2 ;;
+    --pdv-pronto) PDV_PRONTO="$(cd "$2" && pwd)"; shift 2 ;;
     --certificados) CERTIFICADOS="$(cd "$2" && pwd)"; shift 2 ;;
     *) echo "Opção desconhecida: $1" >&2; exit 2 ;;
   esac
@@ -86,6 +90,18 @@ else
   "$FERRAMENTAS/montar-programa.sh" "$RAIZ" "$VERSAO_APP" "$PORTA" "$TRABALHO/app"
 fi
 
+# O PDV nasceu na 2.0: a raiz de uma versão mais velha (--raiz v1.0.0) não tem o main_pdv.dart.
+TEM_PDV=""
+if [ -f "$RAIZ/frontend/gerentall_app/lib/main_pdv.dart" ]; then
+  TEM_PDV=1
+  echo "== PDV $VERSAO_APP"
+  if [ -n "$PDV_PRONTO" ]; then
+    cp -r "$PDV_PRONTO" "$TRABALHO/pdv"
+  else
+    "$FERRAMENTAS/montar-programa.sh" "$RAIZ" "$VERSAO_APP" "$PORTA" "$TRABALHO/pdv" pdv
+  fi
+fi
+
 echo "== sistema"
 mkdir -p "$TRABALHO/sistema/banco"
 cp "$FERRAMENTAS/atualizador.sh" "$FERRAMENTAS/iniciar-api.sh" "$TRABALHO/sistema/"
@@ -96,6 +112,11 @@ APP_TGZ="gerentall-app-$VERSAO_APP-linux-x64.tar.gz"
 SIS_TGZ="gerentall-sistema-$VERSAO.tar.gz"
 tar -czf "$SAIDA/$API_TGZ" -C "$TRABALHO" api
 tar -czf "$SAIDA/$APP_TGZ" -C "$TRABALHO" app
+PDV_TGZ=""
+if [ -n "$TEM_PDV" ]; then
+  PDV_TGZ="gerentall-pdv-$VERSAO_APP-linux-x64.tar.gz"
+  tar -czf "$SAIDA/$PDV_TGZ" -C "$TRABALHO" pdv
+fi
 tar -czf "$SAIDA/$SIS_TGZ" -C "$TRABALHO" sistema
 
 # ------------------------------------------------------------ zip completo
@@ -105,6 +126,7 @@ if [ -n "$ZIP" ]; then
   mkdir -p "$Z/banco/atualizacoes"
   cp -r "$TRABALHO/api" "$Z/api"
   cp -r "$TRABALHO/app" "$Z/programa"
+  [ -n "$TEM_PDV" ] && cp -r "$TRABALHO/pdv" "$Z/pdv"
   cp "$RAIZ/database/mariadb/01_estrutura.sql" "$Z/banco/"
   cp "$RAIZ"/database/mariadb/atualizacoes/*.sql "$Z/banco/atualizacoes/"
   CERTIFICADOS="${CERTIFICADOS:-$RAIZ/src/$API_PROJ/certificados-icp-brasil}"
@@ -115,6 +137,12 @@ if [ -n "$ZIP" ]; then
   fi
   install -m 755 "$FERRAMENTAS/instalar.sh" "$FERRAMENTAS/desinstalar.sh" \
     "$FERRAMENTAS/atualizador.sh" "$FERRAMENTAS/iniciar-api.sh" "$Z/"
+  # Da 2.0 em diante: PDV em outro computador, API reserva e a cópia do banco para ela.
+  if [ -n "$TEM_PDV" ]; then
+    install -m 755 "$FERRAMENTAS/instalar-pdv.sh" "$FERRAMENTAS/instalar-reserva.sh" \
+      "$FERRAMENTAS/sincronizar-reserva.sh" "$FERRAMENTAS/exportar-replica.sh" \
+      "$FERRAMENTAS/conferir-contingencia.sh" "$Z/"
+  fi
   cp "$RAIZ/LICENSE" "$RAIZ/NOTICE" "$Z/"
   sed "s/{VERSAO}/$VERSAO/g" "$FERRAMENTAS/LEIA-ME-zip.txt" >"$Z/LEIA-ME.txt"
   echo "$VERSAO" >"$Z/VERSAO"
@@ -127,9 +155,9 @@ fi
 
 # O manifesto assinado também leva o hash do zip: quem baixa o zip confere a
 # assinatura do manifesto e depois o SHA-256 (veja "Conferir o download" no README).
-python3 -I - "$SAIDA" "$VERSAO" "$NOTAS" "$VERSAO_API" "$API_TGZ" "$VERSAO_APP" "$APP_TGZ" "$SIS_TGZ" "${ZIP_ARQUIVO:-}" <<'PY'
+python3 -I - "$SAIDA" "$VERSAO" "$NOTAS" "$VERSAO_API" "$API_TGZ" "$VERSAO_APP" "$APP_TGZ" "$SIS_TGZ" "${ZIP_ARQUIVO:-}" "${PDV_TGZ:-}" <<'PY'
 import hashlib, json, os, sys, datetime, glob
-saida, versao, notas, v_api, api, v_app, app, sis, zip_ = sys.argv[1:]
+saida, versao, notas, v_api, api, v_app, app, sis, zip_, pdv = sys.argv[1:]
 def arquivo(nome):
     caminho = os.path.join(saida, nome)
     with open(caminho, "rb") as f:
@@ -143,6 +171,8 @@ manifesto = {
     "app": {"versao": v_app, **arquivo(app)},
     "sistema": arquivo(sis),
 }
+if pdv:
+    manifesto["pdv"] = {"versao": v_app, **arquivo(pdv)}
 if zip_:
     manifesto["zip"] = arquivo(zip_)
 with open(os.path.join(saida, "manifesto.json"), "w", encoding="utf-8") as f:

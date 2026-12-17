@@ -1,7 +1,7 @@
 # GerentAll
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
-![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-2E7D32)
+![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-2E7D32)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
@@ -19,10 +19,11 @@ reports with purchase forecasting and a phone app that works as a barcode
 collector. The program runs on **Linux and Windows 10/11**, and the collector
 on **Android**.
 
-**Current version: 1.0.0.** **Status:** in development. Phases 1 to 5 of the [plan](docs/PLANO_MVP.md) are
-done, along with the collector, customers, purchasing and finance, database
-backup, the new look and the first version of the POS. Now: issuing the NFC-e
-(consumer electronic receipt) at the checkout. See the [Roadmap](#roadmap).
+**Current version: 2.0.0.** **Status:** 2.0 is ready; 1.0 stays available at the
+[v1.0.0 release](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
+What changed is in the [CHANGELOG](CHANGELOG.md) (Portuguese) and the
+[2.0 plan](docs/PLANO_VERSAO_2.md). Now: issuing the NFC-e (consumer electronic
+receipt) at the checkout and store credit (2.5). See the [Roadmap](#roadmap).
 
 **About the name:** the product is called **GerentAll**. In the code, projects
 and namespaces use **Mercadinho** (`GerentAll.Api`, `GerentAll.Domain`...),
@@ -36,6 +37,7 @@ The domain (tax rules, NF-e, NFC-e, SEFAZ, LGPD) is specific to Brazil.
 
 ## Contents
 
+- [What's new in 2.0](#whats-new-in-20)
 - [Modules](#modules)
 - [Technical decisions](#technical-decisions)
 - [Architecture](#architecture)
@@ -51,6 +53,22 @@ The domain (tax rules, NF-e, NFC-e, SEFAZ, LGPD) is specific to Brazil.
 - [Project structure](#project-structure)
 - [Development with AI](#development-with-ai)
 - [License](#license)
+
+## What's new in 2.0
+
+- **GerentAll PDV:** a program just for the checkout, registered with a 6-digit
+  code and keeping its registration in the system keyring. See the
+  [POS manual](docs/MANUAL_DO_PDV.md) (Portuguese).
+- **Reserve API:** if the main API goes down, the checkout switches by itself
+  and no sale is duplicated (idempotency key). With its **own database**, the
+  reserve covers the whole server going down, and the return is checked sale by
+  sale. See the [reserve guide](docs/API_RESERVA.md) (Portuguese).
+- **For any business:** business type, modules you can turn on and off,
+  configurable units and a product-or-service catalog.
+- **Income statement, cash flow, per-operator report and cash-drawer closings**
+  with reprints, plus an **audit log** with a hash chain.
+
+Anyone upgrading from 1.0 sees the system as before.
 
 ## Modules
 
@@ -749,8 +767,7 @@ connection). The address is saved only on your computer.
 
 ### In progress
 
-- **NFC-e at the POS:** the checkout already records sales (PDV button on the
-  login screen, with the Operator's code), with item and sale discounts, cash
+- **NFC-e at the POS:** the checkout (GerentAll PDV) already records sales, with item and sale discounts, cash
   withdrawal and top-up, parked sales and a non-fiscal receipt; still missing:
   issuing the NFC-e, store credit and the scale (the keys are already reserved
   in the F1 help, under "Em breve", coming soon).
@@ -782,6 +799,10 @@ scripts/                      install, package, update and start the API
 .github/workflows/            CI (build and tests) and Versão (signed Release)
 docs/
   PLANO_MVP.md
+  PLANO_VERSAO_2.md          2.0 plan and decisions (Portuguese)
+  MANUAL_DO_PDV.md           checkout manual (Portuguese)
+  API_RESERVA.md             reserve API and contingency (Portuguese)
+CHANGELOG.md
 ```
 
 ## Development with AI

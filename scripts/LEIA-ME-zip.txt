@@ -37,6 +37,30 @@ O instalador:
   - liga o serviço gerentall-api, que sobe junto com o computador;
   - põe o atalho GerentAll no menu.
 
+O caixa (GerentAll PDV)
+-----------------------
+O ./instalar.sh já instala o GerentAll PDV neste computador (atalho no menu).
+Para um computador só de caixa, descompacte o mesmo zip nele e rode:
+
+        ./instalar-pdv.sh
+
+Na primeira vez, o Admin gera um código de 6 números em GerentAll > Terminais e
+você digita no PDV, junto com o endereço da API. Manual: docs/MANUAL_DO_PDV.md
+no repositório.
+
+API reserva (se o servidor cair)
+--------------------------------
+Num segundo computador, com o mesmo zip:
+
+        ./instalar-reserva.sh usuario@computador-da-principal
+
+Ele instala a API reserva com banco próprio e agenda a cópia horária do banco.
+Depois de uma queda, na volta da principal, rode neste segundo computador:
+
+        ~/.local/share/gerentall/conferir-contingencia.sh
+
+Guia completo: docs/API_RESERVA.md no repositório.
+
 Já tem o GerentAll instalado?
 -----------------------------
 Rode o ./instalar.sh do zip novo: ele atualiza no lugar. Os dados e a

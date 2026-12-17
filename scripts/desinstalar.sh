@@ -33,7 +33,13 @@ fi
 if systemctl --user cat gerentall-api.service >/dev/null 2>&1; then
   systemctl --user disable --now gerentall-api.service >/dev/null 2>&1 || true
 fi
-rm -f "$HOME/.config/systemd/user/gerentall-api.service" "$HOME/.local/share/applications/gerentall.desktop"
+# Timers da API reserva (2.0), se esta máquina era uma.
+for timer in gerentall-sincronizar-reserva.timer gerentall-replica.timer; do
+  systemctl --user disable --now "$timer" >/dev/null 2>&1 || true
+done
+rm -f "$HOME/.config/systemd/user/gerentall-api.service" "$HOME/.local/share/applications/gerentall.desktop" \
+  "$HOME/.local/share/applications/gerentall-pdv.desktop" "$HOME/.config/systemd/user/gerentall-replica.service" "$HOME/.config/systemd/user/gerentall-replica.timer" \
+  "$HOME/.config/systemd/user/gerentall-sincronizar-reserva.service" "$HOME/.config/systemd/user/gerentall-sincronizar-reserva.timer"
 systemctl --user daemon-reload 2>/dev/null || true
 
 if [ -n "$APAGAR_BANCO" ]; then

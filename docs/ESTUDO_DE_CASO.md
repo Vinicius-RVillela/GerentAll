@@ -441,10 +441,15 @@ Contribuições são bem-vindas: abra uma *issue* ou um *pull request* no
 | 06–11/12 | Celular por HTTPS com certificado fixado, clientes, devolução, contas a pagar, pedidos de compra, backup, visual novo, dados fiscais |
 | 12–13/12 | PDV: venda, cliente, pagamento, relatório do turno e leitores; licença Apache 2.0 e README bilíngue |
 | 16/12 | PDV: descontos em três níveis com autorização, sangria, suprimento, venda em espera, cupom, conferência para o cliente e acesso do operador por código |
+| 17/12 | Versão 2.0: GerentAll PDV como programa próprio, API reserva (mesmo banco e banco próprio) com conferência, ramo e módulos, DRE, fluxo de caixa, auditoria com cadeia de hash, instalação da reserva e do caixa |
 
 ---
 
 ## 15. Próximos passos
+
+**Já entregue na 2.0 (era desta lista):** itens de serviço (cadastro de produto
+ou serviço), nome do produto configurável (ramo e módulos) e o caixa em programa
+separado, com API reserva. O fiado ficou para a 2.5.
 
 **Para o mercadinho (referência):**
 
@@ -457,10 +462,6 @@ Contribuições são bem-vindas: abra uma *issue* ou um *pull request* no
 
 - **Fiado e contas a receber:** venda a prazo por cliente, útil para
   distribuidoras, lojas de materiais e comércio de bairro.
-- **Itens de serviço:** vender serviços (banho, instalação, conserto) no
-  mesmo caixa, sem movimentar estoque.
-- **Nome do produto sem o "Mercadinho":** os rótulos de mercado no app podem
-  virar configuração da empresa.
 
 ---
 

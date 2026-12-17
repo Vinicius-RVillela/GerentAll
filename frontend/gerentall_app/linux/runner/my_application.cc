@@ -14,6 +14,20 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// O mesmo executável é montado duas vezes (gestão e PDV); o PDV é copiado
+// como "gerentall_pdv" e a janela dele ganha o nome certo.
+static const gchar* window_title() {
+  static gchar* title = NULL;
+  if (title == NULL) {
+    g_autofree gchar* exe = g_file_read_link("/proc/self/exe", NULL);
+    g_autofree gchar* name = exe != NULL ? g_path_get_basename(exe) : NULL;
+    title = g_strdup((name != NULL && g_strrstr(name, "pdv") != NULL)
+                         ? "GerentAll PDV"
+                         : "GerentAll");
+  }
+  return title;
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -45,11 +59,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "gerentall_app");
+    gtk_header_bar_set_title(header_bar, window_title());
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "gerentall_app");
+    gtk_window_set_title(window, window_title());
   }
 
   gtk_window_set_default_size(window, 1280, 720);
