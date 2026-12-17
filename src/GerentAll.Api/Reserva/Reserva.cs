@@ -20,9 +20,11 @@ public static class PortaoDaReservaMiddleware
     // Rotas de escrita que continuam valendo na reserva. O resto de POST, PUT, PATCH e DELETE é recusado.
     private static readonly string[] Liberadas =
     [
-        "/api/autenticacao/entrar",
+        "/api/autenticacao/entrar", "/api/autenticacao/pdv",
         "/api/pdv/caixa/abrir", "/api/pdv/caixa/fechar", "/api/pdv/caixa/sangrias", "/api/pdv/caixa/suprimentos",
         "/api/pdv/vendas", "/api/pdv/autorizacao-de-desconto", "/api/pdv/troca-de-api", "/api/pdv/leitor",
+        // Consulta do cliente no caixa: é POST só para o CPF não ir na URL, não grava nada.
+        "/api/pdv/cliente",
     ];
 
     // As escrita do caixa que marcam o início da contingência.

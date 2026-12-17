@@ -6,6 +6,8 @@ import '../impressora.dart';
 import '../modelos/pdv.dart';
 import '../modelos/produto.dart';
 import '../modelos/sessao.dart';
+import '../pdv/chaves.dart';
+import '../pdv/controlador_de_api.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
 import '../widgets/relogio.dart';
@@ -28,9 +30,17 @@ class PdvTela extends StatefulWidget {
     required this.sessao,
     this.relogioAoVivo = true,
     this.imprimir = imprimirNaPadrao,
+    this.controlador,
+    this.aoConfigurar,
   });
 
   final ApiCliente api;
+
+  /// Quem decide a API (principal ou reserva). Só o PDV de verdade tem; sem ele, a faixa não aparece.
+  final ControladorDeApi? controlador;
+
+  /// Ctrl+G: abre o menu de configuração do PDV (senha do Gerente ou do Admin). Só o programa PDV liga.
+  final Future<void> Function()? aoConfigurar;
   final Sessao sessao;
   final bool relogioAoVivo;
 
@@ -51,6 +61,12 @@ class _PdvTelaState extends State<PdvTela> {
 
   SessaoDeCaixa? _caixa;
   VendaFinalizada? _ultimaVenda;
+
+  // As chaves de idempotência (RN-6.6) vivem aqui, e não nos diálogos: reabrir o diálogo depois de
+  // uma resposta perdida reenvia a mesma operação com a mesma chave, e a API não grava duas.
+  final _chaveDaVenda = ChaveDeEnvio();
+  final _chaveDaSangria = ChaveDeEnvio();
+  final _chaveDoSuprimento = ChaveDeEnvio();
 
   /// Ctrl+L: a lista grande, para o cliente conferir o que já passou. O campo
   /// do código continua funcionando e os produtos novos aparecem na hora.
@@ -77,11 +93,14 @@ class _PdvTelaState extends State<PdvTela> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_teclaForaDoCampo);
+    // RN-6.7: a volta à API principal só acontece entre vendas (carrinho vazio, nenhum diálogo aberto).
+    widget.controlador?.entreVendas = () => _carrinho.vazio && !_dialogoAberto && _emEspera.isEmpty;
     WidgetsBinding.instance.addPostFrameCallback((_) => _iniciar());
   }
 
   @override
   void dispose() {
+    widget.controlador?.entreVendas = null;
     HardwareKeyboard.instance.removeHandler(_teclaForaDoCampo);
     _entrada.dispose();
     _foco.dispose();
@@ -490,7 +509,11 @@ class _PdvTelaState extends State<PdvTela> {
     await _atualizarCaixa();   // o dinheiro na gaveta de agora
     if (!mounted) return;
     final feito = await _dialogo<MovimentoDaGaveta>(
-        MovimentoDaGavetaDialogo(api: widget.api, sangria: sangria, dinheiroNaGaveta: _caixa?.dinheiroDisponivel));
+        MovimentoDaGavetaDialogo(
+            api: widget.api,
+            sangria: sangria,
+            dinheiroNaGaveta: _caixa?.dinheiroDisponivel,
+            chave: sangria ? _chaveDaSangria : _chaveDoSuprimento));
     if (feito == null || !mounted) return;
     _avisar(
         sangria
@@ -578,7 +601,7 @@ class _PdvTelaState extends State<PdvTela> {
 
   Future<void> _pagar() async {
     if (_carrinho.vazio) return _avisar('Passe pelo menos um produto antes do pagamento.', _Aviso.info);
-    final venda = await _dialogo<VendaFinalizada>(PagamentoDialogo(api: widget.api, carrinho: _carrinho));
+    final venda = await _dialogo<VendaFinalizada>(PagamentoDialogo(api: widget.api, carrinho: _carrinho, chave: _chaveDaVenda));
     if (venda == null || !mounted) return;
     setState(() {
       _ultimaVenda = venda;
@@ -606,10 +629,22 @@ class _PdvTelaState extends State<PdvTela> {
     await _dialogo<void>(UltimaVendaDialogo(venda: venda));
   }
 
+  /// Ctrl+G: o menu de configuração do PDV. Com a venda em andamento não abre.
+  Future<void> _configurar() async {
+    if (!_carrinho.vazio) return _avisar('Finalize ou cancele a venda antes de abrir a configuração.', _Aviso.erro);
+    setState(() => _dialogoAberto = true);
+    try {
+      await widget.aoConfigurar!();
+    } finally {
+      if (mounted) setState(() => _dialogoAberto = false);
+    }
+    if (mounted) _foco.requestFocus();
+  }
+
   Future<void> _fecharCaixa() async {
     if (!_carrinho.vazio) return _avisar('Finalize ou cancele a venda antes de fechar o caixa.', _Aviso.erro);
     if (_temVendaEmEspera('fechar o caixa')) return;
-    final resumo = await _dialogo<FechamentoDeCaixa>(FecharCaixaDialogo(api: widget.api));
+    final resumo = await _dialogo<FechamentoDeCaixa>(FecharCaixaDialogo(api: widget.api, imprimir: widget.imprimir));
     if (resumo != null && mounted) Navigator.of(context).maybePop();
   }
 
@@ -674,6 +709,7 @@ class _PdvTelaState extends State<PdvTela> {
       LogicalKeyboardKey.keyR when ctrl => _cupom,
       LogicalKeyboardKey.keyD when ctrl => _descontoNaVenda,
       LogicalKeyboardKey.keyL when ctrl => _alternarConferencia,
+      LogicalKeyboardKey.keyG when ctrl && widget.aoConfigurar != null => _configurar,
       LogicalKeyboardKey.escape when campoVazio && _conferencia => _alternarConferencia,
       LogicalKeyboardKey.keyE when ctrl => () => _avisar('A NFC-e ainda não é emitida pelo caixa (Ctrl+E chega numa próxima versão).', _Aviso.info),
       LogicalKeyboardKey.keyK when ctrl => () => _avisar('Venda fiado (Ctrl+K) chega na versão 2.5.', _Aviso.info),
@@ -719,6 +755,11 @@ class _PdvTelaState extends State<PdvTela> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (widget.controlador case final c?)
+                      ListenableBuilder(
+                        listenable: c,
+                        builder: (_, _) => c.naReserva ? const _FaixaDaReserva() : const SizedBox.shrink(),
+                      ),
                     _Topo(
                       caixa: _caixa,
                       operador: widget.sessao.nome,
@@ -959,6 +1000,33 @@ class _PdvTelaState extends State<PdvTela> {
 String percentualCurto(double v) => '${numeroBr(v, casas: 2)}%';
 
 bool aceitaFracaoDoPdv(ProdutoDoPdv p) => p.unidade == Unidade.kg || p.unidade == Unidade.l;
+
+/// RN-6.5: a faixa amarela enquanto o PDV usa a API reserva.
+class _FaixaDaReserva extends StatelessWidget {
+  const _FaixaDaReserva();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('faixaDaReserva'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(color: Colors.amber.shade600, borderRadius: BorderRadius.circular(12)),
+      child: const Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: Colors.black87),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Usando API reserva: a principal não responde. As vendas continuam e serão conferidas na volta.',
+              style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _Topo extends StatelessWidget {
   const _Topo({

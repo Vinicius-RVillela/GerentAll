@@ -24,10 +24,15 @@ import 'certificado_fixado.dart';
 
 /// Erro devolvido pela API, já com a mensagem pronta para mostrar.
 class ApiException implements Exception {
-  const ApiException(this.mensagem, {this.status});
+  const ApiException(this.mensagem, {this.status, this.semResposta = false});
 
   final String mensagem;
   final int? status;
+
+  /// A API não respondeu (rede, tempo esgotado ou 502/503/504): a requisição
+  /// pode ou não ter chegado. É o que separa "a API caiu" (o PDV tenta a
+  /// reserva, com a mesma chave) de "a API disse não" (erro de verdade).
+  final bool semResposta;
 
   /// 401 numa rota que exige login: o token venceu ou foi recusado.
   bool get sessaoExpirada => status == 401;
@@ -97,6 +102,44 @@ class ApiCliente {
   /// Token da sessão atual; vai no cabeçalho Authorization.
   String? token;
 
+  /// O PDV registrado: o token do terminal (X-Terminal) e a versão do programa
+  /// (X-Versao-Pdv) vão em toda requisição. O programa de gestão não usa: fica nulo.
+  String? tokenDoTerminal;
+  String? versaoDoPdv;
+
+  /// O PDV liga isto ao [ControladorDeApi]: quando uma operação **com chave**
+  /// falha sem resposta, ele confere se a API caiu e passa para a outra. Devolvendo
+  /// true, a operação é reenviada uma vez, com a mesma chave (RN-6.6).
+  Future<bool> Function()? aoFalharSemResposta;
+
+  Future<T> _comChave<T>(String? chave, Future<T> Function() enviar) async {
+    try {
+      return await enviar();
+    } on ApiException catch (e) {
+      // Sem chave não dá para reenviar sem risco de duplicar: só devolve o erro.
+      if (chave != null && e.semResposta && aoFalharSemResposta != null && await aoFalharSemResposta!()) return enviar();
+      rethrow;
+    }
+  }
+
+  /// Troca só o endereço, **sem sair**: o login do operador e o terminal
+  /// continuam valendo (a reserva usa a mesma chave de login). É o que o PDV
+  /// faz ao passar para a API reserva no meio do turno.
+  void trocarEndereco(String url) => _base = Uri.parse(url.trim());
+
+  /// Pergunta a uma API se ela e o banco dela estão de pé (GET /health/ready).
+  /// Não usa o login, e uma resposta ruim ou nenhuma resposta dão `false`.
+  Future<bool> estaPronta({String? url, Duration tempo = const Duration(seconds: 3)}) async {
+    final base = url == null ? _base : Uri.parse(url.trim());
+    if (semCriptografia(base.toString())) return false;
+    try {
+      final r = await _http.get(base.replace(path: '/health/ready')).timeout(tempo);
+      return r.statusCode == 200;
+    } on Exception {
+      return false;
+    }
+  }
+
   /// Quem entrou (perfil e nome), para as telas mostrarem só o que ele pode fazer.
   Sessao? sessao;
 
@@ -126,6 +169,19 @@ class ApiCliente {
     token = nova.token;
     sessao = nova;
     return nova;
+  }
+
+  /// Confere o login e a senha de um Gerente ou do Admin **sem entrar**: o token e a sessão de quem
+  /// está no caixa continuam como estão. Para o menu de configuração do PDV. Quem não é da gestão
+  /// recebe 403, e senha errada volta 401/400 como no login.
+  Future<Sessao> conferirGestor(String login, String senha) async {
+    final json = await _enviar('POST', '/api/autenticacao/entrar',
+        corpo: {'login': login.trim(), 'senha': senha}, semSessao: true);
+    final sessao = Sessao.fromJson(json as Map<String, dynamic>);
+    if (!sessao.ehGestao) {
+      throw const ApiException('Só o Gerente ou o Administrador abre a configuração do PDV.', status: 403);
+    }
+    return sessao;
   }
 
   void sair() {
@@ -399,13 +455,20 @@ class ApiCliente {
   Future<SessaoDeCaixa> abrirCaixa(double valorAbertura) async => SessaoDeCaixa.fromJson(
       await _enviar('POST', '/api/pdv/caixa/abrir', corpo: {'valorAbertura': valorAbertura}) as Map<String, dynamic>);
 
-  Future<FechamentoDeCaixa> fecharCaixa(double valorContado) async => FechamentoDeCaixa.fromJson(
-      await _enviar('POST', '/api/pdv/caixa/fechar', corpo: {'valorContado': valorContado}) as Map<String, dynamic>);
+  Future<FechamentoDeCaixa> fecharCaixa(double valorContado, {String? justificativa}) async =>
+      FechamentoDeCaixa.fromJson(await _enviar('POST', '/api/pdv/caixa/fechar', corpo: {
+        'valorContado': valorContado,
+        if (justificativa != null && justificativa.trim().isNotEmpty) 'justificativa': justificativa.trim(),
+      }) as Map<String, dynamic>);
 
   /// Registra uma retirada de dinheiro da gaveta durante o turno aberto.
-  Future<SangriaDoCaixa> registrarSangria({required double valor, required String motivo}) async =>
-      MovimentoDaGaveta.fromJson(await _enviar('POST', '/api/pdv/caixa/sangrias',
-          corpo: {'valor': valor, 'motivo': motivo.trim()}) as Map<String, dynamic>);
+  /// [chave] (UUID) faz o reenvio, inclusive à API reserva, não registrar duas vezes.
+  Future<SangriaDoCaixa> registrarSangria({required double valor, required String motivo, String? chave}) async =>
+      MovimentoDaGaveta.fromJson(await _comChave(chave, () => _enviar('POST', '/api/pdv/caixa/sangrias', corpo: {
+        'valor': valor,
+        'motivo': motivo.trim(),
+        'chaveDeIdempotencia': ?chave,
+      })) as Map<String, dynamic>);
 
   /// Sangrias registradas no turno aberto, da mais nova para a mais antiga.
   Future<List<SangriaDoCaixa>> listarSangriasDoTurno() async {
@@ -414,9 +477,12 @@ class ApiCliente {
   }
 
   /// Reforço de troco: dinheiro que entra na gaveta durante o turno aberto.
-  Future<SuprimentoDoCaixa> registrarSuprimento({required double valor, required String motivo}) async =>
-      MovimentoDaGaveta.fromJson(await _enviar('POST', '/api/pdv/caixa/suprimentos',
-          corpo: {'valor': valor, 'motivo': motivo.trim()}) as Map<String, dynamic>);
+  Future<SuprimentoDoCaixa> registrarSuprimento({required double valor, required String motivo, String? chave}) async =>
+      MovimentoDaGaveta.fromJson(await _comChave(chave, () => _enviar('POST', '/api/pdv/caixa/suprimentos', corpo: {
+        'valor': valor,
+        'motivo': motivo.trim(),
+        'chaveDeIdempotencia': ?chave,
+      })) as Map<String, dynamic>);
 
   /// Suprimentos registrados no turno aberto, do mais novo para o mais antigo.
   Future<List<SuprimentoDoCaixa>> listarSuprimentosDoTurno() async {
@@ -459,8 +525,23 @@ class ApiCliente {
   Future<ClienteDoPdv> clienteDoCaixa({String? codigo, String? cpf}) async => ClienteDoPdv.fromJson(
       await _enviar('POST', '/api/pdv/cliente', corpo: {'codigo': codigo, 'cpf': cpf}) as Map<String, dynamic>);
 
-  Future<VendaFinalizada> finalizarVenda(Map<String, Object?> venda) async => VendaFinalizada.fromJson(
-      await _enviar('POST', '/api/pdv/vendas', corpo: venda) as Map<String, dynamic>);
+  /// [chave] (UUID) é a chave de idempotência (RN-6.6): a mesma venda reenviada,
+  /// à principal ou à reserva, volta a mesma resposta e nunca duplica.
+  Future<VendaFinalizada> finalizarVenda(Map<String, Object?> venda, {String? chave}) async => VendaFinalizada.fromJson(
+      await _comChave(chave, () => _enviar('POST', '/api/pdv/vendas', corpo: {...venda, 'chaveDeIdempotencia': ?chave}))
+          as Map<String, dynamic>);
+
+  /// RN-6.1: troca o código de 6 dígitos do Admin pelo token do terminal (só aparece desta vez).
+  Future<TerminalPareado> parearTerminal(String codigo) async => TerminalPareado.fromJson(
+      await _enviar('POST', '/api/terminais/parear', corpo: {'codigo': codigo.trim()}) as Map<String, dynamic>);
+
+  /// RN-6.9: avisa a API que o PDV passou a usar que ele trocou, e por quê. [de] e [para]: "principal" ou "reserva".
+  Future<void> avisarTrocaDeApi({required String de, required String para, required String motivo}) =>
+      _enviar('POST', '/api/pdv/troca-de-api', corpo: {'de': de, 'para': para, 'motivo': motivo});
+
+  /// A segunda via do relatório de fechamento de um turno (as linhas de 40 colunas).
+  Future<SegundaViaDoFechamento> segundaViaDoFechamento(String sessaoId) async => SegundaViaDoFechamento.fromJson(
+      await _enviar('GET', '/api/pdv/sessoes/$sessaoId/relatorio') as Map<String, dynamic>);
 
   // ---------------------------------------------------- usuários (só o Admin)
 
@@ -589,6 +670,8 @@ class ApiCliente {
     String? consultaCompleta,
     Object? corpo,
     Duration tempo = const Duration(seconds: 15),
+    // Sem o login do momento: uma conferência de senha não derruba a sessão de quem está no caixa.
+    bool semSessao = false,
   }) async {
     // Segurança: nem tenta mandar login, senha ou token por http aberto na
     // rede (Wi-Fi da loja). Só https, este computador ou o Tailscale.
@@ -603,7 +686,9 @@ class ApiCliente {
           );
     final cabecalhos = {
       if (corpo != null) 'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
+      if (token != null && !semSessao) 'Authorization': 'Bearer $token',
+      'X-Terminal': ?tokenDoTerminal,
+      if (tokenDoTerminal != null && versaoDoPdv != null) 'X-Versao-Pdv': versaoDoPdv!,
     };
 
     final http.Response resposta;
@@ -619,6 +704,7 @@ class ApiCliente {
     } on Exception {
       throw const ApiException(
         'Não foi possível falar com o servidor. A API está rodando?',
+        semResposta: true,
       );
     }
 
@@ -626,10 +712,11 @@ class ApiCliente {
     if (resposta.statusCode >= 200 && resposta.statusCode < 300) {
       return texto.isEmpty ? null : jsonDecode(texto);
     }
-    if (resposta.statusCode == 401 && token != null) aoSessaoExpirar?.call();
+    if (resposta.statusCode == 401 && token != null && !semSessao) aoSessaoExpirar?.call();
     throw ApiException(
       _mensagemDeErro(texto, resposta.statusCode),
       status: resposta.statusCode,
+      semResposta: const {502, 503, 504}.contains(resposta.statusCode),
     );
   }
 

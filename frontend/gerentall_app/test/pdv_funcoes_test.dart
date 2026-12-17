@@ -305,16 +305,17 @@ void main() {
       expect(find.text(r'Só há R$ 100,00 em dinheiro na gaveta.'), findsOneWidget);
       await _digitar(tester, 'valorDaSangria', '60');
       await _digitar(tester, 'motivoDaSangria', 'Depósito no banco');
-      expect(api.pedidos.where((p) => p.caminho == '/api/pdv/caixa/sangrias').single.corpo,
-          {'valor': 60.0, 'motivo': 'Depósito no banco'});
+      final sangria = api.pedidos.where((p) => p.caminho == '/api/pdv/caixa/sangrias').single.corpo as Map;
+      expect(sangria, {'valor': 60.0, 'motivo': 'Depósito no banco', 'chaveDeIdempotencia': sangria['chaveDeIdempotencia']});
+      expect(sangria['chaveDeIdempotencia'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
       expect(_texto(tester, 'avisoDoCaixa'), r'Sangria de R$ 60,00 registrada: Depósito no banco.');
 
       await _ctrl(tester, LogicalKeyboardKey.keyU);
       expect(find.text('Suprimento: reforçar o troco'), findsWidgets);
       await _digitar(tester, 'valorDoSuprimento', '50');
       await _digitar(tester, 'motivoDoSuprimento', 'Reforço de troco');
-      expect(api.pedidos.where((p) => p.caminho == '/api/pdv/caixa/suprimentos').single.corpo,
-          {'valor': 50.0, 'motivo': 'Reforço de troco'});
+      final suprimento = api.pedidos.where((p) => p.caminho == '/api/pdv/caixa/suprimentos').single.corpo as Map;
+      expect(suprimento, {'valor': 50.0, 'motivo': 'Reforço de troco', 'chaveDeIdempotencia': suprimento['chaveDeIdempotencia']});
       expect(_texto(tester, 'avisoDoCaixa'), r'Suprimento de R$ 50,00 registrado: Reforço de troco.');
     });
 

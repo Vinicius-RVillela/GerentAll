@@ -9,6 +9,7 @@ import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
 import '../modelos/pdv.dart';
 import '../modelos/produto.dart';
+import '../pdv/chaves.dart';
 import '../tema.dart';
 import 'painel_tela.dart' show IconeEmCaixa;
 import 'pdv_teclas.dart';
@@ -898,10 +899,13 @@ class _ConsultaDePrecoDialogoState extends State<ConsultaDePrecoDialogo> {
 /// valor (vazio: o que falta). Quando o pago cobre o total, a venda fecha
 /// sozinha. Devolve a venda finalizada, ou null se voltou.
 class PagamentoDialogo extends StatefulWidget {
-  const PagamentoDialogo({super.key, required this.api, required this.carrinho});
+  const PagamentoDialogo({super.key, required this.api, required this.carrinho, this.chave});
 
   final ApiCliente api;
   final CarrinhoDoCaixa carrinho;
+
+  /// A chave de idempotência da venda (do PDV, que a guarda entre uma abertura do diálogo e outra).
+  final ChaveDeEnvio? chave;
 
   @override
   State<PagamentoDialogo> createState() => _PagamentoDialogoState();
@@ -994,7 +998,12 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
       for (final (forma, valor) in _pagos) {
         porForma[forma] = (porForma[forma] ?? 0) + valor;
       }
-      final venda = await widget.api.finalizarVenda(widget.carrinho.paraApi(porForma));
+      final corpo = widget.carrinho.paraApi(porForma);
+      // A mesma venda tentada de novo (rede caiu, diálogo reaberto) leva a mesma chave; mudou o
+      // conteúdo (tirou um pagamento), a chave muda. Só o sucesso apaga a chave (RN-6.6).
+      final chave = widget.chave?.para(corpo);
+      final venda = await widget.api.finalizarVenda(corpo, chave: chave);
+      widget.chave?.concluir();
       if (mounted) setState(() => _venda = venda);
     } on Exception catch (e) {
       // Não fechou: o operador vê o motivo e pode tirar o último pagamento (Delete).
@@ -1166,9 +1175,12 @@ class _LinhaDeValor extends StatelessWidget {
 
 /// Fecha o turno (F12): conta o dinheiro da gaveta e mostra o resumo.
 class FecharCaixaDialogo extends StatefulWidget {
-  const FecharCaixaDialogo({super.key, required this.api});
+  const FecharCaixaDialogo({super.key, required this.api, this.imprimir});
 
   final ApiCliente api;
+
+  /// Para onde vai o relatório de fechamento (40 colunas). Sem impressora, o resumo só aparece na tela.
+  final Impressora? imprimir;
 
   @override
   State<FecharCaixaDialogo> createState() => _FecharCaixaDialogoState();
@@ -1176,13 +1188,19 @@ class FecharCaixaDialogo extends StatefulWidget {
 
 class _FecharCaixaDialogoState extends State<FecharCaixaDialogo> {
   final _valor = TextEditingController();
+  final _justificativa = TextEditingController();
+  final _focoDaJustificativa = FocusNode();
   String? _erro;
   bool _enviando = false;
+  bool _pedirJustificativa = false;
+  String? _avisoDaImpressao;
   FechamentoDeCaixa? _resumo;
 
   @override
   void dispose() {
     _valor.dispose();
+    _justificativa.dispose();
+    _focoDaJustificativa.dispose();
     super.dispose();
   }
 
@@ -1201,13 +1219,32 @@ class _FecharCaixaDialogoState extends State<FecharCaixaDialogo> {
       _erro = null;
     });
     try {
-      final resumo = await widget.api.fecharCaixa(deCentavos(centavos));
+      final resumo = await widget.api.fecharCaixa(deCentavos(centavos), justificativa: _justificativa.text);
       if (mounted) setState(() => _resumo = resumo);
+      await _imprimir(resumo);
+    } on ApiException catch (e) {
+      // A gaveta passou da tolerância: o turno só fecha com uma justificativa (RN-4.8).
+      final pede = e.status == 400 && e.mensagem.contains('justificativa');
+      if (mounted) {
+        setState(() {
+          _pedirJustificativa = _pedirJustificativa || pede;
+          _erro = pede && _justificativa.text.trim().isEmpty ? e.mensagem : _mensagem(e);
+        });
+        if (pede) WidgetsBinding.instance.addPostFrameCallback((_) => _focoDaJustificativa.requestFocus());
+      }
     } on Exception catch (e) {
       if (mounted) setState(() => _erro = _mensagem(e));
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
+  }
+
+  /// O relatório de fechamento sai na impressora do cupom logo que o turno fecha.
+  Future<void> _imprimir(FechamentoDeCaixa resumo) async {
+    final imprimir = widget.imprimir;
+    if (imprimir == null || resumo.impressao.isEmpty) return;
+    final erro = await imprimir(resumo.impressao.join('\n'));
+    if (erro != null && mounted) setState(() => _avisoDaImpressao = 'O relatório não imprimiu: $erro');
   }
 
   @override
@@ -1240,6 +1277,11 @@ class _FecharCaixaDialogoState extends State<FecharCaixaDialogo> {
               if (resumo.totalSangrias > 0) _LinhaDeValor('Sangrias (saiu)', '- ${dinheiro(resumo.totalSangrias)}'),
               _LinhaDeValor('Dinheiro esperado na gaveta', dinheiro(resumo.dinheiroEsperado)),
               _LinhaDeValor('Dinheiro contado', dinheiro(resumo.valorContado)),
+              if (_avisoDaImpressao case final aviso?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(aviso, key: const Key('avisoDaImpressao'), style: TextStyle(color: tema.colorScheme.error)),
+                ),
               const SizedBox(height: 6),
               Row(
                 children: [
@@ -1264,14 +1306,32 @@ class _FecharCaixaDialogoState extends State<FecharCaixaDialogo> {
         titulo: 'Fechar o caixa',
         subtitulo: 'Conte o dinheiro da gaveta (com o troco inicial) e digite o total.',
         teclas: const [('Enter', 'Fechar o caixa'), ('Esc', 'Voltar')],
-        child: CampoDoCaixa(
-          key: const Key('dinheiroContado'),
-          controller: _valor,
-          rotulo: 'Dinheiro contado na gaveta',
-          prefixo: 'R\$ ',
-          erro: _erro,
-          habilitado: !_enviando,
-          aoConfirmar: _fechar,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CampoDoCaixa(
+              key: const Key('dinheiroContado'),
+              controller: _valor,
+              rotulo: 'Dinheiro contado na gaveta',
+              prefixo: 'R\$ ',
+              erro: _pedirJustificativa ? null : _erro,
+              habilitado: !_enviando,
+              aoConfirmar: _fechar,
+            ),
+            if (_pedirJustificativa) ...[
+              const SizedBox(height: 12),
+              CampoDoCaixa(
+                key: const Key('justificativaDoFechamento'),
+                controller: _justificativa,
+                focusNode: _focoDaJustificativa,
+                formatadores: const [],
+                rotulo: 'Justificativa da diferença',
+                erro: _erro,
+                habilitado: !_enviando,
+                aoConfirmar: _fechar,
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1575,7 +1635,7 @@ class _Numero extends StatelessWidget {
 /// Sangria (Ctrl+S: tira dinheiro da gaveta) ou suprimento (Ctrl+U: reforça o
 /// troco). Enter no valor vai para o motivo; Enter no motivo registra.
 class MovimentoDaGavetaDialogo extends StatefulWidget {
-  const MovimentoDaGavetaDialogo({super.key, required this.api, required this.sangria, this.dinheiroNaGaveta});
+  const MovimentoDaGavetaDialogo({super.key, required this.api, required this.sangria, this.dinheiroNaGaveta, this.chave});
 
   final ApiCliente api;
 
@@ -1584,6 +1644,9 @@ class MovimentoDaGavetaDialogo extends StatefulWidget {
 
   /// O que deve ter na gaveta agora (mostrado na sangria).
   final double? dinheiroNaGaveta;
+
+  /// A chave de idempotência da operação (guardada pelo PDV entre uma abertura do diálogo e outra).
+  final ChaveDeEnvio? chave;
 
   @override
   State<MovimentoDaGavetaDialogo> createState() => _MovimentoDaGavetaDialogoState();
@@ -1645,9 +1708,11 @@ class _MovimentoDaGavetaDialogoState extends State<MovimentoDaGavetaDialogo> {
     });
     try {
       final valor = deCentavos(centavos);
+      final chave = widget.chave?.para({'valor': valor, 'motivo': _motivo.text.trim()});
       final feito = widget.sangria
-          ? await widget.api.registrarSangria(valor: valor, motivo: _motivo.text)
-          : await widget.api.registrarSuprimento(valor: valor, motivo: _motivo.text);
+          ? await widget.api.registrarSangria(valor: valor, motivo: _motivo.text, chave: chave)
+          : await widget.api.registrarSuprimento(valor: valor, motivo: _motivo.text, chave: chave);
+      widget.chave?.concluir();
       if (mounted) Navigator.pop(context, feito);
     } on Exception catch (e) {
       if (mounted) setState(() => _erro = _mensagem(e));

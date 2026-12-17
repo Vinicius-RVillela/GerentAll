@@ -14,6 +14,7 @@ Future<void> main() async {
   runApp(
     GerentAllApp(
       api: ApiCliente(),
+      caixaNoApp: false,
       servidor: servidor,
       aparencia: aparencia,
       avisoInicial: lerResultadoDaUltimaAtualizacao() ?? lerResultadoDoScript('restauracao'),

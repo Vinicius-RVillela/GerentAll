@@ -429,7 +429,7 @@ public class ReservaApiTests : IDisposable
         {
             (HttpMethod.Post, "/api/produtos"), (HttpMethod.Put, "/api/produtos/" + Guid.NewGuid()),
             (HttpMethod.Post, "/api/clientes"), (HttpMethod.Post, "/api/usuarios"), (HttpMethod.Delete, "/api/fornecedores/" + Guid.NewGuid()),
-            (HttpMethod.Post, "/api/estoque/" + Guid.NewGuid() + "/entrada"), (HttpMethod.Post, "/api/pdv/cliente"),
+            (HttpMethod.Post, "/api/estoque/" + Guid.NewGuid() + "/entrada"),
             (HttpMethod.Post, "/api/terminais/parear"), (HttpMethod.Post, "/api/contingencia/conferir"),
         })
         {
@@ -440,6 +440,19 @@ public class ReservaApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await _admin.GetAsync("/api/produtos")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _admin.GetAsync("/api/contingencia")).StatusCode);
         Assert.Null(_repo.Contingencia);   // nada disso inicia a contingência
+    }
+
+    [Fact]
+    public async Task O_login_do_operador_e_a_consulta_do_cliente_passam_pelo_portao()
+    {
+        // O PDV reiniciado durante a contingência entra pelo código e consulta cliente: nada disso grava.
+        using var anonimo = _app.CreateClient();
+        foreach (var rota in new[] { "/api/autenticacao/pdv", "/api/pdv/cliente" })
+        {
+            var r = await anonimo.PostAsJsonAsync(rota, new { codigo = "1" });
+            Assert.NotEqual(HttpStatusCode.Conflict, r.StatusCode);   // passou pelo portão (e parou na autenticação ou na validação)
+        }
+        Assert.Null(_repo.Contingencia);
     }
 
     [Fact]

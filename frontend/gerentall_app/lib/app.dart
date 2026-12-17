@@ -41,9 +41,14 @@ class GerentAllApp extends StatefulWidget {
     this.abrirLeitor = abrirCamera,
     this.lerQr = lerQrCode,
     this.aparencia,
+    this.caixaNoApp = true,
   });
 
   final ApiCliente api;
+
+  /// false no programa de gestão da 2.0: o caixa é o programa GerentAll PDV (9.1), que tem o terminal
+  /// registrado. Os testes das telas do caixa ainda usam o caixa dentro deste app.
+  final bool caixaNoApp;
 
   /// Tema, cor, fonte, tamanho da letra e vidro, salvos no computador.
   /// Sem isso (testes), começa no padrão e não salva nada.
@@ -208,7 +213,7 @@ class _GerentAllAppState extends State<GerentAllApp> {
                   api: widget.api,
                   servidor: _servidor,
                   aoEntrar: _entrou,
-                  aoEntrarNoPdv: (widget.celular ?? _ehCelular) ? null : _entrouNoPdv,
+                  aoEntrarNoPdv: (widget.celular ?? _ehCelular) || !widget.caixaNoApp ? null : _entrouNoPdv,
                   lerQrCode: (widget.celular ?? _ehCelular) ? widget.lerQr : null,
                 )
               : (widget.celular ?? _ehCelular)

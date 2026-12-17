@@ -1047,6 +1047,64 @@ corretas.
 Contas a receber, Crédito do cliente, a forma Fiado e o recebimento de fiado
 no caixa ficam para a 2.5.
 
+### 10.1 Fase 7a feita: o programa GerentAll PDV (17/12/2026)
+
+`lib/main_pdv.dart` (`flutter build linux -t lib/main_pdv.dart` compila) é o
+programa só do caixa. O programa de gestão deixou de oferecer o botão do PDV
+(`caixaNoApp: false`); os testes das telas do caixa ainda usam o caixa dentro
+dele.
+
+- **Pareamento (RN-6.1):** sem terminal guardado, abre a tela do código de 6
+  números, com os endereços da API principal e da reserva. O token fica no
+  armazenamento seguro do sistema (`flutter_secure_storage`: Secret Service
+  no Linux, que precisa de `libsecret` e de um chaveiro rodando) e vai em
+  toda requisição como `X-Terminal`, junto com `X-Versao-Pdv`.
+- **Troca de API (RN-6.5, RN-6.7, RN-6.9):** o `ControladorDeApi` (Dart puro,
+  relógio e sondagem de fora) olha `/health/ready` a cada 5 s, troca depois de
+  2 falhas seguidas **se a reserva responde**, avisa a reserva
+  (`/api/pdv/troca-de-api`) e volta só entre vendas, depois de 60 s seguidos
+  de resposta. A troca de endereço **não desloga** o operador
+  (`trocarEndereco`; `usarServidor` derrubava o login). Faixa amarela "Usando
+  API reserva" no caixa e na entrada.
+- **Chave de idempotência (RN-6.6):** `ChaveDeEnvio` guarda a chave da venda,
+  da sangria e do suprimento **no PDV**, não no diálogo: reabrir o diálogo
+  depois de uma resposta perdida reenvia com a mesma chave; mudar o conteúdo
+  muda a chave; só o sucesso a apaga. Uma operação com chave que falha **sem
+  resposta** (rede, tempo esgotado, 502/503/504) faz o controlador conferir se
+  a API caiu e reenvia **uma vez** à outra, com a mesma chave. Erro de verdade
+  (a API respondeu) não é reenviado, e sem chave não há reenvio.
+- **Menu de configuração (Ctrl+G, 9.3):** pede o login e a senha de Gerente ou
+  Admin **sem entrar** (`conferirGestor`: o operador do caixa continua
+  logado). Mostra versão, terminal e caixa; endereços da principal e da
+  reserva com **Testar** (tempo de resposta); página de teste da impressora;
+  e "Registrar este computador de novo".
+- **Fechamento:** pede a justificativa quando a diferença passa da tolerância
+  e imprime o relatório de 40 colunas (`impressao`) na impressora do cupom.
+- **Achado na 6b (corrigido aqui):** o portão da reserva barrava o login do
+  operador pelo código (`/api/autenticacao/pdv`) e a consulta do cliente
+  (`/api/pdv/cliente`, um POST que não grava). Um PDV reiniciado durante a
+  contingência não conseguia entrar. As duas rotas passaram para a lista.
+- **Teste de aceite com APIs e bancos de verdade**
+  (`test/e2e_contingencia_test.dart`, pulado sem as variáveis `E2E_*`): a
+  principal grava a venda e cai antes de a resposta chegar; o PDV reenvia à
+  reserva com a mesma chave; a principal volta, a reserva exporta e a
+  conferência reconhece a venda (`vendasJaExistiam: 1`, nenhuma venda 900000+
+  na principal, zero pendências, cadeia de hash da auditoria íntegra).
+
+**Atenção para o instalador (fase 8):** o plugin do armazenamento seguro
+entra nos dois programas Linux (o de gestão também o carrega), então o pacote
+precisa de `libsecret-1-0` (e `libjsoncpp`) no computador, e o PDV precisa de
+um chaveiro rodando (GNOME Keyring ou KWallet, que o Linux Mint já traz). Para
+compilar: `libsecret-1-dev`. **Não foi testado em execução** o Secret Service
+real nem a janela do PDV (os testes usam o armazenamento em memória).
+
+**Fica para depois:** "Procurar atualização" do PDV e a versão mínima na tela
+(a API não expõe a mínima; ela só recusa a abertura do caixa) dependem do
+pacote `pdv` assinado, da fase 8. Nome do binário, ícone, atalho e instalador
+também são da fase 8. **7b** (telas de gestão: módulos, unidades, produto ou
+serviço, DRE, fluxo de caixa, operador, fechamentos, auditoria, terminais e
+conferência de contingência) ainda não foi feita.
+
 Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
 
 ---

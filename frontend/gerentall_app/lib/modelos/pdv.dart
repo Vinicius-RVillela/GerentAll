@@ -98,6 +98,7 @@ class FechamentoDeCaixa {
     required this.diferenca,
     this.totalSangrias = 0,
     this.totalSuprimentos = 0,
+    this.impressao = const [],
   });
 
   final String caixa;
@@ -109,6 +110,9 @@ class FechamentoDeCaixa {
   final double diferenca;
   final double totalSangrias;
   final double totalSuprimentos;
+
+  /// O relatório em 40 colunas, linha a linha, para a impressora do cupom (RN-4.8).
+  final List<String> impressao;
 
   factory FechamentoDeCaixa.fromJson(Map<String, dynamic> j) => FechamentoDeCaixa(
     caixa: j['caixa'] as String,
@@ -123,6 +127,7 @@ class FechamentoDeCaixa {
     diferenca: (j['diferenca'] as num).toDouble(),
     totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
     totalSuprimentos: (j['totalSuprimentos'] as num?)?.toDouble() ?? 0,
+    impressao: (j['impressao'] as List<dynamic>? ?? const []).cast<String>(),
   );
 }
 
@@ -562,5 +567,39 @@ class LeiturasDoCelular {
   factory LeiturasDoCelular.fromJson(Map<String, dynamic> j) => LeiturasDoCelular(
     ultima: j['ultima'] as int,
     codigos: [for (final c in j['codigos'] as List<dynamic>) c as String],
+  );
+}
+/// O terminal recém-pareado (RN-6.1). O [token] só aparece desta vez: o PDV o
+/// guarda no armazenamento seguro do sistema.
+class TerminalPareado {
+  const TerminalPareado({required this.id, required this.nome, required this.token, required this.caixaId});
+
+  final String id;
+  final String nome;
+  final String token;
+  final int caixaId;
+
+  factory TerminalPareado.fromJson(Map<String, dynamic> j) => TerminalPareado(
+    id: j['id'] as String,
+    nome: j['nome'] as String,
+    token: j['token'] as String,
+    caixaId: j['caixaId'] as int,
+  );
+}
+
+/// A 2ª via do relatório de fechamento: as linhas de 40 colunas prontas para a impressora do cupom.
+class SegundaViaDoFechamento {
+  const SegundaViaDoFechamento({required this.impressao, required this.integro});
+
+  final List<String> impressao;
+
+  /// false: o conteúdo guardado não bate mais com o hash dele (a própria via avisa isso).
+  final bool integro;
+
+  String get texto => impressao.join('\n');
+
+  factory SegundaViaDoFechamento.fromJson(Map<String, dynamic> j) => SegundaViaDoFechamento(
+    impressao: (j['impressao'] as List<dynamic>? ?? const []).cast<String>(),
+    integro: j['integro'] as bool? ?? false,
   );
 }
