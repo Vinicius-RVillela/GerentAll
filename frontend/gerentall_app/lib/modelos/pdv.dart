@@ -281,7 +281,7 @@ class ProdutoDoPdv {
     codigo: j['codigo'] as int,
     codigoBarras: j['codigoBarras'] as String?,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     preco: (j['preco'] as num).toDouble(),
     saldo: (j['saldo'] as num).toDouble(),
   );

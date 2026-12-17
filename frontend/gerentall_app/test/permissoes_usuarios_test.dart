@@ -106,12 +106,28 @@ void main() {
       expect(find.text('Notas de entrada'), findsOneWidget);
       expect(find.text('Relatórios'), findsOneWidget);
       expect(find.text('Usuários'), findsNothing);
+      // Da 2.0: a contingência é de Gestão (pendências); o resto do sistema é só do Admin.
+      expect(find.text('Contingência'), findsOneWidget);
+      for (final t in ['Ramo e módulos', 'Unidades', 'Terminais', 'Auditoria']) {
+        expect(find.text(t), findsNothing, reason: t);
+      }
     });
 
-    testWidgets('admin vê Usuários', (tester) async {
+    testWidgets('operador não vê nenhuma tela de sistema da 2.0', (tester) async {
+      await _abrir(tester, _sessao('Operador'));
+
+      for (final t in ['Ramo e módulos', 'Unidades', 'Terminais', 'Auditoria', 'Contingência']) {
+        expect(find.text(t), findsNothing, reason: t);
+      }
+    });
+
+    testWidgets('admin vê Usuários e as telas de sistema', (tester) async {
       await _abrir(tester, sessaoAdmin);
 
       expect(find.text('Usuários'), findsOneWidget);
+      for (final t in ['Ramo e módulos', 'Unidades', 'Terminais', 'Auditoria', 'Contingência']) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
     });
   });
 

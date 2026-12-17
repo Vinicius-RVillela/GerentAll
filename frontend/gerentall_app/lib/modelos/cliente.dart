@@ -184,7 +184,7 @@ class ItemDevolvido {
   factory ItemDevolvido.fromJson(Map<String, dynamic> j) => ItemDevolvido(
     produtoCodigo: j['produtoCodigo'] as int,
     produtoNome: j['produtoNome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     quantidade: (j['quantidade'] as num).toDouble(),
     loteCodigo: j['loteCodigo'] as String?,
   );

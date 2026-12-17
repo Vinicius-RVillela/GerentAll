@@ -1,13 +1,55 @@
 import 'fiscal.dart';
 
-enum Unidade implements ValorDaApi {
-  un('UN', 'Unidade'),
-  kg('KG', 'Quilo'),
-  l('L', 'Litro'),
-  cx('CX', 'Caixa'),
-  fd('FD', 'Fardo');
-
+/// Como o produto é vendido e contado (UN, KG, ROLO...). Não é um enum: a
+/// empresa cria as suas (tela Unidades) e a API manda só a sigla. Uma sigla
+/// que o app não conhece continua com a sigla dela; nunca vira UN, senão
+/// salvar o produto trocaria a unidade sem ninguém ver.
+class Unidade implements ValorDaApi {
   const Unidade(this.api, this.rotulo);
+
+  @override
+  final String api;
+  @override
+  final String rotulo;
+
+  static const un = Unidade('UN', 'Unidade');
+  static const kg = Unidade('KG', 'Quilo');
+  static const l = Unidade('L', 'Litro');
+  static const cx = Unidade('CX', 'Caixa');
+  static const fd = Unidade('FD', 'Fardo');
+
+  /// As do sistema que o app já conhece; a lista de verdade vem de
+  /// `GET /api/unidades` (o formulário do produto a carrega).
+  static const values = [un, kg, l, cx, fd];
+
+  /// A unidade da sigla que a API mandou; sigla desconhecida fica como veio.
+  factory Unidade.daApi(Object? sigla) =>
+      daApiOuNula(sigla) ?? (sigla is String && sigla.isNotEmpty ? Unidade(sigla, sigla) : un);
+
+  static Unidade? daApiOuNula(Object? sigla) {
+    if (sigla is! String || sigla.isEmpty) return null;
+    for (final u in values) {
+      if (u.api == sigla) return u;
+    }
+    return Unidade(sigla, sigla);
+  }
+
+  @override
+  bool operator ==(Object other) => other is Unidade && other.api == api;
+
+  @override
+  int get hashCode => api.hashCode;
+
+  @override
+  String toString() => api;
+}
+
+/// Produto tem estoque; serviço é vendido sem estoque (módulo Serviços).
+enum TipoDeItem implements ValorDaApi {
+  produto('Produto', 'Produto'),
+  servico('Servico', 'Serviço');
+
+  const TipoDeItem(this.api, this.rotulo);
   @override
   final String api;
   @override
@@ -177,6 +219,7 @@ class Produto {
     required this.ativo,
     this.preco,
     this.fiscal = const FiscalDoProduto(),
+    this.tipo = TipoDeItem.produto,
   });
 
   final String id;
@@ -208,13 +251,18 @@ class Produto {
 
   final FiscalDoProduto fiscal;
 
+  /// Serviço não tem estoque, lote nem validade.
+  final TipoDeItem tipo;
+
+  bool get ehServico => tipo == TipoDeItem.servico;
+
   factory Produto.fromJson(Map<String, dynamic> j) => Produto(
     id: j['id'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
     descricao: j['descricao'] as String?,
     codigoBarras: j['codigoBarras'] as String?,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     categoriaId: j['categoriaId'] as String?,
     categoriaNome: j['categoriaNome'] as String?,
     fornecedorId: j['fornecedorId'] as String?,
@@ -232,6 +280,7 @@ class Produto {
     fiscal: j['fiscal'] == null
         ? const FiscalDoProduto()
         : FiscalDoProduto.fromJson(j['fiscal'] as Map<String, dynamic>),
+    tipo: deApi(TipoDeItem.values, j['tipo']) ?? TipoDeItem.produto,
   );
 }
 

@@ -1101,9 +1101,42 @@ real nem a janela do PDV (os testes usam o armazenamento em memória).
 **Fica para depois:** "Procurar atualização" do PDV e a versão mínima na tela
 (a API não expõe a mínima; ela só recusa a abertura do caixa) dependem do
 pacote `pdv` assinado, da fase 8. Nome do binário, ícone, atalho e instalador
-também são da fase 8. **7b** (telas de gestão: módulos, unidades, produto ou
-serviço, DRE, fluxo de caixa, operador, fechamentos, auditoria, terminais e
-conferência de contingência) ainda não foi feita.
+também são da fase 8. A **7b** (telas de gestão) está na seção 10.2.
+
+### 10.2 Fase 7b feita: as telas de gestão (17/12/2026)
+
+Tudo no programa **GerentAll** (gestão), sem mudar a API.
+
+| Tela | Onde | Quem |
+|---|---|---|
+| Resultado do mês (DRE) | Relatórios, aba "Resultado do mês" | Gestão |
+| Fluxo de caixa | Relatórios, aba "Fluxo de caixa" (30, 60 ou 90 dias, saldo informado, dia negativo e o que pesa) | Gestão |
+| Operadores | Relatórios, aba "Operadores" (dia, semana ou mês) | Gestão |
+| Fechamentos e 2ª via | Relatórios, aba "Fechamentos" (a via imprime e avisa se o conteúdo não bate com o hash) | Gestão |
+| Ramo e módulos | Menu Sistema; trocar o ramo mostra antes o que liga e desliga; módulo com impedimento fica travado e mostra o motivo | Admin |
+| Unidades | Menu Sistema (as do sistema não mudam; as da empresa têm sigla e casas decimais) | Admin |
+| Terminais | Menu Sistema (código de 6 números que aparece uma vez; revogar pede confirmação) | Admin |
+| Auditoria | Menu Sistema (filtros, páginas, detalhe e "Conferir a cadeia") | Admin |
+| Contingência | Menu Sistema: pendências (Gestão resolve); salvar o pacote da reserva e conferir na principal (Admin) | Gestão e Admin |
+| Produto ou serviço | Cadastro de produto: "Serviço" só aparece com o módulo ligado e esconde o estoque mínimo | Gestão |
+
+**Decisões:**
+
+- **A unidade deixou de ser enum no app.** A API manda só a sigla, e a empresa
+  cria as dela. Uma sigla desconhecida continua com a sigla (antes caía em UN,
+  e salvar o produto trocaria a unidade sem ninguém ver). O cadastro de
+  produto lista as unidades ativas da API (mais a do próprio produto).
+- **Itens novos do menu entram no fim**, com constantes nomeadas; os atalhos
+  do Início dependem da posição.
+- **A conferência da contingência leva o arquivo.** Na reserva, "Salvar pacote
+  desta API" grava o JSON. Na principal, "Conferir pacote…" lê o arquivo, avisa
+  que um backup vem antes e mostra o resultado. A API já ignora o que existe.
+- **Operadores e Fechamentos mostram a mensagem da API** quando o módulo
+  Frente de caixa está desligado; a aba não some.
+
+**Fica para depois:** a conferência ainda não busca o pacote direto da reserva
+(é pelo arquivo); "Procurar atualização" e a versão mínima do PDV, e tudo da
+fase 8, continuam como na 7a.
 
 Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
 

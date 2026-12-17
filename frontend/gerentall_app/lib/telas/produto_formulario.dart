@@ -42,6 +42,14 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
   late final _perda = TextEditingController(text: _valor(widget.produto?.perdaPercentual));
   final _margemDesejada = TextEditingController(text: '20');
   late Unidade _unidade = widget.produto?.unidade ?? Unidade.un;
+  late TipoDeItem _tipo = widget.produto?.tipo ?? TipoDeItem.produto;
+
+  /// As unidades de verdade, da API (as da empresa também). Enquanto não chegam,
+  /// valem as do sistema; a do produto em edição sempre está na lista.
+  List<Unidade> _unidades = List.of(Unidade.values);
+
+  /// O módulo Serviços está ligado: só então o cadastro oferece "Serviço".
+  bool _servicosLigado = false;
   late String? _categoriaId = widget.produto?.categoriaId;
   late String? _fornecedorId = widget.produto?.fornecedorId ?? widget.fornecedorInicial;
   late final _ncm = TextEditingController(
@@ -96,6 +104,7 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
         setState(() => _erro = 'Não deu para carregar categorias e fornecedores.');
       }
     }
+    await _carregarUnidadesEModulos();
     final daLoja = await loja;
     if (daLoja != null && mounted) {
       setState(() {
@@ -104,6 +113,32 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
       });
     }
   }
+
+  /// Unidades ativas (mais a do produto, se foi desativada depois) e se o
+  /// módulo Serviços está ligado. Se a API não respondeu, ficam as do sistema.
+  Future<void> _carregarUnidadesEModulos() async {
+    try {
+      final cadastradas = await widget.api.listarUnidadesCadastradas();
+      final doProduto = widget.produto?.unidade;
+      final lista = [
+        for (final u in cadastradas)
+          if (u.ativa || u.sigla == doProduto?.api) Unidade(u.sigla, u.nome),
+      ];
+      if (lista.isNotEmpty && mounted) setState(() => _unidades = lista);
+    } on Object {
+      // fica a lista do sistema
+    }
+    try {
+      final modulos = await widget.api.listarModulos();
+      if (mounted) setState(() => _servicosLigado = modulos.ligado('Servicos'));
+    } on Object {
+      // sem resposta: o cadastro continua só com produto
+    }
+  }
+
+  /// Serviço não controla estoque. Mostra "Serviço" se o módulo está ligado
+  /// ou se este cadastro já é um serviço (não dá para esconder o que ele é).
+  bool get _oferecerTipo => _servicosLigado || _tipo == TipoDeItem.servico;
 
   double? get _custoLido => lerNumeroBr(_custo.text);
   double? get _vendaLida => lerNumeroBr(_venda.text);
@@ -114,11 +149,12 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
         'descricao': _descricao.text.trim().isEmpty ? null : _descricao.text.trim(),
         'codigoBarras': _ean.text.trim().isEmpty ? null : _ean.text.trim(),
         'unidade': _unidade.api,
+        'tipo': _tipo.api,
         'categoriaId': _categoriaId,
         'fornecedorId': _fornecedorId,
         'precoCusto': _custoLido ?? 0,
         'precoVenda': _vendaLida ?? 0,
-        'estoqueMinimo': lerNumeroBr(_minimo.text) ?? 0,
+        'estoqueMinimo': _tipo == TipoDeItem.servico ? 0 : (lerNumeroBr(_minimo.text) ?? 0),
         'perdaPercentual': _perdaLida,
         'fiscal': FiscalDoProduto(
           ncm: _ncm.text.trim().isEmpty ? null : _ncm.text.trim(),
@@ -228,15 +264,33 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
           ),
         ),
         const SizedBox(height: 12),
-        SegmentedButton<Unidade>(
+        if (_oferecerTipo) ...[
+          SegmentedButton<TipoDeItem>(
+            key: const Key('tipoDoItem'),
+            showSelectedIcon: false,
+            segments: [
+              for (final t in TipoDeItem.values) ButtonSegment(value: t, label: Text(t.rotulo)),
+            ],
+            selected: {_tipo},
+            // Quem já tem venda e estoque não vira serviço aqui: a API recusa e diz o motivo.
+            onSelectionChanged: (s) => setState(() => _tipo = s.first),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Wrap(
           key: const Key('unidade'),
-          showSelectedIcon: false,
-          segments: [
-            for (final u in Unidade.values)
-              ButtonSegment(value: u, label: Text(u.api), tooltip: u.rotulo),
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final u in _unidades.contains(_unidade) ? _unidades : [..._unidades, _unidade])
+              ChoiceChip(
+                key: Key('unidade-${u.api}'),
+                label: Text(u.api),
+                tooltip: u.rotulo,
+                selected: u == _unidade,
+                onSelected: (_) => setState(() => _unidade = u),
+              ),
           ],
-          selected: {_unidade},
-          onSelectionChanged: (s) => setState(() => _unidade = s.first),
         ),
         const SizedBox(height: 4),
         Text(_unidade.rotulo, style: TextStyle(color: cores.textoSuave, fontSize: 12)),
@@ -274,10 +328,11 @@ class _ProdutoFormularioState extends State<ProdutoFormulario> {
                   sufixo: '%', ajuda: 'O que estraga, vence ou quebra.'),
             ),
             const SizedBox(width: 12),
-            Expanded(
-              child: _campoNumero(_minimo, 'Estoque mínimo', 'estoqueMinimo',
-                  sufixo: _unidade.api, ajuda: 'Abaixo disso, entra no alerta.'),
-            ),
+            if (_tipo == TipoDeItem.produto)
+              Expanded(
+                child: _campoNumero(_minimo, 'Estoque mínimo', 'estoqueMinimo',
+                    sufixo: _unidade.api, ajuda: 'Abaixo disso, entra no alerta.'),
+              ),
           ],
         ),
         const SizedBox(height: 20),

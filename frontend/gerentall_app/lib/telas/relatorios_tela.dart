@@ -15,6 +15,7 @@ import '../widgets/grafico_de_barras.dart';
 import 'alerta_de_margem.dart';
 import 'painel_tela.dart';
 import 'relatorios_desperdicio_tela.dart';
+import 'relatorios_gestao.dart';
 
 /// Relatórios de gestão (Gerente e Admin): vendas com curva ABC, margem de
 /// cada produto e o que comprar no mês. Cada aba exporta para planilha (CSV).
@@ -32,7 +33,7 @@ class RelatoriosTela extends StatelessWidget {
     final tema = Theme.of(context);
     final cores = CoresGerentAll.of(context);
     return DefaultTabController(
-      length: 5,
+      length: 9,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
         child: Column(
@@ -53,6 +54,10 @@ class RelatoriosTela extends StatelessWidget {
                 Tab(key: Key('abaCompras'), text: 'Compras do mês'),
                 Tab(key: Key('abaValidade'), text: 'Validade e perdas'),
                 Tab(key: Key('abaFornecedores'), text: 'Preço por fornecedor'),
+                Tab(key: Key('abaResultado'), text: 'Resultado do mês'),
+                Tab(key: Key('abaFluxo'), text: 'Fluxo de caixa'),
+                Tab(key: Key('abaOperadores'), text: 'Operadores'),
+                Tab(key: Key('abaFechamentos'), text: 'Fechamentos'),
               ],
             ),
             const SizedBox(height: 14),
@@ -63,6 +68,10 @@ class RelatoriosTela extends StatelessWidget {
                 _AbaCompras(api: api, aoSessaoExpirar: aoSessaoExpirar),
                 AbaValidadeEPerdas(api: api, aoSessaoExpirar: aoSessaoExpirar, hoje: hoje ?? DateTime.now()),
                 AbaPrecoPorFornecedor(api: api, aoSessaoExpirar: aoSessaoExpirar),
+                AbaResultado(api: api, aoSessaoExpirar: aoSessaoExpirar, hoje: hoje),
+                AbaFluxoDeCaixa(api: api, aoSessaoExpirar: aoSessaoExpirar, hoje: hoje),
+                AbaOperadores(api: api, aoSessaoExpirar: aoSessaoExpirar, hoje: hoje),
+                AbaFechamentos(api: api, aoSessaoExpirar: aoSessaoExpirar, hoje: hoje),
               ]),
             ),
           ],
@@ -83,6 +92,9 @@ mixin Carregavel<W extends StatefulWidget, T> on State<W> {
   Future<T> buscar();
   VoidCallback? get aoSessaoExpirar;
 
+  /// O texto quando a leitura falha sem a API explicar (telas que não são relatório trocam).
+  String get falhaGenerica => 'Não foi possível montar o relatório. A API está atualizada?';
+
   Future<void> carregar() async {
     setState(() {
       carregando = true;
@@ -99,7 +111,7 @@ mixin Carregavel<W extends StatefulWidget, T> on State<W> {
       }
       setState(() => erro = e.mensagem);
     } on Object {
-      if (mounted) setState(() => erro = 'Não foi possível montar o relatório. A API está atualizada?');
+      if (mounted) setState(() => erro = falhaGenerica);
     } finally {
       if (mounted) setState(() => carregando = false);
     }

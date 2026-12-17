@@ -42,7 +42,7 @@ class ProdutoSugerido {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     precoCusto: _n(j['precoCusto']),
     precoVenda: _n(j['precoVenda']),
     comoAchou: j['comoAchou'] as String,
@@ -316,7 +316,7 @@ class ItemDaNota {
     produtoId: j['produtoId'] as String?,
     produtoCodigo: j['produtoCodigo'] as int?,
     produtoNome: j['produtoNome'] as String?,
-    produtoUnidade: deApi(Unidade.values, j['produtoUnidade']),
+    produtoUnidade: Unidade.daApiOuNula(j['produtoUnidade']),
     lote: j['lote'] as String?,
     validade: _data(j['validade']),
   );

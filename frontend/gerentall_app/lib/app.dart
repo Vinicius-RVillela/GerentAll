@@ -8,13 +8,16 @@ import 'modelos/sessao.dart';
 import 'servidores.dart';
 import 'tema.dart';
 import 'telas/aparencia_opcoes.dart';
+import 'telas/auditoria_tela.dart';
 import 'telas/categorias_tela.dart';
 import 'telas/clientes_tela.dart';
 import 'telas/configuracoes_tela.dart';
 import 'telas/contas_a_pagar_tela.dart';
+import 'telas/contingencia_tela.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
+import 'telas/modulos_tela.dart';
 import 'telas/estoque_tela.dart';
 import 'telas/notas_tela.dart';
 import 'telas/painel_tela.dart';
@@ -23,6 +26,8 @@ import 'telas/pedidos_tela.dart';
 import 'telas/produtos_tela.dart';
 import 'telas/relatorios_tela.dart';
 import 'telas/shell_celular.dart';
+import 'telas/terminais_tela.dart';
+import 'telas/unidades_tela.dart';
 import 'telas/usuarios_tela.dart';
 import 'widgets/fundo.dart';
 import 'widgets/leitor_de_codigo.dart';
@@ -273,6 +278,13 @@ const _destinos = [
   _Destino('Contas a pagar', Icons.payments_outlined, Icons.payments, area: 'Gestão', acesso: _Acesso.gestao),
   _Destino('Pedidos de compra', Icons.shopping_cart_outlined, Icons.shopping_cart, area: 'Gestão', acesso: _Acesso.gestao),
   _Destino('Usuários', Icons.group_outlined, Icons.group, area: 'Gestão', acesso: _Acesso.admin),
+  // A 2.0 (7b): o que só o Admin configura, e a conferência da contingência.
+  _Destino('Ramo e módulos', Icons.tune_outlined, Icons.tune, area: 'Sistema', acesso: _Acesso.admin),
+  _Destino('Unidades', Icons.straighten_outlined, Icons.straighten, area: 'Sistema', acesso: _Acesso.admin),
+  _Destino('Terminais', Icons.point_of_sale_outlined, Icons.point_of_sale, area: 'Sistema', acesso: _Acesso.admin),
+  _Destino('Auditoria', Icons.fact_check_outlined, Icons.fact_check, area: 'Sistema', acesso: _Acesso.admin),
+  // Gestão vê e resolve as pendências; só o Admin leva o pacote da reserva para a principal.
+  _Destino('Contingência', Icons.sync_problem_outlined, Icons.sync_problem, area: 'Sistema', acesso: _Acesso.gestao),
 ];
 
 /// Posição da tela de Estoque no menu (os alertas do Início levam para lá).
@@ -286,6 +298,13 @@ const _produtos = 3;
 const _clientes = 4;
 const _notas = 6;
 const _pedidos = 9;
+const _relatorios = 7;
+const _usuarios = 10;
+const _modulos = 11;
+const _unidades = 12;
+const _terminais = 13;
+const _auditoria = 14;
+const _contingencia = 15;
 
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
@@ -337,10 +356,15 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
     _clientes => ClientesTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _estoque => EstoqueTela(api: widget.api, sessao: widget.sessao, aoSessaoExpirar: widget.aoSair),
     _notas => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    7 => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _relatorios => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _contas => ContasAPagarTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _pedidos => PedidosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
-    10 => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _usuarios => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _modulos => ModulosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _unidades => UnidadesTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _terminais => TerminaisTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _auditoria => AuditoriaTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _contingencia => ContingenciaTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 

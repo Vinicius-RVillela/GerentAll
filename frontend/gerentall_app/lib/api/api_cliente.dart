@@ -12,6 +12,7 @@ import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
+import '../modelos/gestao.dart';
 import '../modelos/nota.dart';
 import '../modelos/pdv.dart';
 import '../modelos/pedidos.dart';
@@ -542,6 +543,138 @@ class ApiCliente {
   /// A segunda via do relatório de fechamento de um turno (as linhas de 40 colunas).
   Future<SegundaViaDoFechamento> segundaViaDoFechamento(String sessaoId) async => SegundaViaDoFechamento.fromJson(
       await _enviar('GET', '/api/pdv/sessoes/$sessaoId/relatorio') as Map<String, dynamic>);
+
+  // ---------------------------------------------------- ramo, módulos e unidades
+
+  Future<ModulosDaEmpresa> listarModulos() async =>
+      ModulosDaEmpresa.fromJson(await _enviar('GET', '/api/modulos') as Map<String, dynamic>);
+
+  /// Liga e desliga módulos (só o Admin): código do módulo → ligado.
+  Future<ModulosDaEmpresa> alterarModulos(Map<String, bool> modulos) async => ModulosDaEmpresa.fromJson(
+      await _enviar('PUT', '/api/modulos', corpo: {
+        'modulos': [for (final e in modulos.entries) {'codigo': e.key, 'ativo': e.value}],
+      }) as Map<String, dynamic>);
+
+  Future<PreviaDoRamo> previaDoRamo(RamoDoNegocio ramo) async =>
+      PreviaDoRamo.fromJson(await _enviar('GET', '/api/modulos/ramo/${ramo.api}/previa') as Map<String, dynamic>);
+
+  Future<ModulosDaEmpresa> alterarRamo(RamoDoNegocio ramo, {required bool aplicarPadroes}) async =>
+      ModulosDaEmpresa.fromJson(await _enviar('PUT', '/api/modulos/ramo',
+          corpo: {'ramo': ramo.api, 'aplicarPadroes': aplicarPadroes}) as Map<String, dynamic>);
+
+  Future<List<UnidadeCadastrada>> listarUnidadesCadastradas() async {
+    final lista = await _enviar('GET', '/api/unidades') as List<dynamic>;
+    return lista.map((u) => UnidadeCadastrada.fromJson(u as Map<String, dynamic>)).toList();
+  }
+
+  Future<UnidadeCadastrada> criarUnidade({required String sigla, required String nome, required int casasDecimais}) async =>
+      UnidadeCadastrada.fromJson(await _enviar('POST', '/api/unidades',
+          corpo: {'sigla': sigla, 'nome': nome, 'casasDecimais': casasDecimais}) as Map<String, dynamic>);
+
+  Future<UnidadeCadastrada> alterarUnidade(int id, {required String nome, required int casasDecimais}) async =>
+      UnidadeCadastrada.fromJson(await _enviar('PUT', '/api/unidades/$id',
+          corpo: {'nome': nome, 'casasDecimais': casasDecimais}) as Map<String, dynamic>);
+
+  Future<void> desativarUnidade(int id) => _enviar('POST', '/api/unidades/$id/desativar');
+
+  Future<void> ativarUnidade(int id) => _enviar('POST', '/api/unidades/$id/ativar');
+
+  Future<void> apagarUnidade(int id) => _enviar('DELETE', '/api/unidades/$id');
+
+  // ---------------------------------------------------- terminais do PDV (só o Admin)
+
+  Future<List<TerminalDoPdv>> listarTerminais() async {
+    final lista = await _enviar('GET', '/api/terminais') as List<dynamic>;
+    return lista.map((t) => TerminalDoPdv.fromJson(t as Map<String, dynamic>)).toList();
+  }
+
+  /// O código de 6 números aparece só nesta resposta (vale 10 minutos, uma vez).
+  Future<CodigoDePareamento> gerarCodigoDeTerminal(String nome) async => CodigoDePareamento.fromJson(
+      await _enviar('POST', '/api/terminais/codigos', corpo: {'nome': nome}) as Map<String, dynamic>);
+
+  Future<void> revogarTerminal(String id) => _enviar('DELETE', '/api/terminais/$id');
+
+  // ---------------------------------------------------- auditoria (só o Admin)
+
+  Future<PaginaDaAuditoria> listarAuditoria({
+    DateTime? de,
+    DateTime? ate,
+    String? usuario,
+    String? grupo,
+    String? texto,
+    int pagina = 1,
+    int tamanho = 50,
+  }) async =>
+      PaginaDaAuditoria.fromJson(await _enviar('GET', '/api/auditoria', consulta: {
+        if (de != null) 'de': dataIso(de),
+        if (ate != null) 'ate': dataIso(ate),
+        if (usuario != null && usuario.isNotEmpty) 'usuario': usuario,
+        if (grupo != null && grupo.isNotEmpty) 'grupo': grupo,
+        if (texto != null && texto.trim().isNotEmpty) 'texto': texto.trim(),
+        'pagina': '$pagina',
+        'tamanho': '$tamanho',
+      }) as Map<String, dynamic>);
+
+  /// Refaz a cadeia de hash inteira (RN-5.2).
+  Future<ConferenciaDaAuditoria> conferirAuditoria() async =>
+      ConferenciaDaAuditoria.fromJson(await _enviar('GET', '/api/auditoria/conferencia', tempo: const Duration(minutes: 2))
+          as Map<String, dynamic>);
+
+  // ---------------------------------------------------- resultado, fluxo, operadores e fechamentos
+
+  /// Sem datas: o mês de hoje até hoje.
+  Future<ResultadoDoPeriodo> resultadoDoPeriodo({DateTime? de, DateTime? ate}) async =>
+      ResultadoDoPeriodo.fromJson(await _enviar('GET', '/api/relatorios/resultado', consulta: {
+        if (de != null) 'de': dataIso(de),
+        if (ate != null) 'ate': dataIso(ate),
+      }) as Map<String, dynamic>);
+
+  /// [horizonte]: 30, 60 ou 90 dias de projeção; [saldoInicial] é o que a empresa diz ter hoje.
+  Future<FluxoDeCaixa> fluxoDeCaixa({DateTime? de, DateTime? ate, int? horizonte, double? saldoInicial}) async =>
+      FluxoDeCaixa.fromJson(await _enviar('GET', '/api/relatorios/fluxo-de-caixa', consulta: {
+        if (de != null) 'de': dataIso(de),
+        if (ate != null) 'ate': dataIso(ate),
+        if (horizonte != null) 'horizonte': '$horizonte',
+        if (saldoInicial != null) 'saldoInicial': '$saldoInicial',
+      }) as Map<String, dynamic>);
+
+  Future<RelatorioDosOperadores> relatorioDosOperadores({required PeriodoDoRelatorio periodo, DateTime? data}) async =>
+      RelatorioDosOperadores.fromJson(await _enviar('GET', '/api/relatorios/operadores', consulta: {
+        'periodo': periodo.api,
+        if (data != null) 'data': dataIso(data),
+      }) as Map<String, dynamic>);
+
+  /// Os caixas fechados no período. Sem datas: os últimos 30 dias.
+  Future<List<FechamentoDaLista>> listarFechamentos({DateTime? de, DateTime? ate}) async {
+    final lista = await _enviar('GET', '/api/relatorios/fechamentos', consulta: {
+      if (de != null) 'de': dataIso(de),
+      if (ate != null) 'ate': dataIso(ate),
+    }) as List<dynamic>;
+    return lista.map((f) => FechamentoDaLista.fromJson(f as Map<String, dynamic>)).toList();
+  }
+
+  // ---------------------------------------------------- contingência
+
+  Future<SituacaoDaContingencia> situacaoDaContingencia() async =>
+      SituacaoDaContingencia.fromJson(await _enviar('GET', '/api/contingencia') as Map<String, dynamic>);
+
+  /// Na API reserva: tudo o que ela gravou desde que entrou em contingência (só o Admin).
+  Future<Map<String, dynamic>> exportarContingencia() async =>
+      await _enviar('GET', '/api/contingencia/exportacao', tempo: const Duration(minutes: 2)) as Map<String, dynamic>;
+
+  /// Na principal: confere o pacote da reserva (faz o backup antes; só o Admin).
+  Future<ResultadoDaConferencia> conferirContingencia(Map<String, dynamic> pacote) async =>
+      ResultadoDaConferencia.fromJson(
+          await _enviar('POST', '/api/contingencia/conferir', corpo: pacote, tempo: const Duration(minutes: 10))
+              as Map<String, dynamic>);
+
+  Future<List<PendenciaDaConferencia>> listarPendencias({bool abertas = true}) async {
+    final lista = await _enviar('GET', '/api/contingencia/pendencias', consulta: {'abertas': '$abertas'}) as List<dynamic>;
+    return lista.map((p) => PendenciaDaConferencia.fromJson(p as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> resolverPendencia(int id, {String? observacao}) =>
+      _enviar('POST', '/api/contingencia/pendencias/$id/resolver', corpo: {'observacao': observacao});
 
   // ---------------------------------------------------- usuários (só o Admin)
 

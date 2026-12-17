@@ -23,7 +23,7 @@ class ItemDoCupom {
   factory ItemDoCupom.fromJson(Map<String, dynamic> j) => ItemDoCupom(
     nome: j['nome'] as String,
     quantidade: (j['quantidade'] as num).toDouble(),
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     preco: (j['preco'] as num).toDouble(),
     bruto: (j['bruto'] as num).toDouble(),
     desconto: (j['desconto'] as num).toDouble(),

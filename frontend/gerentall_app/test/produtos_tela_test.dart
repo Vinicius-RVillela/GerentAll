@@ -64,6 +64,11 @@ class _ApiFalsa {
   final pedidos = <({String metodo, Uri url, Map<String, dynamic>? corpo})>[];
   http.Response? respostaDoSalvar;
 
+  /// O que a API devolve para a lista de produtos, as unidades e se o módulo Serviços está ligado.
+  List<Map<String, Object?>> produtos = [_arroz, _queijo];
+  List<Map<String, Object?>>? unidades;
+  bool servicosLigado = false;
+
   late final cliente = MockClient((req) async {
     final corpo = req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>;
     pedidos.add((metodo: req.method, url: req.url, corpo: corpo));
@@ -78,7 +83,17 @@ class _ApiFalsa {
       case ('GET', '/api/categorias'):
         return _json([{'id': 'cat-1', 'nome': 'Mercearia', 'ativo': true}]);
       case ('GET', '/api/produtos'):
-        return _json([_arroz, _queijo]);
+        return _json(produtos);
+      case ('GET', '/api/unidades'):
+        return unidades == null ? http.Response('', 404) : _json(unidades);
+      case ('GET', '/api/modulos'):
+        return _json({
+          'ramo': 'Mercado', 'nomeDoRamo': 'Mercado',
+          'modulos': [
+            {'codigo': 'Servicos', 'nome': 'Serviços', 'descricao': '', 'ativo': servicosLigado, 'ligadoNoRamo': false,
+             'impedimento': null},
+          ],
+        });
       case ('POST', '/api/produtos'):
         return respostaDoSalvar ?? _json({..._arroz, 'codigo': 13}, status: 201);
       case ('PUT', _):
@@ -98,11 +113,12 @@ class _ApiFalsa {
       pedidos.where((p) => p.metodo == metodo && p.url.path == caminho);
 }
 
-Future<_ApiFalsa> _abrirProdutos(WidgetTester tester) async {
+Future<_ApiFalsa> _abrirProdutos(WidgetTester tester, {void Function(_ApiFalsa)? preparar}) async {
   tester.view.physicalSize = const Size(1440, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final api = _ApiFalsa();
+  preparar?.call(api);
   await tester.pumpWidget(GerentAllApp(
     api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
     relogioAoVivo: false,
@@ -290,6 +306,58 @@ void main() {
     for (final u in ['UN', 'KG', 'L', 'CX', 'FD']) {
       expect(find.descendant(of: find.byKey(const Key('unidade')), matching: find.text(u)), findsOneWidget);
     }
+  });
+
+  testWidgets('unidade da empresa (ROLO) vem da API e o produto que a usa é salvo sem trocar para UN', (tester) async {
+    final fita = {..._arroz, 'nome': 'Fita isolante', 'unidade': 'ROLO'};
+    await _abrirProdutos(tester, preparar: (a) {
+      a.produtos = [fita];
+      a.unidades = [
+        {'id': 1, 'sigla': 'UN', 'nome': 'Unidade', 'casasDecimais': 0, 'ativa': true, 'doSistema': true, 'produtosUsando': 0},
+        {'id': 50, 'sigla': 'ROLO', 'nome': 'Rolo', 'casasDecimais': 0, 'ativa': true, 'doSistema': false, 'produtosUsando': 1},
+        {'id': 51, 'sigla': 'VELHA', 'nome': 'Velha', 'casasDecimais': 0, 'ativa': false, 'doSistema': false, 'produtosUsando': 0},
+      ];
+    }).then((api) async {
+      await tester.tap(find.text('Fita isolante'));
+      await tester.pumpAndSettle();
+
+      // A da empresa aparece; a desativada não (produto novo não deve usá-la).
+      expect(find.byKey(const Key('unidade-ROLO')), findsOneWidget);
+      expect(find.byKey(const Key('unidade-VELHA')), findsNothing);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('unidade-ROLO'))).selected, isTrue);
+
+      await tester.tap(find.byKey(const Key('salvarProduto')));
+      await tester.pumpAndSettle();
+      expect(api.pedidos.where((p) => p.metodo == 'PUT').single.corpo!['unidade'], 'ROLO');
+    });
+  });
+
+  testWidgets('API de unidades fora do ar: o cadastro continua com as unidades do sistema', (tester) async {
+    await _abrirProdutos(tester);
+    await tester.tap(find.byKey(const Key('novoProduto')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('unidade-KG')), findsOneWidget);
+    expect(find.byKey(const Key('tipoDoItem')), findsNothing); // módulo Serviços fora: só produto
+  });
+
+  testWidgets('Serviço: só aparece com o módulo ligado, não pede estoque mínimo e vai com tipo Servico', (tester) async {
+    final api = await _abrirProdutos(tester, preparar: (a) => a.servicosLigado = true);
+    await tester.tap(find.byKey(const Key('novoProduto')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('estoqueMinimo')), findsOneWidget);
+    await tester.tap(find.text('Serviço'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('estoqueMinimo')), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('nomeProduto')), 'Instalação');
+    await tester.enterText(find.byKey(const Key('venda')), '150');
+    await tester.tap(find.byKey(const Key('salvarProduto')));
+    await tester.pumpAndSettle();
+
+    final enviado = api.de('POST', '/api/produtos').single.corpo!;
+    expect(enviado['tipo'], 'Servico');
+    expect(enviado['estoqueMinimo'], 0);
   });
 
   testWidgets('histórico do produto: o que mudou e quem mudou', (tester) async {

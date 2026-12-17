@@ -1,4 +1,3 @@
-import 'fiscal.dart';
 import 'produto.dart';
 
 double _n(Object? v) => (v as num).toDouble();
@@ -107,7 +106,7 @@ class ProdutoVendido {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     quantidade: _n(j['quantidade']),
     faturamento: _n(j['faturamento']),
   );
@@ -164,7 +163,7 @@ class AlertaDeMinimo {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     saldo: _n(j['saldo']),
     estoqueMinimo: _n(j['estoqueMinimo']),
     zerado: j['zerado'] as bool? ?? false,
@@ -281,7 +280,7 @@ class ProdutoNaCurva {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     quantidade: _n(j['quantidade']),
     faturamento: _n(j['faturamento']),
     participacaoPercentual: _n(j['participacaoPercentual']),
@@ -383,7 +382,7 @@ class ProjecaoDoProduto {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     mes: _dia(j['mes']),
     quantidadeMes1: _n(j['quantidadeMes1']),
     quantidadeMes2: _n(j['quantidadeMes2']),
@@ -479,7 +478,7 @@ class LoteParaPromocao {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     lote: j['lote'] as String?,
     validade: _dia(j['validade']),
     diasParaVencer: j['diasParaVencer'] as int,
@@ -571,7 +570,7 @@ class ProdutoComPerda {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     quantidade: _n(j['quantidade']),
     valor: _n(j['valor']),
     ocorrencias: j['ocorrencias'] as int? ?? 1,
@@ -658,7 +657,7 @@ class ComparacaoDeFornecedores {
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
     nome: j['nome'] as String,
-    unidade: deApi(Unidade.values, j['unidade']) ?? Unidade.un,
+    unidade: Unidade.daApi(j['unidade']),
     fornecedorDaUltimaCompra: j['fornecedorDaUltimaCompra'] as String,
     ultimoCusto: _n(j['ultimoCusto']),
     melhorFornecedor: j['melhorFornecedor'] as String,
