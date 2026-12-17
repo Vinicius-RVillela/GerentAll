@@ -69,7 +69,7 @@ const mapaDeTeclas = [
   ]),
   GrupoDeTeclas('Em breve', [
     TeclaDoCaixa('Ctrl + E', 'Emitir a NFC-e com o CPF na nota', emBreve: true),
-    TeclaDoCaixa('Ctrl + K', 'Vender fiado (contas a receber)', emBreve: true),
+    TeclaDoCaixa('Ctrl + K', 'Vender fiado (contas a receber, na versão 2.5)', emBreve: true),
     TeclaDoCaixa('Ctrl + P', 'Ler o peso da balança', emBreve: true),
   ]),
 ];

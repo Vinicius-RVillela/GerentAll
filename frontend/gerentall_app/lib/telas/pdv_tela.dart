@@ -676,7 +676,7 @@ class _PdvTelaState extends State<PdvTela> {
       LogicalKeyboardKey.keyL when ctrl => _alternarConferencia,
       LogicalKeyboardKey.escape when campoVazio && _conferencia => _alternarConferencia,
       LogicalKeyboardKey.keyE when ctrl => () => _avisar('A NFC-e ainda não é emitida pelo caixa (Ctrl+E chega numa próxima versão).', _Aviso.info),
-      LogicalKeyboardKey.keyK when ctrl => () => _avisar('Venda fiado (Ctrl+K) chega numa próxima versão.', _Aviso.info),
+      LogicalKeyboardKey.keyK when ctrl => () => _avisar('Venda fiado (Ctrl+K) chega na versão 2.5.', _Aviso.info),
       LogicalKeyboardKey.keyP when ctrl => () => _avisar('Leitura da balança (Ctrl+P) chega numa próxima versão.', _Aviso.info),
       // Esc volta: apaga o que foi digitado (nunca sai do caixa sem querer).
       LogicalKeyboardKey.escape when !campoVazio => _entrada.clear,

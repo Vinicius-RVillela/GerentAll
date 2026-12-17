@@ -81,7 +81,7 @@ public class ModulosAtivos(IModuloRepositorio repositorio, CacheDeModulos cache)
             return guardados;
         var linhas = await repositorio.ListarAsync(ct);
         var estados = Enum.GetValues<Modulo>().ToDictionary(
-            m => m, m => linhas.FirstOrDefault(l => l.Codigo == m)?.Ativo ?? LigadoSemLinha(m));
+            m => m, m => PadroesDoRamo.Disponivel(m) && (linhas.FirstOrDefault(l => l.Codigo == m)?.Ativo ?? LigadoSemLinha(m)));
         cache.Guardar(estados);
         return estados;
     }
@@ -90,7 +90,7 @@ public class ModulosAtivos(IModuloRepositorio repositorio, CacheDeModulos cache)
     /// Sem linha no banco, o módulo fica como era na 1.0: tudo ligado, menos
     /// Serviços, que não existia. Quem atualiza vê o sistema igual a antes.
     /// </summary>
-    public static bool LigadoSemLinha(Modulo modulo) => modulo != Modulo.Servicos;
+    public static bool LigadoSemLinha(Modulo modulo) => modulo != Modulo.Servicos && PadroesDoRamo.Disponivel(modulo);
 }
 
 /// <summary>Ramo do negócio e módulos ligados (tela Configurações › Empresa e módulos).</summary>
@@ -106,7 +106,7 @@ public class ModulosService(
         var ramo = (await lojas.BuscarAsync(ct))?.Ramo ?? RamoDoNegocio.Mercado;
         var estados = await Estados(ct);
         var lista = new List<ModuloDto>();
-        foreach (var m in Enum.GetValues<Modulo>())
+        foreach (var m in PadroesDoRamo.DestaVersao)
             lista.Add(Dto(m, estados[m], ramo, estados[m] ? await Impedimento(m, ct) : null));
         return new ModulosDto(ramo, PadroesDoRamo.Nome(ramo), lista);
     }
@@ -119,6 +119,9 @@ public class ModulosService(
         foreach (var m in dados.Modulos)
             if (!Enum.IsDefined(m.Codigo))
                 throw new ArgumentException("Módulo inválido.", "modulos");
+        foreach (var m in dados.Modulos)
+            if (PadroesDoRamo.VersaoEmQueChega(m.Codigo) is { } versao)
+                throw new ArgumentException($"{PadroesDoRamo.Nome(m.Codigo)} chega na versão {versao}.", "modulos");
         if (dados.Modulos.DistinctBy(m => m.Codigo).Count() != dados.Modulos.Count)
             throw new ArgumentException("Cada módulo só pode aparecer uma vez.", "modulos");
 
@@ -133,7 +136,7 @@ public class ModulosService(
         var estados = await Estados(ct);
         var ligar = new List<ModuloDto>();
         var desligar = new List<ModuloDto>();
-        foreach (var m in Enum.GetValues<Modulo>())
+        foreach (var m in PadroesDoRamo.DestaVersao)
         {
             var padrao = PadroesDoRamo.Liga(ramo, m);
             if (padrao && !estados[m])
@@ -156,7 +159,7 @@ public class ModulosService(
         if (dados.AplicarPadroes)
         {
             var estados = await Estados(ct);
-            var mudancas = Enum.GetValues<Modulo>()
+            var mudancas = PadroesDoRamo.DestaVersao
                 .Where(m => PadroesDoRamo.Liga(dados.Ramo, m) != estados[m])
                 .Select(m => new ModuloAlterado(m, PadroesDoRamo.Liga(dados.Ramo, m)))
                 .ToList();

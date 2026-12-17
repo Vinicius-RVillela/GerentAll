@@ -51,8 +51,27 @@ public static class PadroesDoRamo
         [RamoDoNegocio.Outro] = [Modulo.NfeEntrada, Modulo.Pdv, Modulo.Servicos],
     };
 
-    /// <summary>Se o módulo vem ligado no ramo.</summary>
-    public static bool Liga(RamoDoNegocio ramo, Modulo modulo) => Ligados[Conferir(ramo)].Contains(modulo);
+    /// <summary>
+    /// Módulos que já têm lugar no banco e na tabela dos ramos, mas só chegam
+    /// numa versão futura: não aparecem, não ligam e ficam sempre desligados.
+    /// </summary>
+    private static readonly Dictionary<Modulo, string> ChegamDepois = new()
+    {
+        [Modulo.Fiado] = "2.5",
+    };
+
+    /// <summary>Se o módulo já existe nesta versão do programa.</summary>
+    public static bool Disponivel(Modulo modulo) => !ChegamDepois.ContainsKey(modulo);
+
+    /// <summary>A versão em que o módulo chega (null se já está disponível).</summary>
+    public static string? VersaoEmQueChega(Modulo modulo) => ChegamDepois.GetValueOrDefault(modulo);
+
+    /// <summary>Os módulos desta versão, na ordem do enum.</summary>
+    public static IEnumerable<Modulo> DestaVersao => Enum.GetValues<Modulo>().Where(Disponivel);
+
+    /// <summary>Se o módulo vem ligado no ramo (um módulo que ainda não chegou nunca vem).</summary>
+    public static bool Liga(RamoDoNegocio ramo, Modulo modulo) =>
+        Ligados[Conferir(ramo)].Contains(modulo) && Disponivel(modulo);
 
     public static RamoDoNegocio Conferir(RamoDoNegocio ramo) =>
         Enum.IsDefined(ramo) ? ramo : throw new ArgumentException("Ramo do negócio inválido.", nameof(ramo));

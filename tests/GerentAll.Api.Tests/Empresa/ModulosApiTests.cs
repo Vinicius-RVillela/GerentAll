@@ -21,7 +21,7 @@ public class ModulosApiTests : IDisposable
     private readonly HttpClient _gerente;
     private readonly ModuloRepositorioEmMemoria _modulos = new();
     private readonly LojaRepositorioEmMemoria _lojas = new();
-    private readonly ImpedimentoFalso _fiado = new(Modulo.Fiado);
+    private readonly ImpedimentoFalso _balanca = new(Modulo.Balanca);
 
     public ModulosApiTests()
     {
@@ -29,7 +29,7 @@ public class ModulosApiTests : IDisposable
         {
             s.AddSingleton<IModuloRepositorio>(_modulos);
             s.AddSingleton<ILojaRepositorio>(_lojas);
-            s.AddSingleton<IImpedimentoDeDesligar>(_fiado);
+            s.AddSingleton<IImpedimentoDeDesligar>(_balanca);
         }));
         _admin = _app.CreateClient();
         _admin.DefaultRequestHeaders.Authorization = ApiFactory.CabecalhoDeAdmin(_app.Services);
@@ -59,7 +59,7 @@ public class ModulosApiTests : IDisposable
         var lista = await Listar();
 
         Assert.Equal(RamoDoNegocio.Mercado, lista.Ramo);
-        Assert.Equal(Enum.GetValues<Modulo>().Length, lista.Modulos.Count);
+        Assert.Equal(Enum.GetValues<Modulo>().Length - 1, lista.Modulos.Count);   // o fiado chega na 2.5
         Assert.All(lista.Modulos, m => Assert.Equal(m.Codigo != Modulo.Servicos, m.Ativo));
         Assert.False(lista.Modulos.Single(m => m.Codigo == Modulo.Servicos).LigadoNoRamo);
     }
@@ -103,16 +103,35 @@ public class ModulosApiTests : IDisposable
     [Fact]
     public async Task Modulo_com_impedimento_nao_desliga_e_nada_muda()
     {
-        _fiado.Motivo = "há R$ 2.310,40 em contas a receber em aberto.";
+        _balanca.Motivo = "há uma etiqueta de balança na venda em andamento.";
 
         var lista = await Listar();
-        Assert.Equal(_fiado.Motivo, lista.Modulos.Single(m => m.Codigo == Modulo.Fiado).Impedimento);
+        Assert.Equal(_balanca.Motivo, lista.Modulos.Single(m => m.Codigo == Modulo.Balanca).Impedimento);
 
-        var r = await Alterar(new ModuloAlterado(Modulo.Balanca, false), new ModuloAlterado(Modulo.Fiado, false));
+        var r = await Alterar(new ModuloAlterado(Modulo.ValidadeLote, false), new ModuloAlterado(Modulo.Balanca, false));
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.Equal("Fiado e contas a receber não pode ser desligado: há R$ 2.310,40 em contas a receber em aberto.",
+        Assert.Equal("Balança não pode ser desligado: há uma etiqueta de balança na venda em andamento.",
             await Detalhe(r));
-        Assert.Empty(_modulos.Linhas);   // nem a balança mudou
+        Assert.Empty(_modulos.Linhas);   // nem a validade mudou
+    }
+
+    [Fact]
+    public async Task Fiado_so_chega_na_2_5_nao_aparece_nem_liga()
+    {
+        _lojas.Loja = new Loja("Mercearia do Zé");
+
+        Assert.DoesNotContain((await Listar()).Modulos, m => m.Codigo == Modulo.Fiado);
+
+        var r = await Alterar(new ModuloAlterado(Modulo.Fiado, true));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal("Fiado e contas a receber chega na versão 2.5.", await Detalhe(r));
+        Assert.Empty(_modulos.Linhas);
+
+        // Aplicar os padrões do ramo (Mercado traz o fiado na tabela do plano) também não liga.
+        var aplicando = (await (await _admin.PutAsJsonAsync("/api/modulos/ramo",
+            new AlterarRamoRequest(RamoDoNegocio.Mercado, true))).Content.ReadFromJsonAsync<ModulosDto>())!;
+        Assert.DoesNotContain(aplicando.Modulos, m => m.Codigo == Modulo.Fiado);
+        Assert.DoesNotContain(_modulos.Linhas, l => l.Codigo == Modulo.Fiado);
     }
 
     [Fact]
@@ -172,7 +191,7 @@ public class ModulosApiTests : IDisposable
     public async Task Ramo_com_padrao_impedido_nao_troca_nada()
     {
         _lojas.Loja = new Loja("Farmácia Central");
-        _fiado.Motivo = "há contas em aberto.";
+        _balanca.Motivo = "há produtos pesados em uso.";
 
         var r = await _admin.PutAsJsonAsync("/api/modulos/ramo", new AlterarRamoRequest(RamoDoNegocio.Farmacia, true));
 

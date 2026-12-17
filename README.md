@@ -763,11 +763,12 @@ e use **Testar conexão**. O endereço fica salvo só no seu computador.
 - **NFC-e no PDV:** a frente de caixa já registra as vendas (botão PDV na tela
   de login, com o código do Operador), com desconto no item e na venda, sangria,
   suprimento, venda em espera e cupom não fiscal; falta emitir a NFC-e, o
-  fiado e a balança (as teclas já estão reservadas na ajuda F1, em "Em breve").
+  fiado (versão 2.5) e a balança (as teclas já estão reservadas na ajuda F1, em
+  "Em breve").
 
 ### Próximos passos
 
-- Fiado / contas a receber dos clientes.
+- Fiado / contas a receber dos clientes, na versão 2.5.
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
 - Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.
 - App para iPhone: o código do coletor serve, mas o projeto iOS ainda não foi criado.

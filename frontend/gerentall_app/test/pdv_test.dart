@@ -265,7 +265,7 @@ void main() {
 
       await _tecla(tester, LogicalKeyboardKey.f1);
       expect(find.text('Teclas do caixa'), findsOneWidget);
-      expect(find.text('Vender fiado (contas a receber)'), findsOneWidget);
+      expect(find.text('Vender fiado (contas a receber, na versão 2.5)'), findsOneWidget);
       await _tecla(tester, LogicalKeyboardKey.escape);
 
       // Com venda em andamento a seta não sai.

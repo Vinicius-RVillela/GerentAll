@@ -29,6 +29,17 @@ public class RamoEModulosTests
     }
 
     [Fact]
+    public void Fiado_fica_para_a_2_5_e_nenhum_ramo_liga()
+    {
+        Assert.False(PadroesDoRamo.Disponivel(Modulo.Fiado));
+        Assert.Equal("2.5", PadroesDoRamo.VersaoEmQueChega(Modulo.Fiado));
+        Assert.DoesNotContain(Modulo.Fiado, PadroesDoRamo.DestaVersao);
+        Assert.Null(PadroesDoRamo.VersaoEmQueChega(Modulo.Pdv));
+        foreach (var ramo in Enum.GetValues<RamoDoNegocio>())
+            Assert.False(PadroesDoRamo.Liga(ramo, Modulo.Fiado));
+    }
+
+    [Fact]
     public void Ramo_invalido_e_recusado()
     {
         var loja = new Loja("Empresa");

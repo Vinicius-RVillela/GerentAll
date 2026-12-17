@@ -12,7 +12,7 @@
 3. [Decisões tomadas](#3-decisões-tomadas)
 4. [Fase 1: renomeação](#4-fase-1-renomeação-feita)
 5. [Fase 2: GerentAll para qualquer negócio](#5-fase-2-gerentall-para-qualquer-negócio-feita)
-6. [Fase 3: contas a receber e fiado](#6-fase-3-contas-a-receber-e-fiado)
+6. [Fase 3: contas a receber e fiado (vai para a 2.5)](#6-fase-3-contas-a-receber-e-fiado-vai-para-a-25)
 7. [Fase 4: fluxo de caixa, resultado e relatório do operador](#7-fase-4-fluxo-de-caixa-resultado-e-relatório-do-operador)
 8. [Fase 5: auditoria](#8-fase-5-auditoria)
 9. [Fase 6: PDV como programa separado, API reserva e conferência](#9-fase-6-pdv-como-programa-separado-api-reserva-e-conferência)
@@ -36,8 +36,8 @@ A 2.0 tem três metas:
    farmácia, lanchonete, prestador de serviço ou distribuidora. Cada um liga
    só o que usa, sem perder as regras que protegem os dados.
 2. **Fechar o ciclo financeiro:** a 1.0 sabe o que a empresa deve pagar. A 2.0
-   também sabe o que ela tem a receber (fiado) e quanto ela realmente ganhou
-   no mês, por caixa e por operador.
+   também sabe quanto ela realmente ganhou no mês, por caixa e por operador.
+   O que ela tem a receber (fiado) chega na **2.5** (seção 6).
 3. **Separar o caixa do escritório:** o PDV passa a ser um programa próprio,
    instalado só nos computadores de caixa. Ele continua vendendo quando a API
    principal cai, porque troca para uma API reserva.
@@ -53,8 +53,8 @@ A 2.0 tem três metas:
 | Unidades | UN, KG, CX, L, FD fixas | Unidades do sistema mais as criadas pela empresa, com casas decimais próprias |
 | Validade e lote | Sempre ligados | Módulo que liga e desliga, conforme o ramo |
 | Balança, NF-e de entrada, coletor | Sempre visíveis | Módulos que ligam e desligam |
-| Formas de pagamento no PDV | Dinheiro, Pix, Débito, Crédito, Vale | Mais **Fiado**, para cliente com crédito |
-| Contas a receber | Não existem | Fiado, lançamentos manuais, recebimento parcial, multa e juros |
+| Formas de pagamento no PDV | Dinheiro, Pix, Débito, Crédito, Vale | As mesmas. O **Fiado** chega na 2.5 |
+| Contas a receber | Não existem | Ficam para a 2.5: fiado, lançamentos manuais, recebimento parcial, multa e juros |
 | Financeiro | Contas a pagar | Fluxo de caixa realizado e projetado e resultado do mês (DRE gerencial) |
 | Relatório do operador | Não existe | Por dia, semana e mês, mais o relatório de fechamento impresso |
 | Auditoria | Espalhada (livro-razão, histórico de preço, acessos) | Uma linha do tempo única, à prova de adulteração |
@@ -73,7 +73,7 @@ mensagem de entrega e no README da 2.0).
 |---|---|---|---|
 | D1 | Queda da API | **Só API reserva**, sem modo offline no caixa | Se a principal e a reserva caírem juntas, o caixa para. Em troca, não há venda sem estoque conferido. |
 | D2 | Reformulação | **Produto e código** | Projetos `GerentAll.*`. O banco continua `gerentall` e quem tem a 1.0 instalada atualiza normalmente. |
-| D3 | Fiado | **Forma "Fiado" no PDV** | Exige cliente identificado e crédito disponível. Gera a conta a receber na mesma transação da venda. |
+| D3 | Fiado | **Forma "Fiado" no PDV, na versão 2.5** | Exige cliente identificado e crédito disponível. Gera a conta a receber na mesma transação da venda. Sai da 2.0 para ela ficar menor e chegar antes. |
 | D4 | Relatório do operador | **Tela no gerenciamento e impressão no fechamento** | O fechamento gera uma "fotografia" que não muda depois e pode ser reimpressa como 2ª via. |
 
 ---
@@ -109,7 +109,7 @@ Em `loja_config`, o campo `nome_loja` passa a se chamar "nome da empresa" e
 entra o campo `ramo`, com os ramos da tabela abaixo. O ramo só define os
 **padrões** na instalação. Tudo continua editável depois.
 
-| Ramo | Validade e lote | Balança | NF-e de entrada | Coletor | Fiado | Serviços |
+| Ramo | Validade e lote | Balança | NF-e de entrada | Coletor | Fiado (2.5) | Serviços |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Mercado ou mercearia | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Loja de varejo (roupa, calçado, utilidades) | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ |
@@ -137,13 +137,19 @@ estes códigos: `VALIDADE_LOTE`, `BALANCA`, `NFE_ENTRADA`, `COLETOR`, `PDV`,
 **Regras**
 - **RN-2.3:** desligar um módulo **nunca apaga dados**. Ele some das telas, e
   as rotas da API respondem `403` com uma mensagem clara, por exemplo "O
-  módulo Fiado está desligado nas configurações".
+  módulo Balança está desligado nas configurações".
 - **RN-2.4:** com `VALIDADE_LOTE` desligado, o estoque continua organizado por
   lote por dentro. Cada entrada vira um lote sem validade, e a baixa segue a
   ordem em que os lotes entraram (FIFO). Assim, religar o módulo não exige
   migrar dados.
 - **RN-2.5:** `FIADO` não pode ser desligado enquanto houver conta a receber
   em aberto. Isso evita uma dívida que ninguém mais vê.
+- **RN-2.5a (2.0):** o código `FIADO` já existe no banco e na coluna da tabela
+  acima, mas na 2.0 o módulo **não aparece, não liga e fica sempre
+  desligado**, mesmo que o ramo o traga ou que exista uma linha ativa no
+  banco. Pedir para ligá-lo responde "Fiado e contas a receber chega na versão
+  2.5.". No PDV, o Ctrl+K avisa o mesmo. Na 2.5 basta tirar o módulo da lista
+  dos que chegam depois (`PadroesDoRamo.ChegamDepois`).
 - **RN-2.6:** `PDV` desligado recusa o login por código do operador e a
   abertura de caixa. As vendas antigas continuam nos relatórios.
 - **RN-2.7:** toda mudança de módulo é registrada na auditoria (Fase 5).
@@ -210,7 +216,14 @@ nenhum lote.
 
 ---
 
-## 6. Fase 3: contas a receber e fiado
+## 6. Fase 3: contas a receber e fiado (vai para a 2.5)
+
+> **Situação:** decidido em 16/12/2026 que o fiado entra na **versão 2.5**, não
+> na 2.0. As regras abaixo continuam valendo como plano da 2.5. Na 2.0 só fica
+> o lugar reservado: o código `FIADO` na tabela `modulo`, escondido e sempre
+> desligado (RN-2.5a), e o Ctrl+K do PDV avisando que chega na 2.5. Os
+> relatórios da fase 4 saem sem as linhas de fiado e ganham essas linhas na
+> 2.5.
 
 ### 6.1 Dados novos
 
@@ -311,7 +324,7 @@ batem com o exemplo 3 e a suspensão automática entra e sai sozinha.
 
 ### 7.1 Dois regimes, duas perguntas
 
-| Relatório | Pergunta | Regime | Quando a venda no fiado conta |
+| Relatório | Pergunta | Regime | Quando a venda no fiado conta (a partir da 2.5) |
 |---|---|---|---|
 | **Resultado (DRE gerencial)** | "Ganhei dinheiro no mês?" | Competência | Na data da venda |
 | **Fluxo de caixa** | "Vou ter dinheiro para pagar as contas?" | Caixa | Na data do recebimento |
@@ -357,11 +370,11 @@ sessão em que foi feita.
 |---|---|
 | Vendas e ticket médio | Vendas finalizadas, total ÷ quantidade |
 | Itens por venda | Média de itens por cupom |
-| Por forma de pagamento | Dinheiro, Pix, Débito, Crédito, Vale, Fiado |
+| Por forma de pagamento | Dinheiro, Pix, Débito, Crédito, Vale (Fiado a partir da 2.5) |
 | Descontos | Separados por item, cliente e venda, com **quem autorizou** |
 | Cancelamentos | Itens cancelados e vendas canceladas (quantidade e R$) |
 | Sangrias e suprimentos | Quantidade e R$ |
-| Fiado concedido e recebido | R$ |
+| Fiado concedido e recebido | R$ (a partir da 2.5) |
 | Diferença de caixa | Contado − esperado, somado por sessão |
 
 - **RN-4.5:** a semana vai de segunda a domingo e o mês é o do calendário,
@@ -380,6 +393,8 @@ sessão em que foi feita.
   dia. O estorno aparece no relatório do período, não no do fechamento.
 - **RN-4.9:** a reimpressão sai com "2ª VIA" e a data em que foi reimpressa.
 - **RN-4.10:** é impresso em 40 colunas, na mesma impressora do cupom.
+- Na 2.0 o exemplo abaixo sai sem as linhas "Fiado" e "Recebimentos de
+  fiado"; elas entram na 2.5.
 
 ```
 ========================================
@@ -430,7 +445,7 @@ Nova tabela `auditoria`, só de inclusão: `quando`, `usuario_id`, `origem`
 | Preços e produtos | Preço de venda, custo, tipo, unidade, ativação |
 | Estoque | Ajuste, perda, inventário |
 | Caixa | Abertura, fechamento com diferença, sangria, suprimento, cancelamento |
-| Descontos e crédito | Descontos autorizados, fiado acima do limite, dispensa de multa e juros, estorno |
+| Descontos e crédito | Descontos autorizados e estorno (fiado acima do limite e dispensa de multa e juros entram na 2.5) |
 | Pessoas | Usuários (criar, perfil, senha redefinida), bloqueio de cliente |
 | Sistema | Módulos, ramo, backup, restauração, atualização, troca para a API reserva |
 
@@ -524,7 +539,7 @@ O menu abre com a senha do Gerente ou do Admin. Ele tem:
 |---|---|
 | Venda nova na reserva | Importa, com o número da contingência |
 | Estoque ficaria negativo na principal | Importa a venda e abre uma pendência de ajuste de estoque |
-| Fiado acima do limite (outro caixa vendeu na principal) | Importa e abre uma pendência para o Gerente |
+| Fiado acima do limite, a partir da 2.5 (outro caixa vendeu na principal) | Importa e abre uma pendência para o Gerente |
 | Preço diferente entre os dois bancos | Mantém o preço **praticado** na venda (é o que o cliente pagou) e registra |
 | Mesma chave de idempotência com conteúdo diferente | **Não importa** e abre uma pendência crítica |
 
@@ -543,8 +558,11 @@ corretas.
 
 | Programa | Telas novas ou mudadas |
 |---|---|
-| **GerentAll (gestão)** | Ramo e módulos, Unidades, cadastro de Produto ou Serviço, Contas a receber, Crédito do cliente, Resultado (DRE), Fluxo de caixa, Relatório por operador, Fechamentos (com reimpressão), Auditoria, Terminais (pareamento) e Conferência de contingência |
-| **GerentAll PDV** | Tela de entrada por código (já existe, agora no programa próprio), forma Fiado, recebimento de fiado no caixa, faixa de API reserva, relatório de fechamento impresso e menu de configuração |
+| **GerentAll (gestão)** | Ramo e módulos, Unidades, cadastro de Produto ou Serviço, Resultado (DRE), Fluxo de caixa, Relatório por operador, Fechamentos (com reimpressão), Auditoria, Terminais (pareamento) e Conferência de contingência |
+| **GerentAll PDV** | Tela de entrada por código (já existe, agora no programa próprio), faixa de API reserva, relatório de fechamento impresso e menu de configuração |
+
+Contas a receber, Crédito do cliente, a forma Fiado e o recebimento de fiado
+no caixa ficam para a 2.5.
 
 Os padrões de tela da 1.0 continuam: no PDV, Enter confirma e Esc volta.
 
@@ -657,6 +675,7 @@ da publicação.
 ## 12. Fora do escopo da 2.0
 
 - Modo offline no PDV (D1).
+- Fiado e contas a receber: vão para a **2.5** (seção 6).
 - Grade de tamanho e cor para confecção.
 - Comandas e mesas para restaurante.
 - Várias lojas ou filiais num só banco.
@@ -670,7 +689,7 @@ da publicação.
 |---|---|
 | A renomeação quebrar instalações 1.x | Atualizador compatível com as duas DLLs (feito e testado) |
 | Divergência no modo B | Idempotência, numeração própria, cadastros congelados, pendências e backup antes de conferir |
-| Fiado virar dívida esquecida | Limite, suspensão automática, módulo que não desliga com saldo em aberto |
+| Fiado virar dívida esquecida (2.5) | Limite, suspensão automática, módulo que não desliga com saldo em aberto |
 | Relatório de fechamento contestado | Fotografia com hash, reimpressão marcada como 2ª via |
 | Auditoria adulterada | Tabela só de inclusão, com gatilhos e cadeia de hash |
 | Excesso de opções assustar o pequeno comerciante | O ramo escolhe os padrões e as opções avançadas ficam recolhidas |
