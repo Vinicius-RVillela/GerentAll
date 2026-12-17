@@ -124,8 +124,8 @@ BEGIN
     SELECT preco_venda INTO v_preco FROM produto WHERE id = p_produto;
     SET v_total = ROUND(p_qtd * v_preco, 2);
 
-    INSERT INTO venda (id, sessao_caixa_id, usuario_id, status, subtotal, iniciada_em, finalizada_em)
-    VALUES (v_venda, p_sessao, @u_operador, 'FINALIZADA', v_total, p_quando, p_quando);
+    INSERT INTO venda (id, numero, sessao_caixa_id, usuario_id, status, subtotal, iniciada_em, finalizada_em)
+    VALUES (v_venda, NEXTVAL(seq_venda_numero), p_sessao, @u_operador, 'FINALIZADA', v_total, p_quando, p_quando);
 
     INSERT INTO venda_item (venda_id, produto_id, lote_id, quantidade, preco_unitario)
     VALUES (v_venda, p_produto, p_lote, p_qtd, v_preco);
@@ -197,8 +197,8 @@ INSERT INTO sessao_caixa (id, caixa_id, aberta_por, valor_abertura)
 VALUES (@s_hoje, @caixa, @u_operador, 150.00);
 
 -- Uma venda cancelada (sem itens): mostra a regra de cancelamento.
-INSERT INTO venda (sessao_caixa_id, usuario_id, status, cancelada_em, cancelada_por, motivo_cancelamento)
-VALUES (@s_hoje, @u_operador, 'CANCELADA', UTC_TIMESTAMP(3), @u_gerente, 'Cliente desistiu da compra');
+INSERT INTO venda (numero, sessao_caixa_id, usuario_id, status, cancelada_em, cancelada_por, motivo_cancelamento)
+VALUES (NEXTVAL(seq_venda_numero), @s_hoje, @u_operador, 'CANCELADA', UTC_TIMESTAMP(3), @u_gerente, 'Cliente desistiu da compra');
 
 DROP PROCEDURE tmp_vender;
 

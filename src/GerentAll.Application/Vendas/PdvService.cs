@@ -25,6 +25,7 @@ public class PdvService(
     LeitorDoCelular leitor,
     AutenticacaoService autenticacao,
     AutorizacoesDeDesconto autorizacoes,
+    Contingencia.IModoDaApi modo,
     TimeProvider relogio)
 {
     public const int LimiteDaBusca = 30;
@@ -72,6 +73,7 @@ public class PdvService(
     /// <summary>Retira dinheiro da gaveta no turno aberto, validando o saldo físico disponível.</summary>
     public async Task<SangriaDto> RegistrarSangriaAsync(RegistrarSangriaRequest dados, Guid usuarioId, CancellationToken ct)
     {
+        ExigirChaveEmContingencia(dados.ChaveDeIdempotencia, "a sangria");
         // Reenvio (a API caiu no meio): a chave vem antes de tudo, o caixa pode até já ter fechado.
         if (dados.ChaveDeIdempotencia is { } chave && await SangriaJaGravadaAsync(chave, dados, usuarioId, ct) is { } jaFeita)
             return jaFeita;
@@ -115,6 +117,7 @@ public class PdvService(
     public async Task<SuprimentoDto> RegistrarSuprimentoAsync(RegistrarSuprimentoRequest dados, Guid usuarioId,
         CancellationToken ct)
     {
+        ExigirChaveEmContingencia(dados.ChaveDeIdempotencia, "o suprimento");
         if (dados.ChaveDeIdempotencia is { } chave && await SuprimentoJaGravadoAsync(chave, dados, usuarioId, ct) is { } jaFeito)
             return jaFeito;
         var caixa = await pdv.CaixaAsync(ct);
@@ -185,19 +188,40 @@ public class PdvService(
         var caixa = await pdv.CaixaAsync(ct);
         var sessao = await pdv.SessaoAbertaAsync(caixa.Id, ct)
             ?? throw new ConflitoException($"O {caixa.Nome} não está aberto.");
+        return await FecharTurnoAsync(sessao.Id, caixa.Id, caixa.Nome, dados, usuarioId, null, ct);
+    }
+
+    /// <summary>
+    /// Fecha, na API principal, um turno que a reserva fechou em contingência (9.6): o valor contado é o
+    /// da reserva, mas o esperado é recalculado aqui com tudo o que o turno tem (inclusive as vendas que a
+    /// reserva não viu). Sem justificativa e fora da tolerância, o fechamento não sai (ArgumentException).
+    /// </summary>
+    public async Task<FechamentoDeCaixaDto> FecharTurnoDaContingenciaAsync(Guid sessaoId, FecharCaixaRequest dados,
+        Guid usuarioId, DateTime quando, CancellationToken ct)
+    {
+        var sessao = await pdv.SessaoAsync(sessaoId, ct)
+            ?? throw new RecursoNaoEncontradoException("Turno de caixa não encontrado.");
+        return await FecharTurnoAsync(sessaoId, sessao.CaixaId, await pdv.NomeDoCaixaAsync(sessao.CaixaId, ct),
+            dados, usuarioId, quando, ct);
+    }
+
+    private async Task<FechamentoDeCaixaDto> FecharTurnoAsync(Guid sessaoId, byte caixaId, string nomeDoCaixa,
+        FecharCaixaRequest dados, Guid usuarioId, DateTime? quando, CancellationToken ct)
+    {
+        var caixa = (Id: caixaId, Nome: nomeDoCaixa);
         var tolerancia = (await lojas.BuscarAsync(ct))?.ToleranciaDiferencaCaixa ?? Loja.ToleranciaPadrao;
 
-        return await pdv.ComProdutosTravadosAsync(sessao.Id, [], async () =>
+        return await pdv.ComProdutosTravadosAsync(sessaoId, [], async () =>
         {
-            var atual = await pdv.SessaoAbertaAsync(caixa.Id, ct);
-            if (atual is null || atual.Id != sessao.Id)
+            var atual = await pdv.SessaoParaAlterarAsync(sessaoId, ct);
+            if (atual is null || !atual.Aberta)
                 throw new ConflitoException($"O {caixa.Nome} não está aberto.");
 
             var resumo = await pdv.ResumoAsync(atual.Id, ct);
             var totalSangrias = await pdv.TotalSangriasAsync(atual.Id, ct);
             var totalSuprimentos = await pdv.TotalSuprimentosAsync(atual.Id, ct);
             var esperado = Pdv.DinheiroDisponivel(atual, resumo, totalSangrias, totalSuprimentos);
-            atual.Fechar(dados.ValorContado, usuarioId, Agora(), esperado, tolerancia, dados.Justificativa);
+            atual.Fechar(dados.ValorContado, usuarioId, quando ?? Agora(), esperado, tolerancia, dados.Justificativa);
 
             var descontos = (await pdv.VendasAsync(atual.Id, ct)).Sum(v => v.Desconto);
             var fechamento = new FechamentoDeCaixaDto(atual.Id, caixa.Nome, atual.AbertaEm, atual.FechadaEm!.Value,
@@ -207,7 +231,10 @@ public class PdvService(
                 await pdv.NomeDoUsuarioAsync(atual.AbertaPor, ct), descontos, atual.JustificativaDaDiferenca);
             fechamento = fechamento with { Impressao = ImpressaoDoFechamento.Linhas(fechamento, relogio.LocalTimeZone) };
 
-            // A fotografia grava junto com o fechamento: ou os dois ficam, ou nenhum (RN-4.8).
+            // A fotografia grava junto com o fechamento: ou os dois ficam, ou nenhum (RN-4.8): é a mesma
+            // transação. O fechamento vai primeiro porque o banco só aceita o relatório de um turno já
+            // fechado, e o EF não garante a ordem entre um UPDATE e um INSERT sem chave em comum.
+            await pdv.SalvarAsync(ct);
             pdv.Adicionar(new RelatorioDeFechamento(atual.Id, JsonSerializer.Serialize(fechamento, Json), Agora()));
             await pdv.SalvarAsync(ct);
             return fechamento;
@@ -325,6 +352,7 @@ public class PdvService(
 
     public async Task<VendaFinalizadaDto> FinalizarAsync(NovaVendaRequest dados, Guid usuarioId, CancellationToken ct)
     {
+        ExigirChaveEmContingencia(dados.ChaveDeIdempotencia, "a venda");
         // RN-6.6: a chave vem antes de tudo. O reenvio pode chegar depois de a autorização do
         // desconto vencer ou de o caixa fechar; a resposta é a venda que já foi gravada, não um erro.
         var impressao = dados.ChaveDeIdempotencia is null ? null : ImpressaoDaVenda(dados, usuarioId);
@@ -399,6 +427,7 @@ public class PdvService(
                     descontos[produto.Id] != 0 ? gerente : null);
             }
             venda.Finalizar((dados.Pagamentos ?? []).Select(p => (p.Forma, p.Valor)).ToList(), Agora());
+            venda.AtribuirNumero(await pdv.ProximoNumeroDeVendaAsync(modo.BancoProprio, ct));
 
             pdv.Adicionar(venda);
             await pdv.SalvarAsync(ct);
@@ -406,6 +435,15 @@ public class PdvService(
                 venda.Desconto + venda.DescontoNosItens, venda.Total, venda.Troco, cliente?.Nome,
                 venda.FinalizadaEm!.Value);
         }, ct);
+    }
+
+    /// <summary>Na reserva com banco próprio a chave é obrigatória: é ela que impede a duplicação na conferência.</summary>
+    private void ExigirChaveEmContingencia(Guid? chave, string oQue)
+    {
+        if (modo.BancoProprio && chave is null)
+            throw new ArgumentException(
+                $"Na API reserva {oQue} precisa da chave de idempotência (a conferência depende dela). Atualize o PDV.",
+                "chaveDeIdempotencia");
     }
 
     /// <summary>

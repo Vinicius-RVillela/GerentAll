@@ -211,6 +211,11 @@ public interface IPdvRepositorio
     /// <summary>Um turno pelo id, aberto ou fechado.</summary>
     Task<SessaoDeCaixa?> SessaoAsync(Guid sessaoId, CancellationToken ct);
 
+    /// <summary>O turno pelo id, já para alterar (fechar), ou null se não existe.</summary>
+    Task<SessaoDeCaixa?> SessaoParaAlterarAsync(Guid sessaoId, CancellationToken ct);
+
+    Task<string> NomeDoCaixaAsync(byte caixaId, CancellationToken ct);
+
     /// <summary>A fotografia do fechamento do turno (null se o turno fechou antes da 2.0).</summary>
     Task<RelatorioDeFechamento?> FotografiaAsync(Guid sessaoId, CancellationToken ct);
 
@@ -236,6 +241,12 @@ public interface IPdvRepositorio
 
     /// <summary>A venda finalizada pelo número, com os itens e os pagamentos (null se não existe).</summary>
     Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct);
+
+    /// <summary>
+    /// O próximo número de venda: da faixa normal (1 a 899.999) ou, em contingência, da faixa
+    /// que começa em 900.000. Chamado com o turno travado, logo antes de gravar a venda.
+    /// </summary>
+    Task<long> ProximoNumeroDeVendaAsync(bool contingencia, CancellationToken ct);
 
     /// <summary>A venda gravada com esta chave de idempotência, com itens e pagamentos (null se não há).</summary>
     Task<Venda?> VendaPorChaveAsync(Guid chave, CancellationToken ct);

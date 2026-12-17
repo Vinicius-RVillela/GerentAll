@@ -49,6 +49,8 @@ public static class TiposDeBackup
     public const string Manual = "manual";
     public const string Automatico = "automatico";
     public const string AntesDeRestaurar = "antes-de-restaurar";
+    /// <summary>A principal faz backup de si mesma antes de conferir a contingência: o ponto de retorno (9.6).</summary>
+    public const string AntesDeConferir = "antes-de-conferir";
 }
 
 public record BackupDto(string Nome, DateTimeOffset CriadoEm, string Tipo, long Tamanho, bool Compativel);
@@ -185,7 +187,7 @@ public partial class ServicoDeBackup(
         var guardar = tipo switch
         {
             TiposDeBackup.Automatico => opcoes.GuardarAutomaticos,
-            TiposDeBackup.AntesDeRestaurar => opcoes.GuardarAntesDeRestaurar,
+            TiposDeBackup.AntesDeRestaurar or TiposDeBackup.AntesDeConferir => opcoes.GuardarAntesDeRestaurar,
             _ => opcoes.GuardarManuais,
         };
         foreach (var velho in Listar().Where(b => b.Tipo == tipo).OrderByDescending(b => b.CriadoEm).Skip(guardar))

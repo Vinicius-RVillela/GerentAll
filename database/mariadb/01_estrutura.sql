@@ -456,9 +456,19 @@ CREATE TABLE sessao_caixa (
             AND valor_fechamento_informado IS NOT NULL AND valor_fechamento_informado >= 0))
 ) ENGINE=InnoDB;
 
+-- Numeração das vendas (Venda nº 1532). Duas faixas que nunca se encontram:
+-- a normal (1 a 899.999) e a da contingência (a partir de 900.000), usada pela
+-- API reserva com banco próprio (fase 6, RN-6.8). Uma sequência, e não
+-- AUTO_INCREMENT, porque gravar o 900000 numa coluna AUTO_INCREMENT empurraria
+-- a numeração normal para depois dele. NOCACHE: reiniciar o banco não pula números.
+-- A coluna NÃO tem DEFAULT NEXTVAL: com ele, o dump do backup não restaura
+-- (o INSERT sob LOCK TABLES exigiria travar a sequência também).
+CREATE SEQUENCE seq_venda_numero START WITH 1 MINVALUE 1 MAXVALUE 899999 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_venda_contingencia START WITH 900000 MINVALUE 900000 INCREMENT BY 1 NOCACHE NOCYCLE;
+
 CREATE TABLE venda (
     id                   UUID            NOT NULL DEFAULT UUID(),
-    numero               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Número para as pessoas: Venda nº 1532',
+    numero               BIGINT UNSIGNED NOT NULL COMMENT 'Número para as pessoas: Venda nº 1532 (a aplicação pede NEXTVAL da sequência)',
     sessao_caixa_id      UUID            NOT NULL,
     usuario_id           UUID            NOT NULL COMMENT 'Operador que fez a venda',
     cliente_id           UUID            NULL COMMENT 'Cliente identificado no caixa (opcional)',
@@ -624,6 +634,68 @@ CREATE TABLE terminal_pdv (
     CONSTRAINT ck_terminal_pareado  CHECK ((pareado_em IS NULL) = (token_hash IS NULL)),
     CONSTRAINT ck_terminal_revogado CHECK ((revogado_em IS NULL) = (revogado_por IS NULL))
 ) ENGINE=InnoDB COMMENT='Computadores registrados para abrir caixa (a revogação não apaga a linha)';
+
+-- =====================================================================
+-- CONTINGÊNCIA (fase 6b, modo B): API reserva com banco próprio
+-- =====================================================================
+-- Na RESERVA: uma linha marca o ponto de partida da contingência (de onde o
+-- conferidor busca o que a reserva gravou). Na réplica nova, a tabela vem vazia.
+CREATE TABLE contingencia (
+    id           UUID        NOT NULL DEFAULT UUID(),
+    iniciada_em  DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    terminal_id  UUID        NULL COMMENT 'O terminal que fez a reserva entrar em uso',
+    PRIMARY KEY (id),
+    CONSTRAINT fk_contingencia_terminal FOREIGN KEY (terminal_id) REFERENCES terminal_pdv (id) ON DELETE SET NULL
+) ENGINE=InnoDB COMMENT='Reserva com banco próprio: quando a contingência começou';
+
+-- Na PRINCIPAL: cada vez que o conferidor roda (a mesma contingência pode ser
+-- conferida de novo depois de uma falha no meio).
+CREATE TABLE conferencia_contingencia (
+    id                   UUID        NOT NULL DEFAULT UUID(),
+    contingencia_id      UUID        NOT NULL COMMENT 'Da reserva (não há linha igual aqui)',
+    contingencia_inicio  DATETIME(3) NOT NULL,
+    conferida_em         DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    conferida_por        UUID        NOT NULL,
+    backup_antes         VARCHAR(120) NULL COMMENT 'O backup da principal feito antes de conferir (ponto de retorno)',
+    vendas_importadas    INT UNSIGNED NOT NULL DEFAULT 0,
+    vendas_ja_existiam   INT UNSIGNED NOT NULL DEFAULT 0,
+    vendas_recusadas     INT UNSIGNED NOT NULL DEFAULT 0,
+    sangrias_importadas  INT UNSIGNED NOT NULL DEFAULT 0,
+    suprimentos_importados INT UNSIGNED NOT NULL DEFAULT 0,
+    pendencias           INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY ix_conferencia_contingencia (contingencia_id),
+    CONSTRAINT fk_conferencia_usuario FOREIGN KEY (conferida_por) REFERENCES usuario (id)
+) ENGINE=InnoDB COMMENT='Conferências da contingência feitas nesta API (principal)';
+
+-- O que o conferidor não resolveu sozinho. Nada é sobrescrito em silêncio (9.6).
+CREATE TABLE pendencia_contingencia (
+    id                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    conferencia_id     UUID            NOT NULL,
+    criada_em          DATETIME(3)     NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    tipo               ENUM('ESTOQUE','PRECO','CHAVE_CONFLITANTE','NAO_IMPORTADA','TURNO_FECHADO',
+                            'FECHAMENTO_NA_RESERVA','NUMERO_REPETIDO') NOT NULL,
+    gravidade          ENUM('INFO','ATENCAO','CRITICA') NOT NULL,
+    venda_id           UUID            NULL,
+    numero             BIGINT UNSIGNED NULL COMMENT 'O número da venda na contingência',
+    chave_idempotencia UUID            NULL,
+    descricao          VARCHAR(300)    NOT NULL,
+    detalhes           LONGTEXT        NULL COMMENT 'JSON',
+    resolvida_em       DATETIME(3)     NULL,
+    resolvida_por      UUID            NULL,
+    observacao         VARCHAR(200)    NULL,
+    PRIMARY KEY (id),
+    -- Conferir de novo não abre a mesma pendência duas vezes.
+    UNIQUE KEY uq_pendencia_chave_tipo (chave_idempotencia, tipo),
+    KEY ix_pendencia_abertas (resolvida_em, gravidade),
+    CONSTRAINT fk_pendencia_conferencia FOREIGN KEY (conferencia_id) REFERENCES conferencia_contingencia (id),
+    CONSTRAINT fk_pendencia_venda     FOREIGN KEY (venda_id) REFERENCES venda (id) ON DELETE SET NULL,
+    CONSTRAINT fk_pendencia_resolveu  FOREIGN KEY (resolvida_por) REFERENCES usuario (id),
+    CONSTRAINT ck_pendencia_descricao CHECK (CHAR_LENGTH(TRIM(descricao)) > 0),
+    CONSTRAINT ck_pendencia_detalhes  CHECK (detalhes IS NULL OR JSON_VALID(detalhes)),
+    CONSTRAINT ck_pendencia_resolvida CHECK ((resolvida_em IS NULL) = (resolvida_por IS NULL))
+) ENGINE=InnoDB COMMENT='Pendências da conferência da contingência, para o Admin resolver';
+
 
 -- Devolução de cliente: a venda de onde saiu, como o cliente foi
 -- ressarcido e quanto. Cada produto devolvido é uma linha do
@@ -1740,4 +1812,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-18_qualquer_negocio.sql'),
     ('2026-12-19_resultado_e_fechamento.sql'),
     ('2026-12-20_auditoria.sql'),
-    ('2026-12-21_pdv_terminais_e_chaves.sql');
+    ('2026-12-21_pdv_terminais_e_chaves.sql'),
+    ('2026-12-22_numeracao_das_vendas.sql');

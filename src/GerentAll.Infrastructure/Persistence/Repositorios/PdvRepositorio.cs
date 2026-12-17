@@ -41,6 +41,16 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
     public Task<SessaoDeCaixa?> SessaoAsync(Guid sessaoId, CancellationToken ct) =>
         db.SessoesDeCaixa.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessaoId, ct);
 
+    public Task<SessaoDeCaixa?> SessaoParaAlterarAsync(Guid sessaoId, CancellationToken ct) =>
+        db.SessoesDeCaixa.FirstOrDefaultAsync(s => s.Id == sessaoId, ct);
+
+    public async Task<string> NomeDoCaixaAsync(byte caixaId, CancellationToken ct)
+    {
+        var id = (long)caixaId;
+        return await db.Database.SqlQuery<string>($"SELECT nome AS Value FROM caixa WHERE id = {id}").FirstOrDefaultAsync(ct)
+            ?? "Caixa";
+    }
+
     public Task<RelatorioDeFechamento?> FotografiaAsync(Guid sessaoId, CancellationToken ct) =>
         db.RelatoriosDeFechamento.AsNoTracking().FirstOrDefaultAsync(r => r.SessaoDeCaixaId == sessaoId, ct);
 
@@ -102,6 +112,17 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
     public Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct) =>
         db.Vendas.AsNoTracking().Include(v => v.Itens).Include(v => v.Pagamentos)
             .FirstOrDefaultAsync(v => v.Numero == numero && v.Status == StatusDaVenda.Finalizada, ct);
+
+    public async Task<long> ProximoNumeroDeVendaAsync(bool contingencia, CancellationToken ct)
+    {
+        if (!db.Database.IsRelational())
+            return DateTime.UtcNow.Ticks;
+        // Duas consultas fixas, sem montar SQL com texto de fora.
+        var linhas = contingencia
+            ? db.Database.SqlQuery<long>($"SELECT CAST(NEXTVAL(seq_venda_contingencia) AS SIGNED) AS Value")
+            : db.Database.SqlQuery<long>($"SELECT CAST(NEXTVAL(seq_venda_numero) AS SIGNED) AS Value");
+        return await linhas.SingleAsync(ct);
+    }
 
     public Task<Venda?> VendaPorChaveAsync(Guid chave, CancellationToken ct) =>
         db.Vendas.AsNoTracking().Include(v => v.Itens).Include(v => v.Pagamentos)

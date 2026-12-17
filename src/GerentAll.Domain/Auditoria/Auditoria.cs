@@ -65,6 +65,9 @@ public static class AcaoDaAuditoria
     public const string TerminalPareado = "TERMINAL_PAREADO";
     public const string TerminalRevogado = "TERMINAL_REVOGADO";
     public const string ApiTrocada = "API_TROCADA";
+    public const string ContingenciaIniciada = "CONTINGENCIA_INICIADA";
+    public const string ContingenciaConferida = "CONTINGENCIA_CONFERIDA";
+    public const string PendenciaResolvida = "PENDENCIA_RESOLVIDA";
 
     /// <summary>Ação → (grupo, como aparece na tela).</summary>
     public static readonly IReadOnlyDictionary<string, (string Grupo, string Descricao)> Todas =
@@ -99,6 +102,9 @@ public static class AcaoDaAuditoria
             [TerminalPareado] = (GrupoDaAuditoria.Sistema, "Terminal do PDV pareado"),
             [TerminalRevogado] = (GrupoDaAuditoria.Sistema, "Terminal do PDV revogado"),
             [ApiTrocada] = (GrupoDaAuditoria.Sistema, "PDV trocou de API (principal e reserva)"),
+            [ContingenciaIniciada] = (GrupoDaAuditoria.Sistema, "API reserva entrou em contingência"),
+            [ContingenciaConferida] = (GrupoDaAuditoria.Sistema, "Contingência conferida na API principal"),
+            [PendenciaResolvida] = (GrupoDaAuditoria.Sistema, "Pendência da contingência resolvida"),
         };
 
     public static string Descricao(string acao) => Todas.TryGetValue(acao, out var a) ? a.Descricao : acao;

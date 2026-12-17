@@ -41,6 +41,7 @@ public class ApiFactory : WebApplicationFactory<Program>
             // Auditoria: sem banco nos testes; cada fábrica tem a sua.
             s.AddSingleton<Application.Auditoria.IAuditoriaRepositorio, Auditoria.AuditoriaRepositorioEmMemoria>();
             s.AddSingleton<Application.Terminais.ITerminalRepositorio, Terminais.TerminalRepositorioEmMemoria>();
+            s.AddSingleton<Application.Contingencia.IContingenciaRepositorio, Contingencia.ContingenciaRepositorioEmMemoria>();
         });
     }
 

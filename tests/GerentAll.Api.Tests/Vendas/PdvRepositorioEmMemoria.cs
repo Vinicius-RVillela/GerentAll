@@ -85,9 +85,19 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
 
     public void Adicionar(RelatorioDeFechamento fotografia) => Fotografias.Add(fotografia);
 
+    public Task<SessaoDeCaixa?> SessaoParaAlterarAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Sessoes.FirstOrDefault(s => s.Id == sessaoId));
+
+    public Task<string> NomeDoCaixaAsync(byte caixaId, CancellationToken ct) => Task.FromResult("Caixa 1");
+
+    public long ProximoNumeroNormal { get; set; } = 1;
+    public long ProximoNumeroDaContingencia { get; set; } = Venda.PrimeiroNumeroDaContingencia;
+
+    public Task<long> ProximoNumeroDeVendaAsync(bool contingencia, CancellationToken ct) =>
+        Task.FromResult(contingencia ? ProximoNumeroDaContingencia++ : ProximoNumeroNormal++);
+
     public void Adicionar(Venda venda)
     {
-        typeof(Venda).GetProperty(nameof(Venda.Numero))!.SetValue(venda, (long)Vendas.Count + 1);
         Vendas.Add(venda);
         foreach (var saida in venda.Saidas)
             estoque.Adicionar(saida);

@@ -300,8 +300,24 @@ public class Venda
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
 
-    /// <summary>Número para as pessoas (Venda nº 1532). Quem dá é o banco, ao gravar.</summary>
+    /// <summary>
+    /// Número para as pessoas (Venda nº 1532). Vem de uma sequência do banco, pedida pelo
+    /// serviço com o turno travado: de 1 a 899.999 normal, a partir de 900.000 em contingência.
+    /// </summary>
     public long Numero { get; private set; }
+
+    /// <summary>O número que o banco deu para esta venda (<see cref="NumeroDaContingencia"/> ou o normal).</summary>
+    public void AtribuirNumero(long numero)
+    {
+        if (numero <= 0)
+            throw new ArgumentException("Número de venda inválido.", nameof(numero));
+        Numero = numero;
+    }
+
+    /// <summary>Primeiro número da faixa da contingência (API reserva com banco próprio).</summary>
+    public const long PrimeiroNumeroDaContingencia = 900_000;
+
+    public bool EhDaContingencia => Numero >= PrimeiroNumeroDaContingencia;
 
     public Guid SessaoDeCaixaId { get; private set; }
 

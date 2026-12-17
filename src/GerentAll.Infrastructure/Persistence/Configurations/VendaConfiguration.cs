@@ -111,9 +111,10 @@ public class VendaConfiguration : IEntityTypeConfiguration<Venda>
         builder.HasKey(v => v.Id);
         builder.Property(v => v.Id).HasColumnName("id");
 
-        // AUTO_INCREMENT no banco: o EF não manda e lê de volta depois do INSERT.
-        var numero = builder.Property(v => v.Numero).HasColumnName("numero").ValueGeneratedOnAdd();
-        numero.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+        // O número vem de uma sequência do banco (seq_venda_numero ou seq_venda_contingencia):
+        // o serviço pede o próximo com o turno travado e o EF grava o valor.
+        builder.Property(v => v.Numero).HasColumnName("numero").ValueGeneratedNever()
+            .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
 
         builder.Property(v => v.SessaoDeCaixaId).HasColumnName("sessao_caixa_id");
         builder.HasOne<SessaoDeCaixa>().WithMany().HasForeignKey(v => v.SessaoDeCaixaId);

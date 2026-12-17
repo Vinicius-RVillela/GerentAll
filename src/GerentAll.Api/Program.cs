@@ -90,6 +90,13 @@ builder.Services.AddScoped<ComprasService>();
 builder.Services.AddScoped<UsuarioService>();
 builder.Services.AddScoped<AuditoriaService>();
 builder.Services.AddScoped<TerminaisService>();
+// Contingência (fase 6b): a reserva com banco próprio e a conferência na principal.
+var reserva = builder.Configuration.GetSection("Reserva").Get<GerentAll.Api.Reserva.OpcoesDaReserva>() ?? new();
+builder.Services.AddSingleton(reserva);
+builder.Services.AddSingleton<GerentAll.Application.Contingencia.IModoDaApi>(reserva);
+builder.Services.AddSingleton<GerentAll.Application.Contingencia.EstadoDaContingencia>();
+builder.Services.AddScoped<GerentAll.Application.Contingencia.ContingenciaService>();
+builder.Services.AddScoped<GerentAll.Application.Contingencia.ConferidorDaContingencia>();
 builder.Services.AddScoped<ITerminalAtual, TerminalAtualHttp>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Pdv").Get<OpcoesDoPdv>() ?? new OpcoesDoPdv());
 // Certificados da ICP-Brasil para conferir a assinatura da NF-e (veja o README).
@@ -129,7 +136,7 @@ builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>
     c.Timeout = TimeSpan.FromSeconds(10);
     c.DefaultRequestHeaders.UserAgent.ParseAdd("GerentAll/1.0");
 });
-builder.Services.AddControllers();
+builder.Services.AddControllers(o => o.Filters.Add<GerentAll.Api.Reserva.FiltroDaContingencia>());
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<TratadorDeErros>();
 builder.Services.AddLimiteDeTentativas();
@@ -179,6 +186,7 @@ await CriarAdministradorInicial(app);
 app.UseAuthentication();
 app.UseOperadorSoNoPdv();
 app.UseTerminalDoPdv();
+GerentAll.Api.Reserva.PortaoDaReservaMiddleware.UsePortaoDaReserva(app);
 app.UseRateLimiter();
 app.UseAuthorization();
 
