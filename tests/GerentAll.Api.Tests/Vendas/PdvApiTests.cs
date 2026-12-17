@@ -250,29 +250,51 @@ public class PdvApiTests : IDisposable
         Assert.Equal(LeitorDoCelular.Maximo, (await leitor.EsperarAsync(0, TimeSpan.Zero, CancellationToken.None)).Codigos.Count);
     }
 
-    /// <summary>Relógio que só anda quando o teste manda (inclusive os timers da espera).</summary>
+    /// <summary>
+    /// Relógio que só anda quando o teste manda (inclusive os timers da espera).
+    /// O WaitAsync descarta o timer na thread que completou a espera, que pode ser
+    /// outra (a continuação roda assíncrona): por isso a lista tem trava, e os
+    /// timers vencidos rodam fora dela.
+    /// </summary>
     private sealed class RelogioDeTeste(DateTimeOffset agora) : TimeProvider
     {
+        private readonly object _trava = new();
         private readonly List<(DateTimeOffset Quando, TimerCallback Acao, object? Estado)> _timers = [];
         private DateTimeOffset _agora = agora;
 
-        public override DateTimeOffset GetUtcNow() => _agora;
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_trava)
+                return _agora;
+        }
 
         public void Avancar(TimeSpan quanto)
         {
-            _agora += quanto;
-            foreach (var t in _timers.Where(t => t.Quando <= _agora).ToList())
+            List<(DateTimeOffset Quando, TimerCallback Acao, object? Estado)> vencidos;
+            lock (_trava)
             {
-                _timers.Remove(t);
-                t.Acao(t.Estado);
+                _agora += quanto;
+                vencidos = _timers.Where(t => t.Quando <= _agora).ToList();
+                foreach (var t in vencidos)
+                    _timers.Remove(t);
             }
+            foreach (var t in vencidos)
+                t.Acao(t.Estado);
         }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            var item = (_agora + dueTime, callback, state);
-            _timers.Add(item);
-            return new Timer(() => _timers.Remove(item));
+            (DateTimeOffset, TimerCallback, object?) item;
+            lock (_trava)
+            {
+                item = (_agora + dueTime, callback, state);
+                _timers.Add(item);
+            }
+            return new Timer(() =>
+            {
+                lock (_trava)
+                    _timers.Remove(item);
+            });
         }
 
         private sealed class Timer(Action parar) : ITimer
