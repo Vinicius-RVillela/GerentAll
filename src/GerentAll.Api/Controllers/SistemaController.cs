@@ -1,3 +1,5 @@
+using GerentAll.Application.Auditoria;
+using GerentAll.Domain.Auditoria;
 using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using System.Reflection;
@@ -11,7 +13,8 @@ namespace GerentAll.Api.Controllers;
 /// <summary>Informações da API para a tela de Configurações. Exige login.</summary>
 [ApiController]
 [Route("api/sistema")]
-public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizacao atualizacao, RedeDaLoja rede) : ControllerBase
+public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizacao atualizacao, RedeDaLoja rede,
+    AuditoriaService auditoria) : ControllerBase
 {
     public record VersaoDto(string Versao, string Ambiente);
 
@@ -29,14 +32,15 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
         new(rede.Ativa, rede.Enderecos(), rede.ImpressaoDigital);
 
     [HttpGet("versao")]
-    public VersaoDto Versao()
-    {
-        // A versão vem do <Version> do .csproj. O "+hash" que o build
-        // acrescenta (commit do Git) não interessa para quem usa.
-        var informacional = typeof(SistemaController).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
-        return new VersaoDto(informacional.Split('+')[0], ambiente.EnvironmentName);
-    }
+    public VersaoDto Versao() => new(VersaoDaApi(), ambiente.EnvironmentName);
+
+    /// <summary>
+    /// A versão vem do &lt;Version&gt; do .csproj. O "+hash" que o build
+    /// acrescenta (commit do Git) não interessa para quem usa.
+    /// </summary>
+    public static string VersaoDaApi() =>
+        (typeof(SistemaController).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?").Split('+')[0];
 
     /// <summary>Procura versão nova (programa e API). Só o Admin.</summary>
     [HttpGet("atualizacao")]
@@ -50,6 +54,11 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
     /// </summary>
     [HttpPost("atualizacao/preparar")]
     [Authorize(Roles = Perfis.Admin)]
-    public Task<PreparoDto> PrepararAtualizacao(PrepararAtualizacaoRequest dados, CancellationToken ct) =>
-        atualizacao.PrepararAsync(dados.VersaoDoApp, ct);
+    public async Task<PreparoDto> PrepararAtualizacao(PrepararAtualizacaoRequest dados, CancellationToken ct)
+    {
+        var preparo = await atualizacao.PrepararAsync(dados.VersaoDoApp, ct);
+        await auditoria.RegistrarAsync(AcaoDaAuditoria.AtualizacaoPreparada, "sistema", preparo.VersaoNova,
+            new { versao = VersaoDaApi() }, new { versao = preparo.VersaoNova, preparo.AtualizaApi, preparo.AtualizaApp }, ct);
+        return preparo;
+    }
 }

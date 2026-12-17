@@ -2,6 +2,7 @@ using GerentAll.Api;
 using GerentAll.Api.Atualizacao;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Api.Rede;
+using GerentAll.Application.Auditoria;
 using GerentAll.Application.Autenticacao;
 using GerentAll.Application.Comum;
 using GerentAll.Application.Empresa;
@@ -85,6 +86,7 @@ builder.Services.AddScoped<PainelService>();
 builder.Services.AddScoped<DesperdicioService>();
 builder.Services.AddScoped<ComprasService>();
 builder.Services.AddScoped<UsuarioService>();
+builder.Services.AddScoped<AuditoriaService>();
 // Certificados da ICP-Brasil para conferir a assinatura da NF-e (veja o README).
 var pastaIcpBrasil = builder.Configuration["Nfe:CertificadosIcpBrasil"]
     ?? Path.Combine(builder.Environment.ContentRootPath, "certificados-icp-brasil");
@@ -110,7 +112,10 @@ builder.Services.AddSingleton(opcoesBackup);
 builder.Services.AddSingleton<IComandosDoBanco, ComandosMariaDb>();
 builder.Services.AddSingleton<ServicoDeBackup>();
 if (!builder.Environment.IsEnvironment("Testing"))
+{
     builder.Services.AddHostedService<BackupAutomatico>();
+    builder.Services.AddHostedService<RotinasDaAuditoria>();
+}
 builder.Services.AddSingleton<IConferenciaDeAssinatura>(s => new ConferenciaDeAssinaturaXml(
     pastaIcpBrasil, s.GetRequiredService<ILogger<ConferenciaDeAssinaturaXml>>()));
 builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>

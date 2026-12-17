@@ -1,6 +1,8 @@
 using GerentAll.Api.Autenticacao;
 using GerentAll.Api.Banco;
+using GerentAll.Application.Auditoria;
 using GerentAll.Application.Comum;
+using GerentAll.Domain.Auditoria;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,13 +11,15 @@ namespace GerentAll.Api.Controllers;
 /// <summary>
 /// Tela Banco de dados: backup, verificação e restauração. Sem SQL livre.
 /// Tudo só do Admin: o backup tem os dados da loja inteira, com hash de senha.
-/// Quem fez backup, baixou ou restaurou fica no log da API: depois de uma
-/// restauração o log_acesso volta a como estava no backup, o log da API não.
+/// Quem fez backup, baixou ou restaurou fica na auditoria e no log da API:
+/// depois de uma restauração o banco volta a como estava no backup, o log da
+/// API não (e a restauração concluída é anotada de novo quando a API sobe).
 /// </summary>
 [ApiController]
 [Route("api/banco")]
 [Authorize(Roles = Perfis.Admin)]
-public class BancoController(ServicoDeBackup backup, IUsuarioAtual usuario, ILogger<BancoController> log) : ControllerBase
+public class BancoController(ServicoDeBackup backup, AuditoriaService auditoria, IUsuarioAtual usuario,
+    ILogger<BancoController> log) : ControllerBase
 {
     [HttpGet]
     public Task<SituacaoDoBancoDto> Situacao(CancellationToken ct) => backup.SituacaoAsync(ct);
@@ -25,15 +29,20 @@ public class BancoController(ServicoDeBackup backup, IUsuarioAtual usuario, ILog
     {
         var feito = await backup.FazerAsync(TiposDeBackup.Manual, ct);
         log.LogInformation("Usuário {Usuario} fez o backup manual {Nome}.", usuario.Id, feito.Nome);
+        await auditoria.RegistrarAsync(AcaoDaAuditoria.Backup, "backup", feito.Nome, null,
+            new { tipo = TiposDeBackup.Manual, feito.Tamanho }, ct);
         return feito;
     }
 
     /// <summary>Baixa o arquivo do backup, para guardar uma cópia fora deste computador.</summary>
     [HttpGet("backups/{nome}")]
-    public IActionResult Baixar(string nome)
+    public async Task<IActionResult> Baixar(string nome, CancellationToken ct)
     {
         var caminho = backup.CaminhoParaBaixar(nome);
         log.LogWarning("Usuário {Usuario} baixou uma cópia do backup {Nome}.", usuario.Id, Path.GetFileName(caminho));
+        // A cópia leva os dados da loja inteira para fora: fica registrado quem levou.
+        await auditoria.RegistrarAsync(AcaoDaAuditoria.Backup, "backup", Path.GetFileName(caminho), null,
+            new { tipo = "baixado" }, ct);
         return PhysicalFile(caminho, "application/gzip", Path.GetFileName(caminho));
     }
 
@@ -50,6 +59,8 @@ public class BancoController(ServicoDeBackup backup, IUsuarioAtual usuario, ILog
         var preparada = await backup.PrepararRestauracaoAsync(dados.Nome, ct);
         log.LogWarning("Usuário {Usuario} pediu para restaurar o backup {Nome}.",
             usuario.Id, Path.GetFileName(preparada.Arquivo));
+        await auditoria.RegistrarAsync(AcaoDaAuditoria.RestauracaoPedida, "backup", Path.GetFileName(preparada.Arquivo),
+            null, new { backupDe = preparada.CriadoEm }, ct);
         return preparada;
     }
 }

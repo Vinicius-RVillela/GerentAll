@@ -14,7 +14,7 @@
 5. [Fase 2: GerentAll para qualquer negócio](#5-fase-2-gerentall-para-qualquer-negócio-feita)
 6. [Fase 3: contas a receber e fiado (vai para a 2.5)](#6-fase-3-contas-a-receber-e-fiado-vai-para-a-25)
 7. [Fase 4: fluxo de caixa, resultado e relatório do operador (feita)](#7-fase-4-fluxo-de-caixa-resultado-e-relatório-do-operador-feita)
-8. [Fase 5: auditoria](#8-fase-5-auditoria)
+8. [Fase 5: auditoria (feita)](#8-fase-5-auditoria-feita)
 9. [Fase 6: PDV como programa separado, API reserva e conferência](#9-fase-6-pdv-como-programa-separado-api-reserva-e-conferência)
 10. [Fase 7: frontend](#10-fase-7-frontend)
 11. [Fase 8: migração, documentação e publicação](#11-fase-8-migração-documentação-e-publicação)
@@ -478,7 +478,57 @@ acima da tolerância volta 400 até vir a justificativa.
 
 ---
 
-## 8. Fase 5: auditoria
+## 8. Fase 5: auditoria (feita)
+
+> **Feito (backend, 17/12/2026):** tabela `auditoria` com cadeia de hash,
+> gatilhos que registram as ações da tabela abaixo, consulta paginada e
+> conferência da cadeia (`GET /api/auditoria/conferencia`), só do Admin.
+> Banco: `01_estrutura.sql` e o script `atualizacoes/2026-12-20_auditoria.sql`,
+> testado num MariaDB descartável (1.0 atualizada = instalação nova; rodar
+> duas vezes não estraga; os 23 tipos de registro conferidos um a um e a
+> cadeia refeita fora do banco com a mesma conta do .NET). As telas ficam na
+> fase 7.
+>
+> **Decisões tomadas na implementação:**
+> - **Quem grava:** as mudanças nos dados são registradas por **gatilhos no
+>   banco** (como o histórico de preços), então nenhuma tela ou caminho novo
+>   escapa. A aplicação diz quem, de onde e o IP (`@usuario_id`, `@origem`,
+>   `@ip`) antes de gravar. Backup, restauração e atualização não mudam
+>   dados: esses a API registra.
+> - **Origem:** pela rota. `/api/pdv/leitor` é o COLETOR, o resto de
+>   `/api/pdv` é o PDV, as outras rotas são o GERENCIAMENTO. Fora de uma
+>   requisição (backup automático, limpeza) é SISTEMA, a quarta origem.
+> - **Coluna `grupo`** além das do plano, para o filtro da tela, e
+>   `hash_anterior`, para a conferência saber onde a cadeia começa depois da
+>   limpeza de 5 anos.
+> - **Cadeia de hash:** o gatilho põe a hora e o hash (o que a aplicação
+>   mandar é ignorado). A tabela `auditoria_cadeia` guarda o último hash e é
+>   travada a cada gravação: duas ao mesmo tempo entram uma depois da outra.
+>   Antes e depois entram no hash pelo SHA-256 deles, então não dá para
+>   passar texto de um campo para o outro sem quebrar a conta.
+> - **Conferência:** refaz o hash de cada linha e aponta a primeira alterada,
+>   a que ficou sem a anterior (linha tirada do meio), o começo apagado fora
+>   da limpeza e o fim apagado (o último hash guardado não bate). O usuário
+>   do banco da API não tem `DROP` nem `TRUNCATE`; quem tiver e zerar a
+>   tabela também é pego.
+> - **RN-5.4:** a API apaga uma vez por dia o que passou de 5 anos. O
+>   gatilho só deixa apagar linha com mais de 5 anos. A limpeza é registrada
+>   **antes** de apagar, com o hash da última linha que sai (a conferência
+>   começa dele).
+> - **Fechamento do caixa:** um registro por fechamento, com o esperado, o
+>   contado, a diferença e a justificativa, tirados da fotografia (fase 4).
+> - **Estorno:** é a devolução de cliente (dinheiro, Pix, troca ou vale).
+> - **Cancelamento:** o gatilho já registra a venda cancelada; o caixa ainda
+>   não cancela (fase 6).
+> - **Bloqueio de cliente:** só o id e o sim/não. O motivo fica fora, porque
+>   é texto livre e pode ter dado pessoal (RN-5.3).
+> - **Restauração:** o pedido fica no banco de antes (vai para o backup
+>   "antes de restaurar"); a restauração feita é anotada quando a API sobe,
+>   já no banco restaurado. A atualização: o preparo e, ao subir, a versão
+>   em uso (uma vez por versão).
+> - **Também registrados:** a tolerância de diferença no caixa e a cópia do
+>   backup baixada (leva os dados da loja inteira para fora).
+> - **Troca para a API reserva** entra na fase 6, com a API reserva.
 
 Nova tabela `auditoria`, só de inclusão: `quando`, `usuario_id`, `origem`
 (`GERENCIAMENTO`, `PDV` ou `COLETOR`), `acao`, `entidade`, `entidade_id`,
@@ -504,7 +554,10 @@ Nova tabela `auditoria`, só de inclusão: `quando`, `usuario_id`, `origem`
   num processo que também fica registrado.
 - **RN-5.5:** a tela de auditoria é só do Admin.
 
-**Rota:** `GET /api/auditoria?de=&ate=&usuario=&grupo=&texto=`, paginada.
+**Rota:** `GET /api/auditoria?de=&ate=&usuario=&grupo=&texto=&pagina=&tamanho=`,
+paginada (até 100 por página, do mais novo para o mais velho), e `GET
+/api/auditoria/conferencia`. O texto procura no que foi gravado e na descrição
+da ação ("preço" acha as alterações de produto).
 
 ---
 

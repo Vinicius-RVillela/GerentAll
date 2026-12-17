@@ -386,7 +386,7 @@ public partial class ServicoDeBackup(
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(arquivo, ct));
     }
 
-    private ResultadoDaRestauracaoDto? UltimaRestauracao()
+    public ResultadoDaRestauracaoDto? UltimaRestauracao()
     {
         if (string.IsNullOrWhiteSpace(instalacao.PastaDeInstalacao))
             return null;

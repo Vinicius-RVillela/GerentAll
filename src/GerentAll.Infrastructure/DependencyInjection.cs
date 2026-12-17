@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IResultadoRepositorio, ResultadoRepositorio>();
         services.AddScoped<ICondicaoDaFormaRepositorio, CondicaoDaFormaRepositorio>();
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
+        services.AddScoped<Application.Auditoria.IAuditoriaRepositorio, AuditoriaRepositorio>();
         services.AddSingleton<IHasherDeSenha, HasherPbkdf2>();
 
         // Falha ao subir se o e-mail não estiver configurado fora do desenvolvimento.

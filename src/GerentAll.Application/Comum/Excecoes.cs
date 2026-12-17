@@ -28,6 +28,15 @@ public class RegraDoBancoException(string mensagem) : Exception(mensagem);
 public interface IUsuarioAtual
 {
     Guid? Id { get; }
+
+    /// <summary>
+    /// De onde veio a requisição, para a auditoria: GERENCIAMENTO, PDV,
+    /// COLETOR ou SISTEMA (fora de uma requisição).
+    /// </summary>
+    string Origem => Domain.Auditoria.OrigemDaAuditoria.Sistema;
+
+    /// <summary>IP de quem fez a requisição (null fora de uma requisição).</summary>
+    string? Ip => null;
 }
 
 public static class UsuarioAtualExtensions

@@ -56,6 +56,7 @@ public partial class ColunasDoBancoTests
     [InlineData(typeof(SangriaDeCaixa), "sangria_caixa")]
     [InlineData(typeof(SuprimentoDeCaixa), "suprimento_caixa")]
     [InlineData(typeof(RelatorioDeFechamento), "relatorio_fechamento")]
+    [InlineData(typeof(GerentAll.Domain.Auditoria.RegistroDeAuditoria), "auditoria")]
     [InlineData(typeof(CondicaoDaForma), "condicao_forma_pagamento")]
     [InlineData(typeof(Venda), "venda")]
     [InlineData(typeof(ItemDaVenda), "venda_item")]

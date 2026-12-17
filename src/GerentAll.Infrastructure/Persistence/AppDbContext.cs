@@ -13,7 +13,8 @@ namespace GerentAll.Infrastructure.Persistence;
 
 /// <summary>
 /// Contexto do Entity Framework. Antes de gravar, diz ao banco quem está
-/// logado (@usuario_id): os triggers do histórico do produto usam isso.
+/// logado (@usuario_id), de onde (@origem) e o IP (@ip): os triggers do
+/// histórico do produto e da auditoria usam isso.
 /// </summary>
 public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual? usuario = null) : DbContext(options)
 {
@@ -38,6 +39,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<RelatorioDeFechamento> RelatoriosDeFechamento => Set<RelatorioDeFechamento>();
     public DbSet<CondicaoDaForma> CondicoesDasFormas => Set<CondicaoDaForma>();
+    public DbSet<Domain.Auditoria.RegistroDeAuditoria> Auditoria => Set<Domain.Auditoria.RegistroDeAuditoria>();
 
     internal DbSet<LinhaDoHistorico> Historico => Set<LinhaDoHistorico>();
 
@@ -54,7 +56,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
             await Database.OpenConnectionAsync(ct);
         try
         {
-            await Database.ExecuteSqlRawAsync("SET @usuario_id = @quem", [ParametroDoUsuario()], ct);
+            await Database.ExecuteSqlRawAsync(DefinirQuem, ParametrosDeQuem(), ct);
             return await base.SaveChangesAsync(aceitarTudo, ct);
         }
         catch (DbUpdateException e) when (Traduzir(e) is { } traduzida)
@@ -80,7 +82,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
             Database.OpenConnection();
         try
         {
-            Database.ExecuteSqlRaw("SET @usuario_id = @quem", [ParametroDoUsuario()]);
+            Database.ExecuteSqlRaw(DefinirQuem, ParametrosDeQuem());
             return base.SaveChanges(aceitarTudo);
         }
         catch (DbUpdateException e) when (Traduzir(e) is { } traduzida)
@@ -124,8 +126,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
         _ => null,
     };
 
-    private MySql.Data.MySqlClient.MySqlParameter ParametroDoUsuario() =>
-        new("quem", MySql.Data.MySqlClient.MySqlDbType.VarChar) { Value = (object?)usuario?.Id?.ToString() ?? DBNull.Value };
+    // Quem, de onde e o IP: os gatilhos do histórico e da auditoria leem daqui.
+    // Os parâmetros têm nome diferente das variáveis: o conector troca todo
+    // @nome igual ao de um parâmetro, inclusive o do lado esquerdo do SET.
+    private const string DefinirQuem = "SET @usuario_id = @quem, @origem = @de_onde, @ip = @endereco";
+
+    private MySql.Data.MySqlClient.MySqlParameter[] ParametrosDeQuem() =>
+    [
+        new("quem", MySql.Data.MySqlClient.MySqlDbType.VarChar) { Value = (object?)usuario?.Id?.ToString() ?? DBNull.Value },
+        new("de_onde", MySql.Data.MySqlClient.MySqlDbType.VarChar)
+            { Value = usuario?.Origem ?? Domain.Auditoria.OrigemDaAuditoria.Sistema },
+        new("endereco", MySql.Data.MySqlClient.MySqlDbType.VarChar) { Value = (object?)usuario?.Ip ?? DBNull.Value },
+    ];
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
