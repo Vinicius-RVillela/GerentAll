@@ -1,3 +1,4 @@
+using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Comum;
 using GerentAll.Application.Vendas;
@@ -12,6 +13,7 @@ namespace GerentAll.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/pdv")]
+[ExigeModulo(Modulo.Pdv)]
 public class PdvController(PdvService servico, IUsuarioAtual usuario) : ControllerBase
 {
     /// <summary>O turno aberto do caixa. Sem turno aberto: 204, sem corpo.</summary>
@@ -62,11 +64,13 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
 
     /// <summary>O celular como pistola: manda o código lido pela câmera para o caixa.</summary>
     [HttpPost("leitor")]
+    [ExigeModulo(Modulo.Coletor)]
     public Task<LeituraEnviadaDto> EnviarDoCelular(LeituraDoCelularRequest dados, CancellationToken ct) =>
         servico.EnviarDoCelularAsync(dados, ct);
 
     /// <summary>O PDV espera (até 10 s) pelos códigos que o celular ler depois de <c>depois</c>.</summary>
     [HttpGet("leitor")]
+    [ExigeModulo(Modulo.Coletor)]
     public Task<LeiturasDoCelularDto> LeiturasDoCelular([FromQuery] long depois, CancellationToken ct) =>
         servico.LeiturasDoCelularAsync(depois, ct);
 

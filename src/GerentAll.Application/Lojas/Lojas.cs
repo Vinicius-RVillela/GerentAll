@@ -61,7 +61,7 @@ public class LojaService(ILojaRepositorio repositorio)
         if (!string.IsNullOrWhiteSpace(dados.Cnpj))
             cnpj = Cnpj.TentarCriar(dados.Cnpj, out var lido)
                 ? lido
-                : throw new ArgumentException("CNPJ da loja inválido.", "cnpj");
+                : throw new ArgumentException("CNPJ da empresa inválido.", "cnpj");
 
         var loja = await repositorio.BuscarAsync(ct);
         if (loja is null)

@@ -177,7 +177,7 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
             Guid.Parse(venda.Id), venda.Numero, Enum.Parse<SituacaoDaVenda>(venda.Status, ignoreCase: true),
             DateTime.SpecifyKind(venda.Data, DateTimeKind.Utc), venda.Total,
             itens.Select(i => new ItemParaDevolucaoDto(
-                Guid.Parse(i.ProdutoId), (int)i.ProdutoCodigo, i.ProdutoNome, (Unidade)i.UnidadeId,
+                Guid.Parse(i.ProdutoId), (int)i.ProdutoCodigo, i.ProdutoNome, CatalogoDeUnidades.PorId((byte)i.UnidadeId),
                 i.Vendido, i.Devolvido, i.Valor, i.LoteId is null ? null : Guid.Parse(i.LoteId), i.LoteCodigo,
                 i.LoteValidade is { } validade ? DateOnly.FromDateTime(validade) : null)).ToList());
     }
@@ -209,7 +209,7 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
                 return new DevolucaoDeClienteDto(
                     Guid.Parse(d.Id), (int)d.Numero, d.VendaNumero, Enum.Parse<FormaDeRessarcimento>(d.Ressarcimento),
                     d.Valor, d.Motivo, d.Usuario, DateTime.SpecifyKind(d.OcorridaEm, DateTimeKind.Utc),
-                    g.Select(i => new ItemDevolvidoDto((int)i.ProdutoCodigo, i.ProdutoNome, (Unidade)i.UnidadeId,
+                    g.Select(i => new ItemDevolvidoDto((int)i.ProdutoCodigo, i.ProdutoNome, CatalogoDeUnidades.PorId((byte)i.UnidadeId),
                         i.Quantidade, i.LoteCodigo)).ToList());
             })
             .ToList();

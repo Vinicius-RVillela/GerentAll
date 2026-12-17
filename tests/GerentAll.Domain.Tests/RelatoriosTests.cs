@@ -46,13 +46,15 @@ public class ProjecaoDeVendaTests
     }
 
     [Theory]
-    [InlineData(45, 10, 20, Unidade.UN, 35)]        // 45 + 10 − 20
-    [InlineData(10.2, 0, 0, Unidade.UN, 11)]        // não se compra 0,2 lata
-    [InlineData(10.25, 0, 0, Unidade.KG, 10.25)]    // a granel aceita fração
-    [InlineData(5, 2, 30, Unidade.UN, 0)]           // estoque cobre o mês
-    [InlineData(5, 0, -3, Unidade.UN, 5)]           // saldo negativo conta como zero
-    public void Sugestao_de_compra(decimal projecao, decimal minimo, decimal saldo, Unidade unidade, decimal esperado) =>
-        Assert.Equal(esperado, ProjecaoDeVenda.SugestaoDeCompra(projecao, minimo, saldo, unidade));
+    [InlineData(45, 10, 20, "UN", 35)]        // 45 + 10 − 20
+    [InlineData(10.2, 0, 0, "UN", 11)]        // não se compra 0,2 lata
+    [InlineData(10.25, 0, 0, "KG", 10.25)]    // a granel aceita fração
+    [InlineData(5, 2, 30, "UN", 0)]           // estoque cobre o mês
+    [InlineData(5, 0, -3, "UN", 5)]           // saldo negativo conta como zero
+    [InlineData(10.251, 0, 0, "M", 10.26)]    // metro: 2 casas, para cima
+    [InlineData(10.2501, 0, 0, "KG", 10.251)] // nunca compra menos do que falta
+    public void Sugestao_de_compra(decimal projecao, decimal minimo, decimal saldo, string sigla, decimal esperado) =>
+        Assert.Equal(esperado, ProjecaoDeVenda.SugestaoDeCompra(projecao, minimo, saldo, CatalogoDeUnidades.PorSigla(sigla)));
 
     [Fact]
     public void Dias_de_cobertura_no_ritmo_da_projecao()

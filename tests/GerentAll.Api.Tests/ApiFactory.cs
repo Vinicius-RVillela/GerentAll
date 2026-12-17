@@ -1,5 +1,7 @@
 using System.Net.Http.Headers;
 using GerentAll.Application.Autenticacao;
+using GerentAll.Application.Empresa;
+using GerentAll.Api.Tests.Empresa;
 using GerentAll.Domain.Entities;
 using GerentAll.Domain.Enums;
 using GerentAll.Api.Tests.Autenticacao;
@@ -29,7 +31,12 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Nfe:CertificadosIcpBrasil", Path.Combine(Path.GetTempPath(), "gerentall-sem-icp"));
         // Cada requisição confere o carimbo do token no cadastro de usuários:
         // os usuários de mentira dos testes ficam aqui.
-        builder.ConfigureTestServices(s => s.AddSingleton<IUsuarioRepositorio, UsuarioRepositorioEmMemoria>());
+        builder.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<IUsuarioRepositorio, UsuarioRepositorioEmMemoria>();
+            // Módulos: sem banco nos testes; vazio = tudo ligado.
+            s.AddSingleton<IModuloRepositorio, ModuloRepositorioEmMemoria>();
+        });
     }
 
     /// <summary>Cabeçalho Authorization com um token válido de um Admin de mentira.</summary>

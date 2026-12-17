@@ -1,3 +1,4 @@
+using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using System.Reflection;
 using GerentAll.Api.Atualizacao;
@@ -22,6 +23,7 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
     public record ConexaoDoCelularDto(bool Ativa, IReadOnlyList<string> Enderecos, string? Certificado);
 
     [HttpGet("celular")]
+    [ExigeModulo(Modulo.Coletor)]
     [Authorize(Roles = Perfis.Gestao)]
     public ConexaoDoCelularDto ConexaoDoCelular() =>
         new(rede.Ativa, rede.Enderecos(), rede.ImpressaoDigital);

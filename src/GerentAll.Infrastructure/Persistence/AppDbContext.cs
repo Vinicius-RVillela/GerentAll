@@ -26,6 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<MovimentacaoDeEstoque> Movimentacoes => Set<MovimentacaoDeEstoque>();
     public DbSet<DevolucaoDeCliente> DevolucoesDeCliente => Set<DevolucaoDeCliente>();
     public DbSet<Loja> Lojas => Set<Loja>();
+    public DbSet<Domain.Empresa.ModuloDaEmpresa> Modulos => Set<Domain.Empresa.ModuloDaEmpresa>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<RegistroDeAcesso> RegistrosDeAcesso => Set<RegistroDeAcesso>();
     public DbSet<ContaAPagar> ContasAPagar => Set<ContaAPagar>();

@@ -4,6 +4,7 @@ using GerentAll.Api.Autenticacao;
 using GerentAll.Api.Rede;
 using GerentAll.Application.Autenticacao;
 using GerentAll.Application.Comum;
+using GerentAll.Application.Empresa;
 using GerentAll.Application.Categorias;
 using GerentAll.Application.Clientes;
 using GerentAll.Api.Banco;
@@ -15,6 +16,7 @@ using GerentAll.Application.Lojas;
 using GerentAll.Application.Notas;
 using GerentAll.Application.Produtos;
 using GerentAll.Application.Relatorios;
+using GerentAll.Application.Unidades;
 using GerentAll.Application.Usuarios;
 using GerentAll.Application.Vendas;
 using GerentAll.Infrastructure;
@@ -60,6 +62,13 @@ builder.Services.AddScoped<FornecedorService>();
 builder.Services.AddScoped<ClienteService>();
 builder.Services.AddScoped<CategoriaService>();
 builder.Services.AddScoped<LojaService>();
+builder.Services.AddSingleton<CacheDeModulos>();
+builder.Services.AddScoped<ModulosAtivos>();
+builder.Services.AddScoped<ModulosService>();
+builder.Services.AddScoped<UnidadeService>();
+// Unidades criadas pela empresa: carregadas ao subir e a cada 30 s (os testes não têm banco).
+if (!builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddHostedService<CarregadorDeUnidades>();
 builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<PdvService>();
@@ -115,7 +124,7 @@ builder.Services.AddLimiteDeTentativas();
 builder.Services.AddOpenApi(opcoes => opcoes.AddDocumentTransformer((documento, _, _) =>
 {
     documento.Info.Title = "GerentAll API";
-    documento.Info.Description = "Controle de estoque para mercadinhos.";
+    documento.Info.Description = "Gestão de estoque, vendas e caixa para pequenas e médias empresas.";
     return Task.CompletedTask;
 }));
 

@@ -126,7 +126,7 @@ public sealed record FiscalDoProduto
         if (Icms == TributacaoIcms.SubstituicaoTributaria && Cest is null)
             lista.Add("Com substituição tributária, precisa do CEST.");
         if (Icms == TributacaoIcms.Tributado && AliquotaIcms is null && !DoSimples(regimeDaLoja) && regimeDaLoja is not null)
-            lista.Add("Falta a alíquota de ICMS (a loja não é do Simples).");
+            lista.Add("Falta a alíquota de ICMS (a empresa não é do Simples).");
         return lista;
     }
 

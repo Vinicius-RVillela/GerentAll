@@ -48,10 +48,10 @@ public class EstoqueApiTests : IDisposable
         _factory.Dispose();
     }
 
-    private async Task<ProdutoDto> Produto(string nome = "Leite integral 1L", Unidade unidade = Unidade.UN, decimal minimo = 10)
+    private async Task<ProdutoDto> Produto(string nome = "Leite integral 1L", Unidade? unidade = null, decimal minimo = 10)
     {
         var r = await _client.PostAsJsonAsync("/api/produtos",
-            new SalvarProdutoRequest(nome, unidade, 5.99m, 4.10m, EstoqueMinimo: minimo));
+            new SalvarProdutoRequest(nome, unidade ?? Unidade.UN, 5.99m, 4.10m, EstoqueMinimo: minimo));
         return (await r.Content.ReadFromJsonAsync<ProdutoDto>())!;
     }
 

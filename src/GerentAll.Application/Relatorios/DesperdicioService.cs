@@ -96,7 +96,7 @@ public class DesperdicioService(
             .Select(g =>
             {
                 var p = catalogo.GetValueOrDefault(g.Key);
-                return new ProdutoComPerdaDto(g.Key, p?.Codigo ?? 0, p?.Nome ?? "(produto apagado)", p?.Unidade ?? default,
+                return new ProdutoComPerdaDto(g.Key, p?.Codigo ?? 0, p?.Nome ?? "(produto apagado)", p?.Unidade ?? Domain.Enums.Unidade.UN,
                     g.Sum(l => l.Perda.Quantidade), g.Sum(l => l.Valor), g.Count());
             })
             .OrderByDescending(p => p.Valor)

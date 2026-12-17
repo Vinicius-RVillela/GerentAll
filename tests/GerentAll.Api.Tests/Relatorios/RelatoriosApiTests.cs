@@ -90,10 +90,10 @@ public class RelatoriosApiTests : IDisposable
     }
 
     private async Task<ProdutoDto> Produto(string nome, decimal venda, decimal custo, decimal minimo = 0,
-        Unidade unidade = Unidade.UN)
+        Unidade? unidade = null)
     {
         var r = await _client.PostAsJsonAsync("/api/produtos",
-            new SalvarProdutoRequest(nome, unidade, venda, custo, EstoqueMinimo: minimo));
+            new SalvarProdutoRequest(nome, unidade ?? Unidade.UN, venda, custo, EstoqueMinimo: minimo));
         Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
         return (await r.Content.ReadFromJsonAsync<ProdutoDto>())!;
     }

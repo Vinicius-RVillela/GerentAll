@@ -127,7 +127,7 @@ public class PedidoDeCompraService(
     private async Task<Dictionary<Guid, ItemDoCatalogoDto>> Catalogo(Guid fornecedorId, CancellationToken ct)
     {
         var compras = (await pedidos.UltimasComprasAsync(fornecedorId, ct)).ToDictionary(c => c.ProdutoId);
-        var produtos = (await pedidos.ProdutosAsync(compras.Keys, fornecedorId, ct)).Where(p => p.Ativo).ToList();
+        var produtos = (await pedidos.ProdutosAsync(compras.Keys, fornecedorId, ct)).Where(p => p.Ativo && !p.EhServico).ToList();   // serviço não se compra
         var saldos = await estoque.SaldosAsync(produtos.Select(p => p.Id).ToList(), ct);
 
         var catalogo = new Dictionary<Guid, ItemDoCatalogoDto>();

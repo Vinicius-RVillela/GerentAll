@@ -51,6 +51,7 @@ public partial class ColunasDoBancoTests
     [Theory]
     [InlineData(typeof(Produto), "produto")]
     [InlineData(typeof(Loja), "loja_config")]
+    [InlineData(typeof(GerentAll.Domain.Empresa.ModuloDaEmpresa), "modulo")]
     [InlineData(typeof(SessaoDeCaixa), "sessao_caixa")]
     [InlineData(typeof(SangriaDeCaixa), "sangria_caixa")]
     [InlineData(typeof(SuprimentoDeCaixa), "suprimento_caixa")]

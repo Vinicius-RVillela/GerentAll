@@ -1,12 +1,17 @@
 using GerentAll.Application.Produtos;
 using GerentAll.Domain.Entities;
 using GerentAll.Domain.ValueObjects;
+using GerentAll.Domain.Vendas;
 using Microsoft.EntityFrameworkCore;
 
 namespace GerentAll.Infrastructure.Persistence.Repositorios;
 
 public class ProdutoRepositorio(AppDbContext db) : IProdutoRepositorio
 {
+    public async Task<bool> TemMovimentacaoAsync(Guid produtoId, CancellationToken ct) =>
+        await db.Movimentacoes.AnyAsync(m => m.ProdutoId == produtoId, ct)
+        || await db.Set<ItemDaVenda>().AnyAsync(i => i.ProdutoId == produtoId, ct);
+
     private IQueryable<Produto> ComVinculos =>
         db.Produtos.Include(p => p.Categoria).Include(p => p.Fornecedor);
 

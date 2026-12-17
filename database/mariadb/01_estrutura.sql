@@ -52,6 +52,7 @@ CREATE TABLE loja_config (
     despesas_fixas_percentual DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Aluguel, salários, luz... em % do faturamento',
     dias_alerta_validade  SMALLINT UNSIGNED NOT NULL DEFAULT 7,
     dias_relatorio_abc    SMALLINT UNSIGNED NOT NULL DEFAULT 90,
+    ramo                  VARCHAR(25)      NOT NULL DEFAULT 'Mercado' COMMENT 'Ramo do negócio: define os módulos ligados por padrão',
     PRIMARY KEY (id),
     CONSTRAINT ck_loja_config_linha_unica CHECK (id = 1),
     CONSTRAINT ck_loja_config_cnpj CHECK (cnpj IS NULL OR BINARY cnpj REGEXP '^[0-9A-Z]{12}[0-9]{2}$'),
@@ -59,6 +60,8 @@ CREATE TABLE loja_config (
     CONSTRAINT ck_loja_config_despesas CHECK (imposto_venda_percentual >= 0 AND taxa_cartao_percentual >= 0
         AND despesas_fixas_percentual >= 0
         AND imposto_venda_percentual + taxa_cartao_percentual + despesas_fixas_percentual < 100),
+    CONSTRAINT ck_loja_config_ramo CHECK (ramo IN ('Mercado','Varejo','MaterialDeConstrucao','Farmacia',
+        'Restaurante','Servicos','Distribuidora','Outro')),
     CONSTRAINT ck_loja_config_ie   CHECK (inscricao_estadual IS NULL OR inscricao_estadual REGEXP '^[0-9]{2,14}$'),
     CONSTRAINT ck_loja_config_cep  CHECK (cep IS NULL OR cep REGEXP '^[0-9]{8}$'),
     CONSTRAINT ck_loja_config_nfce CHECK (nfce_ambiente IN ('Homologacao','Producao') AND nfce_serie <= 889
@@ -81,21 +84,33 @@ INSERT INTO perfil (id, nome, descricao) VALUES
     (3, 'Operador', 'Consulta produtos, registra vendas e avarias');
 
 -- Os números são os mesmos do enum Unidade do C# (UN=1, KG=2, CX=3).
+-- As do sistema têm id abaixo de 50 e são as mesmas do C# (Unidade.UN...);
+-- as criadas pela empresa (ex.: ROLO) vão de 50 em diante.
 CREATE TABLE unidade (
-    id             TINYINT UNSIGNED NOT NULL,
-    sigla          VARCHAR(5)       NOT NULL,
-    descricao      VARCHAR(50)      NOT NULL,
-    aceita_fracao  BOOLEAN          NOT NULL COMMENT '1 = pode vender 0,350 (ex.: KG)',
+    id              TINYINT UNSIGNED NOT NULL,
+    sigla           VARCHAR(6)       NOT NULL,
+    descricao       VARCHAR(50)      NOT NULL,
+    aceita_fracao   BOOLEAN          NOT NULL COMMENT '1 = pode vender 0,350 (ex.: KG); igual a casas_decimais > 0',
+    casas_decimais  TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Casas da quantidade: UN 0, M 2, KG 3',
+    ativa           BOOLEAN          NOT NULL DEFAULT TRUE COMMENT 'Desativada não entra em produto novo',
     PRIMARY KEY (id),
-    UNIQUE KEY uq_unidade_sigla (sigla)
+    UNIQUE KEY uq_unidade_sigla (sigla),
+    CONSTRAINT ck_unidade_sigla CHECK (BINARY sigla REGEXP '^[A-Z][A-Z0-9]{0,5}$'),
+    CONSTRAINT ck_unidade_casas CHECK (casas_decimais <= 3 AND aceita_fracao = (casas_decimais > 0))
 ) ENGINE=InnoDB;
 
-INSERT INTO unidade (id, sigla, descricao, aceita_fracao) VALUES
-    (1, 'UN', 'Unidade',    FALSE),
-    (2, 'KG', 'Quilograma', TRUE),
-    (3, 'CX', 'Caixa',      FALSE),
-    (4, 'L',  'Litro',      TRUE),
-    (5, 'FD', 'Fardo',      FALSE);
+INSERT INTO unidade (id, sigla, descricao, aceita_fracao, casas_decimais) VALUES
+    (1,  'UN',  'Unidade',        FALSE, 0),
+    (2,  'KG',  'Quilograma',     TRUE,  3),
+    (3,  'CX',  'Caixa',          FALSE, 0),
+    (4,  'L',   'Litro',          TRUE,  3),
+    (5,  'FD',  'Fardo',          FALSE, 0),
+    (6,  'M',   'Metro',          TRUE,  2),
+    (7,  'M2',  'Metro quadrado', TRUE,  2),
+    (8,  'PC',  'Peça',           FALSE, 0),
+    (9,  'PAR', 'Par',            FALSE, 0),
+    (10, 'SC',  'Saco',           FALSE, 0),
+    (11, 'H',   'Hora',           TRUE,  2);
 
 -- =====================================================================
 -- 2. USUÁRIOS E ACESSO
@@ -130,6 +145,18 @@ CREATE TABLE usuario (
     -- Admin e Gerente entram com e-mail e senha; só o Operador (perfil 3) tem código do PDV.
     CONSTRAINT ck_usuario_email_ou_operador CHECK (email IS NOT NULL OR perfil_id = 3),
     CONSTRAINT ck_usuario_codigo_pdv CHECK (codigo_pdv IS NULL OR (perfil_id = 3 AND codigo_pdv BETWEEN 1 AND 9999))
+) ENGINE=InnoDB;
+
+-- Módulos que a empresa liga ou desliga. Sem linha = como era na 1.0 (tudo
+-- ligado, menos Servicos). Desligar não apaga dado nenhum: só esconde e fecha as rotas.
+CREATE TABLE modulo (
+    codigo        VARCHAR(20)  NOT NULL,
+    ativo         BOOLEAN      NOT NULL,
+    alterado_por  UUID         NULL,
+    alterado_em   DATETIME(3)  NULL,
+    PRIMARY KEY (codigo),
+    CONSTRAINT fk_modulo_usuario FOREIGN KEY (alterado_por) REFERENCES usuario (id),
+    CONSTRAINT ck_modulo_codigo CHECK (codigo IN ('ValidadeLote','Balanca','NfeEntrada','Coletor','Pdv','Fiado','Servicos'))
 ) ENGINE=InnoDB;
 
 -- Toda tentativa de login (certa ou errada). Serve para auditoria e para
@@ -250,6 +277,7 @@ CREATE TABLE produto (
     descricao       VARCHAR(500)     NULL,
     codigo_barras   CHAR(13)         NULL COMMENT 'EAN-13; NULL para produto sem código (ex.: pesado na hora)',
     unidade_id      TINYINT UNSIGNED NOT NULL,
+    tipo            VARCHAR(10)      NOT NULL DEFAULT 'Produto' COMMENT 'Produto (tem estoque) ou Servico (vende sem estoque)',
     categoria_id    UUID             NULL,
     fornecedor_id   UUID             NULL COMMENT 'Fornecedor principal',
     preco_custo     DECIMAL(12,2)    NOT NULL DEFAULT 0,
@@ -279,6 +307,7 @@ CREATE TABLE produto (
     CONSTRAINT ck_produto_custo       CHECK (preco_custo >= 0),
     CONSTRAINT ck_produto_venda       CHECK (preco_venda > 0),
     CONSTRAINT ck_produto_minimo      CHECK (estoque_minimo >= 0),
+    CONSTRAINT ck_produto_tipo        CHECK (tipo IN ('Produto','Servico') AND (tipo = 'Produto' OR estoque_minimo = 0)),
     CONSTRAINT ck_produto_perda       CHECK (perda_percentual >= 0 AND perda_percentual < 100),
     CONSTRAINT ck_produto_ncm         CHECK (ncm IS NULL OR (ncm REGEXP '^[0-9]{8}$' AND ncm <> '00000000')),
     CONSTRAINT ck_produto_cest        CHECK (cest IS NULL OR cest REGEXP '^[0-9]{7}$'),
@@ -798,6 +827,28 @@ END$$
 -- 8. TRIGGERS: regras que o banco garante mesmo se a aplicação esquecer
 -- =====================================================================
 
+-- Unidade: sigla e id não mudam (estão nos produtos e no histórico); as casas
+-- de uma unidade em uso só aumentam; as do sistema (id < 50) não se apagam.
+CREATE TRIGGER tg_unidade_valida_update BEFORE UPDATE ON unidade
+FOR EACH ROW
+BEGIN
+    IF NOT (NEW.sigla <=> OLD.sigla) OR NEW.id <> OLD.id THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A sigla e o id da unidade não mudam.';
+    END IF;
+    IF NEW.casas_decimais < OLD.casas_decimais
+       AND EXISTS (SELECT 1 FROM produto WHERE unidade_id = OLD.id) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Unidade em uso: as casas decimais só podem aumentar.';
+    END IF;
+END$$
+
+CREATE TRIGGER tg_unidade_valida_delete BEFORE DELETE ON unidade
+FOR EACH ROW
+BEGIN
+    IF OLD.id < 50 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Unidade do sistema não se apaga: desative.';
+    END IF;
+END$$
+
 -- Produto: EAN com dígito verificador certo (CHECK não pode chamar função).
 CREATE TRIGGER tg_produto_valida_insert BEFORE INSERT ON produto
 FOR EACH ROW
@@ -846,6 +897,10 @@ BEGIN
     IF NOT (OLD.unidade_id <=> NEW.unidade_id) THEN
         INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
         VALUES (NEW.id, 'unidade_id', OLD.unidade_id, NEW.unidade_id, @usuario_id);
+    END IF;
+    IF NOT (OLD.tipo <=> NEW.tipo) THEN
+        INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
+        VALUES (NEW.id, 'tipo', OLD.tipo, NEW.tipo, @usuario_id);
     END IF;
     IF NOT (OLD.categoria_id <=> NEW.categoria_id) THEN
         INSERT INTO historico_produto (produto_id, campo, valor_antigo, valor_novo, usuario_id)
@@ -897,14 +952,15 @@ CREATE TRIGGER tg_mov_valida BEFORE INSERT ON movimentacao_estoque
 FOR EACH ROW
 BEGIN
     DECLARE v_perfil TINYINT UNSIGNED;
-    DECLARE v_fracao BOOLEAN;
+    DECLARE v_casas TINYINT UNSIGNED;
+    DECLARE v_tipo VARCHAR(10);
     DECLARE v_ativo_produto BOOLEAN;
     DECLARE v_saldo DECIMAL(14,3);
     DECLARE v_saldo_lote DECIMAL(14,3);
 
     -- Trava a linha do produto: duas vendas ao mesmo tempo do mesmo produto
     -- esperam uma pela outra, e as duas não "veem" o mesmo saldo antigo.
-    SELECT u.aceita_fracao, p.ativo INTO v_fracao, v_ativo_produto
+    SELECT u.casas_decimais, p.tipo, p.ativo INTO v_casas, v_tipo, v_ativo_produto
     FROM produto p JOIN unidade u ON u.id = p.unidade_id
     WHERE p.id = NEW.produto_id
     FOR UPDATE;
@@ -917,9 +973,14 @@ BEGIN
         END IF;
     END IF;
 
-    -- 2) Produto em UN ou CX não aceita quantidade quebrada (1,5 lata).
-    IF NOT v_fracao AND NEW.quantidade <> FLOOR(NEW.quantidade) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Esta unidade não aceita quantidade fracionada.';
+    -- 2) Serviço não tem estoque: nenhuma movimentação.
+    IF v_tipo = 'Servico' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Serviço não tem estoque.';
+    END IF;
+
+    -- 2b) A quantidade respeita as casas da unidade (1,5 lata não; 2,50 m sim).
+    IF ROUND(NEW.quantidade, v_casas) <> NEW.quantidade THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A quantidade passa das casas decimais desta unidade.';
     END IF;
 
     -- 3) Produto desativado não vende.
@@ -1283,4 +1344,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-13_sangria_caixa.sql'),
     ('2026-12-16_suprimento_e_desconto_no_item.sql'),
     ('2026-12-16b_desconto_na_venda.sql'),
-    ('2026-12-17_codigo_do_operador.sql');
+    ('2026-12-17_codigo_do_operador.sql'),
+    ('2026-12-18_qualquer_negocio.sql');

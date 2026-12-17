@@ -73,17 +73,19 @@ public class ProdutoTests
     }
 
     [Theory]
-    [InlineData(Unidade.L)]
-    [InlineData(Unidade.FD)]
-    public void Aceita_litro_e_fardo(Unidade unidade)
+    [InlineData("L")]
+    [InlineData("FD")]
+    [InlineData("M2")]
+    public void Aceita_litro_fardo_e_metro_quadrado(string sigla)
     {
+        var unidade = CatalogoDeUnidades.PorSigla(sigla);
         Assert.Equal(unidade, new Produto("Óleo", unidade, 5m, 8m).Unidade);
     }
 
     [Fact]
-    public void Rejeita_unidade_que_nao_existe()
+    public void Rejeita_produto_sem_unidade()
     {
-        Assert.Throws<ArgumentException>(() => new Produto("Sal", (Unidade)99, 1m, 2m));
+        Assert.Throws<ArgumentException>(() => new Produto("Sal", null!, 1m, 2m));
     }
 
     [Fact]

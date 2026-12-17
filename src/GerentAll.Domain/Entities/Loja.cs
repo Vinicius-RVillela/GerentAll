@@ -1,4 +1,5 @@
 using GerentAll.Domain.Clientes;
+using GerentAll.Domain.Empresa;
 using GerentAll.Domain.Enums;
 using GerentAll.Domain.Fiscal;
 using GerentAll.Domain.Precos;
@@ -50,6 +51,9 @@ public class Loja
     /// <summary>Lote que vence dentro destes dias entra no alerta de validade.</summary>
     public int DiasAlertaValidade { get; private set; } = 7;
 
+    /// <summary>Ramo do negócio: define só os módulos ligados por padrão.</summary>
+    public RamoDoNegocio Ramo { get; private set; } = RamoDoNegocio.Mercado;
+
     private Loja() { }
 
     public Loja(string nome) => AlterarNome(nome);
@@ -57,14 +61,16 @@ public class Loja
     public void AlterarNome(string nome)
     {
         if (string.IsNullOrWhiteSpace(nome))
-            throw new ArgumentException("O nome da loja não pode ficar vazio.", nameof(nome));
+            throw new ArgumentException("O nome da empresa não pode ficar vazio.", nameof(nome));
         var limpo = nome.Trim();
         if (limpo.Length > TamanhoMaximoNome)
-            throw new ArgumentException($"O nome da loja pode ter no máximo {TamanhoMaximoNome} caracteres.", nameof(nome));
+            throw new ArgumentException($"O nome da empresa pode ter no máximo {TamanhoMaximoNome} caracteres.", nameof(nome));
         Nome = limpo;
     }
 
     public void DefinirCnpj(Cnpj? cnpj) => Cnpj = cnpj;
+
+    public void AlterarRamo(RamoDoNegocio ramo) => Ramo = PadroesDoRamo.Conferir(ramo);
 
     public void AlterarLocal(string? uf, string? municipio, string? codigoMunicipio) =>
         (Uf, Municipio, CodigoMunicipio) = Ufs.ValidarLocal(uf, municipio, codigoMunicipio);
@@ -100,7 +106,7 @@ public class Loja
             var texto = cep.Trim();
             var numeros = new string(texto.Where(char.IsAsciiDigit).ToArray());
             if (numeros.Length != 8 || texto.Any(c => !char.IsAsciiDigit(c) && c is not ('-' or '.' or ' ')))
-                throw new ArgumentException("O CEP da loja precisa ter 8 números.", nameof(cep));
+                throw new ArgumentException("O CEP da empresa precisa ter 8 números.", nameof(cep));
             cepLimpo = numeros;
         }
 

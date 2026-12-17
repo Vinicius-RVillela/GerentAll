@@ -18,15 +18,16 @@ public static class ProjecaoDeVenda
 
     /// <summary>
     /// Quanto comprar para atravessar o mês sem furar o estoque mínimo:
-    /// projeção + mínimo − saldo. Nunca negativo; em unidade inteira (UN, CX,
-    /// FD) arredonda para cima, porque não se compra meia lata.
+    /// projeção + mínimo − saldo. Nunca negativo; arredonda para cima nas casas
+    /// da unidade (UN, CX: inteiro), porque não se compra meia lata.
     /// </summary>
     public static decimal SugestaoDeCompra(decimal projecao, decimal estoqueMinimo, decimal saldo, Unidade unidade)
     {
         var falta = projecao + estoqueMinimo - Math.Max(saldo, 0);
         if (falta <= 0)
             return 0;
-        return unidade.AceitaFracao() ? decimal.Round(falta, 3) : decimal.Ceiling(falta);
+        // Arredonda para cima nas casas da unidade: nunca compra menos do que falta.
+        return decimal.Round(falta, unidade.CasasDecimais, MidpointRounding.ToPositiveInfinity);
     }
 
     /// <summary>

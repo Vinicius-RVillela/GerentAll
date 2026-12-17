@@ -51,7 +51,7 @@ public static class AnaliseFiscal
         {
             avisos.Add(new(tema, "Pessoa física",
                 "Produtor rural emite nota de produtor. Em outras compras de pessoa física, " +
-                "a loja pode ter que emitir nota de entrada. Confirme com o contador.",
+                "a empresa pode ter que emitir nota de entrada. Confirme com o contador.",
                 NivelDoAviso.Info));
             return;
         }
@@ -126,8 +126,8 @@ public static class AnaliseFiscal
             avisos.Add(new(tema, "UF do fornecedor não informada",
                 "Sem ela não dá para saber se a compra é dentro do estado ou interestadual.", NivelDoAviso.Atencao));
         else if (loja?.Uf is null)
-            avisos.Add(new(tema, "Informe a UF da loja",
-                "Em Configurações > Dados da loja. Ela define se a compra é interna ou interestadual.",
+            avisos.Add(new(tema, "Informe a UF da empresa",
+                "Em Configurações > Dados da empresa. Ela define se a compra é interna ou interestadual.",
                 NivelDoAviso.Atencao));
         else if (f.Uf == loja.Uf)
             avisos.Add(new(tema, $"Operação interna ({f.Uf})",
@@ -138,7 +138,7 @@ public static class AnaliseFiscal
                 $"Compra para revenda entra com CFOP 2.102. Alíquota interestadual: " +
                 $"{Ufs.AliquotaInterestadual(f.Uf, loja.Uf)}% (4% se o produto for importado). " +
                 "Produto com substituição tributária ou antecipação pode ter ICMS a pagar na entrada; " +
-                "isso depende do NCM de cada produto. Para uso e consumo da loja, há DIFAL.",
+                "isso depende do NCM de cada produto. Para uso e consumo da empresa, há DIFAL.",
                 NivelDoAviso.Info));
 
         if (p.Tipo != TipoDeFornecedor.PessoaFisica && f.ContribuinteIcms is not Enums.ContribuinteIcms.Contribuinte)
@@ -148,7 +148,7 @@ public static class AnaliseFiscal
 
         if (loja?.Regime is RegimeTributario.SimplesNacional or RegimeTributario.Mei)
         {
-            avisos.Add(new(tema, "Sua loja é do Simples",
+            avisos.Add(new(tema, "Sua empresa é do Simples",
                 "Empresa do Simples não aproveita crédito de ICMS das compras.", NivelDoAviso.Info));
             return;
         }
@@ -172,7 +172,7 @@ public static class AnaliseFiscal
                 break;
             case RegimeTributario.LucroPresumido or RegimeTributario.LucroReal:
                 avisos.Add(new(tema, "Crédito do ICMS destacado",
-                    "Na compra para revenda, a loja credita o ICMS destacado na nota (menos nos produtos com ST).",
+                    "Na compra para revenda, a empresa credita o ICMS destacado na nota (menos nos produtos com ST).",
                     NivelDoAviso.Info));
                 break;
         }
@@ -207,7 +207,7 @@ public static class AnaliseFiscal
             onde = $"{excecao.Onde} (art. 3º, inciso {excecao.Inciso}, da LC 116)";
             devidoNaLoja = true;
             if (!excecao.SempreNoTomador)
-                onde += ". Se o serviço for feito na loja, é o município da loja";
+                onde += ". Se o serviço for feito na empresa, é o município da empresa";
         }
         avisos.Add(new(tema, $"Onde o ISS do item {f.CodigoServico} é devido", $"ISS devido {onde}.", NivelDoAviso.Info));
 
@@ -216,7 +216,7 @@ public static class AnaliseFiscal
         if (f.Regime == RegimeTributario.Mei)
         {
             avisos.Add(new(tema, "Quem paga o ISS: o próprio MEI",
-                "Já está no DAS, em valor fixo. A loja não retém.", NivelDoAviso.Info));
+                "Já está no DAS, em valor fixo. A empresa não retém.", NivelDoAviso.Info));
             return;
         }
 
@@ -229,20 +229,20 @@ public static class AnaliseFiscal
                 var simples = f.Regime == RegimeTributario.SimplesNacional
                     ? " Fornecedor do Simples: retenha pelo percentual de ISS que ele informar na nota (LC 123, art. 21, § 4º)."
                     : "";
-                avisos.Add(new(tema, "Quem paga o ISS: a sua loja (tomador)",
-                    "O serviço é tributado no município da loja, então quem recebe o serviço retém o ISS " +
+                avisos.Add(new(tema, "Quem paga o ISS: a sua empresa (tomador)",
+                    "O serviço é tributado no município da empresa, então quem recebe o serviço retém o ISS " +
                     $"da nota e recolhe à prefeitura. {porque}{simples}",
                     NivelDoAviso.Atencao));
                 break;
             case false:
                 avisos.Add(new(tema, "Quem paga o ISS: o prestador",
-                    "O ISS é devido no município dele, e ele mesmo recolhe. A loja não retém. " +
-                    "Algumas cidades exigem cadastro do prestador de fora (CPOM); sem ele, a loja tem que reter.",
+                    "O ISS é devido no município dele, e ele mesmo recolhe. A empresa não retém. " +
+                    "Algumas cidades exigem cadastro do prestador de fora (CPOM); sem ele, a empresa tem que reter.",
                     NivelDoAviso.Info));
                 break;
             default:
                 avisos.Add(new(tema, "Não deu para saber quem paga o ISS",
-                    "Informe o município do fornecedor e o da loja (em Configurações > Dados da loja).",
+                    "Informe o município do fornecedor e o da empresa (em Configurações > Dados da empresa).",
                     NivelDoAviso.Atencao));
                 break;
         }
@@ -288,7 +288,7 @@ public static class AnaliseFiscal
         if (f.RetemInss)
             avisos.Add(new(tema, "INSS na fonte: 11%",
                 p.Tipo == TipoDeFornecedor.PessoaFisica
-                    ? "Contribuinte individual: a loja desconta 11% e ainda paga a parte patronal."
+                    ? "Contribuinte individual: a empresa desconta 11% e ainda paga a parte patronal."
                     : f.Regime == RegimeTributario.SimplesNacional
                         ? "No Simples, só vale para atividades do Anexo IV (limpeza, vigilância, obras) com cessão de mão de obra."
                         : "Serviço com cessão de mão de obra ou empreitada (Lei 8.212/1991, art. 31).",

@@ -1,0 +1,183 @@
+using System.Net;
+using System.Net.Http.Json;
+using GerentAll.Api.Tests.Fornecedores;
+using GerentAll.Application.Empresa;
+using GerentAll.Application.Lojas;
+using GerentAll.Domain.Empresa;
+using GerentAll.Domain.Entities;
+using GerentAll.Domain.Enums;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GerentAll.Api.Tests.Empresa;
+
+public class ModulosApiTests : IDisposable
+{
+    private readonly ApiFactory _factory = new();
+    private readonly WebApplicationFactory<Program> _app;
+    private readonly HttpClient _admin;
+    private readonly HttpClient _gerente;
+    private readonly ModuloRepositorioEmMemoria _modulos = new();
+    private readonly LojaRepositorioEmMemoria _lojas = new();
+    private readonly ImpedimentoFalso _fiado = new(Modulo.Fiado);
+
+    public ModulosApiTests()
+    {
+        _app = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<IModuloRepositorio>(_modulos);
+            s.AddSingleton<ILojaRepositorio>(_lojas);
+            s.AddSingleton<IImpedimentoDeDesligar>(_fiado);
+        }));
+        _admin = _app.CreateClient();
+        _admin.DefaultRequestHeaders.Authorization = ApiFactory.CabecalhoDeAdmin(_app.Services);
+        _gerente = _app.CreateClient();
+        _gerente.DefaultRequestHeaders.Authorization = ApiFactory.Cabecalho(_app.Services,
+            new Usuario("Gerente de teste", "gerente@teste.local", "hash-qualquer", Perfil.Gerente));
+    }
+
+    public void Dispose()
+    {
+        _admin.Dispose();
+        _gerente.Dispose();
+        _factory.Dispose();
+    }
+
+    private async Task<ModulosDto> Listar() => (await _admin.GetFromJsonAsync<ModulosDto>("/api/modulos"))!;
+
+    private Task<HttpResponseMessage> Alterar(params ModuloAlterado[] mudancas) =>
+        _admin.PutAsJsonAsync("/api/modulos", new AlterarModulosRequest([.. mudancas]));
+
+    private static async Task<string?> Detalhe(HttpResponseMessage r) =>
+        (await r.Content.ReadFromJsonAsync<ProblemDetails>())?.Detail;
+
+    [Fact]
+    public async Task Sem_nada_guardado_fica_como_na_1_0_e_o_ramo_e_mercado()
+    {
+        var lista = await Listar();
+
+        Assert.Equal(RamoDoNegocio.Mercado, lista.Ramo);
+        Assert.Equal(Enum.GetValues<Modulo>().Length, lista.Modulos.Count);
+        Assert.All(lista.Modulos, m => Assert.Equal(m.Codigo != Modulo.Servicos, m.Ativo));
+        Assert.False(lista.Modulos.Single(m => m.Codigo == Modulo.Servicos).LigadoNoRamo);
+    }
+
+    [Fact]
+    public async Task Modulo_desligado_fecha_as_rotas_dele_e_religado_abre_de_novo()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Alterar(new ModuloAlterado(Modulo.Pdv, false), new ModuloAlterado(Modulo.NfeEntrada, false))).StatusCode);
+
+        var caixa = await _admin.GetAsync("/api/pdv/caixa");
+        Assert.Equal(HttpStatusCode.Forbidden, caixa.StatusCode);
+        Assert.Equal("O módulo PDV (frente de caixa) está desligado nas configurações da empresa.", await Detalhe(caixa));
+        var loginPdv = await _app.CreateClient().PostAsJsonAsync("/api/autenticacao/pdv", new { codigo = "1" });
+        Assert.Equal(HttpStatusCode.Forbidden, loginPdv.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _admin.GetAsync("/api/notas")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Alterar(new ModuloAlterado(Modulo.NfeEntrada, true))).StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await _admin.GetAsync("/api/notas")).StatusCode);
+        var linha = Assert.Single(_modulos.Linhas, l => l.Codigo == Modulo.Pdv);
+        Assert.False(linha.Ativo);
+        Assert.NotNull(linha.AlteradoPor);
+    }
+
+    [Fact]
+    public async Task Coletor_desligado_fecha_o_leitor_do_celular_mesmo_com_o_pdv_ligado()
+    {
+        await Alterar(new ModuloAlterado(Modulo.Coletor, false));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _admin.GetAsync("/api/pdv/leitor")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _admin.GetAsync("/api/sistema/celular")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Validade_desligada_fecha_o_relatorio_de_vencimento()
+    {
+        await Alterar(new ModuloAlterado(Modulo.ValidadeLote, false));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _admin.GetAsync("/api/relatorios/validade")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Modulo_com_impedimento_nao_desliga_e_nada_muda()
+    {
+        _fiado.Motivo = "há R$ 2.310,40 em contas a receber em aberto.";
+
+        var lista = await Listar();
+        Assert.Equal(_fiado.Motivo, lista.Modulos.Single(m => m.Codigo == Modulo.Fiado).Impedimento);
+
+        var r = await Alterar(new ModuloAlterado(Modulo.Balanca, false), new ModuloAlterado(Modulo.Fiado, false));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal("Fiado e contas a receber não pode ser desligado: há R$ 2.310,40 em contas a receber em aberto.",
+            await Detalhe(r));
+        Assert.Empty(_modulos.Linhas);   // nem a balança mudou
+    }
+
+    [Fact]
+    public async Task Pedido_sem_modulo_ou_repetido_e_recusado()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await Alterar()).StatusCode);
+        var repetido = await Alterar(new ModuloAlterado(Modulo.Pdv, false), new ModuloAlterado(Modulo.Pdv, true));
+        Assert.Equal("Cada módulo só pode aparecer uma vez.", await Detalhe(repetido));
+        var invalido = await _admin.PutAsJsonAsync("/api/modulos", new { modulos = new[] { new { codigo = "Mesas", ativo = true } } });
+        Assert.Equal(HttpStatusCode.BadRequest, invalido.StatusCode);
+    }
+
+    [Fact]
+    public async Task So_o_admin_muda_modulos_e_ramo()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await _gerente.GetAsync("/api/modulos")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _gerente.PutAsJsonAsync("/api/modulos",
+            new AlterarModulosRequest([new(Modulo.Pdv, false)]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _gerente.PutAsJsonAsync("/api/modulos/ramo",
+            new AlterarRamoRequest(RamoDoNegocio.Varejo, true))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _app.CreateClient().GetAsync("/api/modulos")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Ramo_precisa_da_empresa_cadastrada()
+    {
+        var r = await _admin.PutAsJsonAsync("/api/modulos/ramo", new AlterarRamoRequest(RamoDoNegocio.Varejo, false));
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal("Cadastre os dados da empresa antes de escolher o ramo.", await Detalhe(r));
+    }
+
+    [Fact]
+    public async Task Trocar_de_ramo_nao_mexe_nos_modulos_sem_aplicar_os_padroes()
+    {
+        _lojas.Loja = new Loja("Bela Moda");
+
+        var previa = (await _admin.GetFromJsonAsync<PreviaDoRamoDto>("/api/modulos/ramo/Varejo/previa"))!;
+        Assert.Empty(previa.Ligar);
+        Assert.Equal([Modulo.ValidadeLote, Modulo.Balanca], previa.Desligar.Select(m => m.Codigo));
+        Assert.Equal(RamoDoNegocio.Mercado, _lojas.Loja.Ramo);   // a prévia não muda nada
+
+        var semAplicar = (await (await _admin.PutAsJsonAsync("/api/modulos/ramo",
+            new AlterarRamoRequest(RamoDoNegocio.Varejo, false))).Content.ReadFromJsonAsync<ModulosDto>())!;
+        Assert.Equal(RamoDoNegocio.Varejo, semAplicar.Ramo);
+        Assert.Equal("Loja de varejo", semAplicar.NomeDoRamo);
+        Assert.All(semAplicar.Modulos, m => Assert.Equal(m.Codigo != Modulo.Servicos, m.Ativo));
+
+        var aplicando = (await (await _admin.PutAsJsonAsync("/api/modulos/ramo",
+            new AlterarRamoRequest(RamoDoNegocio.Servicos, true))).Content.ReadFromJsonAsync<ModulosDto>())!;
+        Assert.All(aplicando.Modulos, m => Assert.Equal(m.LigadoNoRamo, m.Ativo));
+        Assert.True(aplicando.Modulos.Single(m => m.Codigo == Modulo.Servicos).Ativo);
+        Assert.False(aplicando.Modulos.Single(m => m.Codigo == Modulo.ValidadeLote).Ativo);
+    }
+
+    [Fact]
+    public async Task Ramo_com_padrao_impedido_nao_troca_nada()
+    {
+        _lojas.Loja = new Loja("Farmácia Central");
+        _fiado.Motivo = "há contas em aberto.";
+
+        var r = await _admin.PutAsJsonAsync("/api/modulos/ramo", new AlterarRamoRequest(RamoDoNegocio.Farmacia, true));
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Empty(_modulos.Linhas);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _admin.GetAsync("/api/modulos/ramo/Padaria/previa")).StatusCode);
+    }
+}

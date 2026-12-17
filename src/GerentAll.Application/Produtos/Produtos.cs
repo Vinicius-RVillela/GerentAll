@@ -31,7 +31,8 @@ public record ProdutoDto(
     decimal EstoqueMinimo,
     bool Ativo,
     ContaDoPrecoDto? Preco,
-    FiscalDoProdutoDto? Fiscal = null)
+    FiscalDoProdutoDto? Fiscal = null,
+    TipoDeItem Tipo = TipoDeItem.Produto)
 {
     /// <summary>O mesmo produto sem o que revela a margem da loja.</summary>
     public ProdutoDto SemCusto() => this with
@@ -46,7 +47,8 @@ public record ProdutoDto(
         p.PrecoCusto, p.PrecoVenda, p.MargemPercentual, p.MarkupPercentual, p.PerdaPercentual,
         p.EstoqueMinimo, p.Ativo,
         ContaDoPrecoDto.De(new CalculoDePreco(p.PrecoCusto, p.PrecoVenda, p.PerdaPercentual, despesas)),
-        FiscalDoProdutoDto.De(p.Fiscal, regimeDaLoja));
+        FiscalDoProdutoDto.De(p.Fiscal, regimeDaLoja),
+        p.Tipo);
 }
 
 /// <summary>
@@ -121,7 +123,9 @@ public record SalvarProdutoRequest(
     decimal EstoqueMinimo = 0,
     decimal PerdaPercentual = 0,
     // Sem os dados fiscais (null), o produto fica com os que já tinha.
-    FiscalDoProdutoRequest? Fiscal = null);
+    FiscalDoProdutoRequest? Fiscal = null,
+    // Sem o tipo (null): produto ao criar; ao alterar, fica o que já era.
+    TipoDeItem? Tipo = null);
 
 /// <summary>Põe o produto na tabela de um fornecedor (ou tira, com null).</summary>
 public record TrocarFornecedorRequest(Guid? FornecedorId);
@@ -158,6 +162,9 @@ public interface IProdutoRepositorio
     Task<bool> CodigoBarrasEmUsoAsync(CodigoBarras codigo, Guid? ignorarId, CancellationToken ct);
 
     Task<Produto?> BuscarPorCodigoBarrasAsync(CodigoBarras codigo, CancellationToken ct);
+
+    /// <summary>Se o item já tem movimentação de estoque ou venda.</summary>
+    Task<bool> TemMovimentacaoAsync(Guid produtoId, CancellationToken ct);
 
     void Adicionar(Produto produto);
 

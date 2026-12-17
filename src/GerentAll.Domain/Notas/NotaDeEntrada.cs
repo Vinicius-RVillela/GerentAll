@@ -165,6 +165,9 @@ public class ItemDaNota
     /// <summary>Liga ao produto da loja, com o fator de conversão e o custo de cada unidade da loja.</summary>
     public void Vincular(Produto produto, decimal fator, decimal custoTotalDoItem)
     {
+        if (produto.EhServico)
+            throw new ArgumentException(
+                $"O item {NumeroItem} não pode ir para {produto.Nome}: é serviço e não tem estoque.", nameof(produto));
         if (fator <= 0)
             throw new ArgumentException($"O fator do item {NumeroItem} tem que ser maior que zero.", nameof(fator));
         if (decimal.Round(Quantidade * decimal.Round(fator, 4), 3) == 0)

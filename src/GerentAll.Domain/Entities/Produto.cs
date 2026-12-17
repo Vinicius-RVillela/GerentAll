@@ -4,8 +4,16 @@ using GerentAll.Domain.ValueObjects;
 
 namespace GerentAll.Domain.Entities;
 
+/// <summary>Produto (tem estoque) ou serviço (mão de obra, entrega: vende sem estoque).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<TipoDeItem>))]
+public enum TipoDeItem
+{
+    Produto = 1,
+    Servico = 2,
+}
+
 /// <summary>
-/// Produto vendido no mercadinho.
+/// Item que a empresa vende: produto ou serviço.
 /// O saldo do estoque NÃO fica aqui: ele é a soma das movimentações (Fase 2).
 /// </summary>
 public class Produto
@@ -25,6 +33,10 @@ public class Produto
     public decimal PrecoVenda { get; private set; }
     public decimal EstoqueMinimo { get; private set; }
     public bool Ativo { get; private set; } = true;
+
+    /// <summary>Serviço não tem estoque, lote nem validade, e vende sem baixa.</summary>
+    public TipoDeItem Tipo { get; private set; } = TipoDeItem.Produto;
+    public bool EhServico => Tipo == TipoDeItem.Servico;
 
     public Guid? CategoriaId { get; private set; }
     public Categoria? Categoria { get; private set; }
@@ -98,9 +110,7 @@ public class Produto
 
     public void DefinirUnidade(Unidade unidade)
     {
-        if (!Enum.IsDefined(unidade))
-            throw new ArgumentException($"Unidade inválida: {unidade}.", nameof(unidade));
-        Unidade = unidade;
+        Unidade = unidade ?? throw new ArgumentException("Escolha a unidade do produto.", nameof(unidade));
     }
 
     public void DefinirPrecos(decimal custo, decimal venda)
@@ -139,6 +149,8 @@ public class Produto
     {
         if (minimo < 0)
             throw new ArgumentException("O estoque mínimo não pode ser negativo.", nameof(minimo));
+        if (EhServico && minimo > 0)
+            throw new ArgumentException("Serviço não tem estoque mínimo: deixe 0.", nameof(minimo));
         EstoqueMinimo = minimo;
     }
 
@@ -159,6 +171,24 @@ public class Produto
 
     /// <summary>Produto fora de linha: some das buscas, mas o histórico continua.</summary>
     public void Desativar() => Ativo = false;
+
+    /// <summary>
+    /// Produto ou serviço. Só muda enquanto o item não tem movimentação de
+    /// estoque nem venda: o histórico de um não serve para o outro.
+    /// </summary>
+    public void DefinirTipo(TipoDeItem tipo, bool temMovimentacao)
+    {
+        if (!Enum.IsDefined(tipo))
+            throw new ArgumentException("Tipo inválido: use Produto ou Servico.", nameof(tipo));
+        if (tipo == Tipo)
+            return;
+        if (temMovimentacao)
+            throw new ArgumentException(
+                $"{Nome} já tem movimentação ou venda: não dá mais para trocar entre produto e serviço.", nameof(tipo));
+        if (tipo == TipoDeItem.Servico && EstoqueMinimo > 0)
+            throw new ArgumentException("Serviço não tem estoque mínimo: deixe 0.", nameof(tipo));
+        Tipo = tipo;
+    }
 
     public void Ativar() => Ativo = true;
 }

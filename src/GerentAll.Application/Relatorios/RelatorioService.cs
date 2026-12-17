@@ -106,6 +106,7 @@ public class RelatorioService(
         decimal Qtd(Guid id, int mesesAtras) => vendido.GetValueOrDefault((id, mes.AddMonths(-mesesAtras)));
 
         return ativos
+            .Where(p => !p.EhServico)   // serviço não se compra
             .Select(p =>
             {
                 var (m1, m2, m3) = (Qtd(p.Id, 1), Qtd(p.Id, 2), Qtd(p.Id, 3));

@@ -41,7 +41,7 @@ public class AnaliseFiscalTests
     {
         var avisos = Avaliar(Servico("14.01", "MG", "Belo Horizonte", "3106200"));
 
-        Aviso(avisos, "Quem paga o ISS: a sua loja");
+        Aviso(avisos, "Quem paga o ISS: a sua empresa");
         Assert.Contains("regra geral", Aviso(avisos, "Onde o ISS").Texto);
     }
 
@@ -63,7 +63,7 @@ public class AnaliseFiscalTests
         var avisos = Avaliar(Servico("7.10", "SP", "São Paulo", "3550308"));
 
         Assert.Contains("inciso VII", Aviso(avisos, "Onde o ISS").Texto);
-        Assert.Contains("art. 6º, § 2º, II", Aviso(avisos, "Quem paga o ISS: a sua loja").Texto);
+        Assert.Contains("art. 6º, § 2º, II", Aviso(avisos, "Quem paga o ISS: a sua empresa").Texto);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class AnaliseFiscalTests
     public void Simples_retem_pelo_percentual_da_nota_e_mei_nao_retem()
     {
         var simples = Avaliar(Servico("14.01", "MG", "Belo Horizonte", "3106200", RegimeTributario.SimplesNacional));
-        Assert.Contains("LC 123, art. 21", Aviso(simples, "Quem paga o ISS: a sua loja").Texto);
+        Assert.Contains("LC 123, art. 21", Aviso(simples, "Quem paga o ISS: a sua empresa").Texto);
         Aviso(simples, "Simples: sem IR e sem CSRF");
 
         var mei = Avaliar(Servico("14.01", "MG", "Belo Horizonte", "3106200", RegimeTributario.Mei) with { AliquotaIss = null },
@@ -104,7 +104,7 @@ public class AnaliseFiscalTests
     {
         var dados = Servico("14.01", "MG", "BELO HORIZONTE", "3106200") with { CodigoMunicipio = null };
 
-        Aviso(Avaliar(dados), "Quem paga o ISS: a sua loja");
+        Aviso(Avaliar(dados), "Quem paga o ISS: a sua empresa");
     }
 
     [Theory]
@@ -133,7 +133,7 @@ public class AnaliseFiscalTests
         Aviso(Avaliar(simples), "Crédito de ICMS de 1,25%");
         Aviso(Avaliar(simples with { AliquotaCreditoIcms = null }), "Percentual de crédito não informado");
         Aviso(Avaliar(new DadosFiscais(), TipoDeFornecedor.Mei), "Sem crédito de ICMS");
-        Aviso(Avaliar(simples, loja: LojaEmBh(RegimeTributario.SimplesNacional)), "Sua loja é do Simples");
+        Aviso(Avaliar(simples, loja: LojaEmBh(RegimeTributario.SimplesNacional)), "Sua empresa é do Simples");
     }
 
     [Theory]
@@ -170,6 +170,6 @@ public class AnaliseFiscalTests
             new PerfilDoFornecedor(TipoDeFornecedor.Empresa, SituacaoCadastral.Ativa, Hoje, new DadosFiscais { Uf = "MG" }),
             loja: null, Hoje);
 
-        Aviso(avisos, "Informe a UF da loja");
+        Aviso(avisos, "Informe a UF da empresa");
     }
 }

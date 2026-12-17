@@ -1,4 +1,5 @@
 using GerentAll.Domain.Entities;
+using GerentAll.Domain.Enums;
 using GerentAll.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -30,7 +31,9 @@ public class ProdutoConfiguration : IEntityTypeConfiguration<Produto>
             .HasMaxLength(13)
             .IsFixedLength();
         // Os números do enum são os ids da tabela unidade (UN=1, KG=2, CX=3).
-        builder.Property(p => p.Unidade).HasColumnName("unidade_id").HasConversion<byte>().IsRequired();
+        builder.Property(p => p.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(10);
+        builder.Property(p => p.Unidade).HasColumnName("unidade_id")
+            .HasConversion(u => u.Id, id => CatalogoDeUnidades.PorId(id)).IsRequired();
         builder.Property(p => p.PrecoCusto).HasColumnName("preco_custo").HasPrecision(12, 2);
         builder.Property(p => p.PrecoVenda).HasColumnName("preco_venda").HasPrecision(12, 2);
         builder.Property(p => p.EstoqueMinimo).HasColumnName("estoque_minimo").HasPrecision(12, 3);

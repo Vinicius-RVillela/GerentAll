@@ -1,3 +1,4 @@
+using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Autenticacao;
 using Microsoft.AspNetCore.Authorization;
@@ -18,6 +19,7 @@ public class AutenticacaoController(AutenticacaoService servico) : ControllerBas
 
     /// <summary>O Operador entra no PDV só com o código (botão PDV da tela de login).</summary>
     [HttpPost("pdv")]
+    [ExigeModulo(Modulo.Pdv)]
     public Task<SessaoDto> EntrarNoPdv(EntrarNoPdvRequest dados, CancellationToken ct) =>
         servico.EntrarNoPdvAsync(dados, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
 

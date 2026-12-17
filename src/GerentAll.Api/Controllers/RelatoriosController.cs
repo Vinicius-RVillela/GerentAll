@@ -1,3 +1,4 @@
+using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Relatorios;
 using Microsoft.AspNetCore.Authorization;
@@ -26,6 +27,7 @@ public class RelatoriosController(RelatorioService servico, DesperdicioService d
 
     /// <summary>Lotes que vencem nos próximos dias (padrão 15) e os vencidos, com a promoção que ainda paga o custo.</summary>
     [HttpGet("validade")]
+    [ExigeModulo(Modulo.ValidadeLote)]
     public Task<RelatorioDeValidadeDto> Validade([FromQuery] int? dias, CancellationToken ct) =>
         desperdicio.ValidadeAsync(dias, ct);
 

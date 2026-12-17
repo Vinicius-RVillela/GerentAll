@@ -129,8 +129,13 @@ public class ProdutosApiTests : IDisposable
         var venda = await _client.PostAsJsonAsync(Rota, Arroz() with { PrecoVenda = 0 });
         Assert.Equal("O preço de venda precisa ser maior que zero.", await Detalhe(venda));
 
-        var unidade = await _client.PostAsJsonAsync(Rota, Arroz() with { Unidade = 0 });
-        Assert.Equal(HttpStatusCode.BadRequest, unidade.StatusCode);
+        foreach (var sigla in new[] { "XYZ", "" })
+        {
+            var corpo = System.Text.Json.JsonSerializer.SerializeToNode(Arroz(), System.Text.Json.JsonSerializerOptions.Web)!;
+            corpo["unidade"] = sigla;
+            var unidade = await _client.PostAsJsonAsync(Rota, corpo);
+            Assert.Equal(HttpStatusCode.BadRequest, unidade.StatusCode);
+        }
     }
 
     [Fact]

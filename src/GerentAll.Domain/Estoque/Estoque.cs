@@ -33,7 +33,6 @@ public enum TipoDeMovimentacao
 public static class Unidades
 {
     /// <summary>KG e L podem ter 0,350; UN, CX e FD só inteiros.</summary>
-    public static bool AceitaFracao(this Unidade u) => u is Unidade.KG or Unidade.L;
 }
 
 /// <summary>Pequenas ajudas de texto usadas pelas classes deste arquivo.</summary>
@@ -113,6 +112,8 @@ public class MovimentacaoDeEstoque
         var motivoLimpo = Textos.LimparOuNulo(motivo);
 
         // A ordem importa só para qual erro aparece primeiro quando há mais de um problema.
+        if (produto.EhServico)
+            throw new ArgumentException($"{produto.Nome} é serviço: não tem estoque.", nameof(produto));
         ValidarQuantidade(produto, quantidade);
         ValidarSinalDaQuantidade(tipo, quantidade);
         ValidarLote(produto, lote);
@@ -244,10 +245,11 @@ public class MovimentacaoDeEstoque
         if (quantidade == 0)
             throw new ArgumentException("A quantidade não pode ser zero.", nameof(quantidade));
 
-        // UN, CX e FD só aceitam número inteiro (KG e L aceitam fração).
-        if (!produto.Unidade.AceitaFracao() && quantidade != decimal.Truncate(quantidade))
-            throw new ArgumentException(
-                $"{produto.Nome} é vendido em {produto.Unidade}: a quantidade tem que ser inteira.", nameof(quantidade));
+        // Cada unidade tem as suas casas: UN só inteiro, M até 2, KG até 3.
+        if (!produto.Unidade.Cabe(quantidade))
+            throw new ArgumentException(produto.Unidade.AceitaFracao
+                ? $"{produto.Nome} é vendido em {produto.Unidade}: use no máximo {produto.Unidade.CasasDecimais} casas decimais."
+                : $"{produto.Nome} é vendido em {produto.Unidade}: a quantidade tem que ser inteira.", nameof(quantidade));
 
         if (decimal.Round(quantidade, 3) != quantidade)
             throw new ArgumentException("Use no máximo 3 casas decimais na quantidade.", nameof(quantidade));

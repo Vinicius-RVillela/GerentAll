@@ -368,47 +368,30 @@ public class Venda
             throw new ArgumentException($"{produto.Nome}: o desconto no item precisa da senha do gerente.", "itens");
         if (!produto.Ativo)
             throw new ArgumentException($"{produto.Nome} está desativado e não pode ser vendido.", "itens");
-        if (_saidas.Any(m => m.ProdutoId == produto.Id))
+        if (_itens.Any(i => i.ProdutoId == produto.Id))
             throw new ArgumentException($"{produto.Nome} aparece duas vezes na venda.", "itens");
-        if (_saidas.Select(m => m.ProdutoId).Distinct().Count() >= MaximoDeProdutos)
+        if (_itens.Select(i => i.ProdutoId).Distinct().Count() >= MaximoDeProdutos)
             throw new ArgumentException($"Uma venda pode ter no máximo {MaximoDeProdutos} produtos.", "itens");
         if (quantidade <= 0)
             throw new ArgumentException($"{produto.Nome}: a quantidade tem que ser maior que zero.", "itens");
         if (quantidade > QuantidadeMaxima)
             throw new ArgumentException($"{produto.Nome}: a quantidade passa do máximo ({QuantidadeMaxima:0}).", "itens");
-        if (saldo < quantidade)
-            throw new ArgumentException(string.Create(Br,
-                $"{produto.Nome}: só tem {Math.Max(saldo, 0):0.###} {produto.Unidade} no estoque. ") +
-                "Confira a prateleira e acerte o estoque antes de vender.", "itens");
+        if (!produto.Unidade.Cabe(quantidade))
+            throw new ArgumentException(produto.Unidade.AceitaFracao
+                ? $"{produto.Nome}: use no máximo {produto.Unidade.CasasDecimais} casas decimais em {produto.Unidade}."
+                : $"{produto.Nome} é vendido em {produto.Unidade}: a quantidade tem que ser inteira.", "itens");
 
         var partes = new List<(Lote? Lote, decimal Quantidade)>();
-        var restante = quantidade;
-        foreach (var (lote, saldoDoLote) in lotes.Where(l => l.Saldo > 0)
-                     .OrderBy(l => l.Lote.Validade ?? DateOnly.MaxValue).ThenBy(l => l.Lote.Id))
-        {
-            var parte = Math.Min(restante, saldoDoLote);
-            partes.Add((lote, parte));
-            restante -= parte;
-            if (restante == 0)
-                break;
-        }
-        if (restante > 0)
-            partes.Add((null, restante));
-
-        var saldoAgora = saldo;
-        foreach (var (lote, parte) in partes)
-        {
-            var saldoDoLote = lote is null ? (decimal?)null : lotes.First(l => l.Lote.Id == lote.Id).Saldo;
-            _saidas.Add(MovimentacaoDeEstoque.Venda(produto, parte, saldoAgora, UsuarioId, IniciadaEm, lote,
-                saldoDoLote, vendaId: Id));
-            saldoAgora -= parte;
-        }
+        if (produto.EhServico)
+            partes.Add((null, quantidade));   // serviço não tem estoque: sem saldo, lote nem saída
+        else
+            SepararPorLote(produto, quantidade, saldo, lotes, partes);
 
         // Um item por lote. Com fração (KG, L) e mais de um lote, um item só sem
         // lote: arredondar cada pedaço podia mudar o total em um centavo e o
         // caixa cobraria diferente do que mostrou (as saídas guardam os lotes).
         var novos = new List<ItemDaVenda>();
-        if (partes.Count > 1 && produto.Unidade.AceitaFracao())
+        if (partes.Count > 1 && produto.Unidade.AceitaFracao)
             novos.Add(new ItemDaVenda(Id, produto.Id, null, quantidade, produto.PrecoVenda));
         else
             foreach (var (lote, parte) in partes)
@@ -433,6 +416,39 @@ public class Venda
             }
         }
         _itens.AddRange(novos);
+    }
+
+    // Produto com estoque: confere o saldo e tira dos lotes que vencem primeiro.
+    // Cada pedaço vira uma saída do livro-razão.
+    private void SepararPorLote(Produto produto, decimal quantidade, decimal saldo,
+        IReadOnlyCollection<(Lote Lote, decimal Saldo)> lotes, List<(Lote? Lote, decimal Quantidade)> partes)
+    {
+        if (saldo < quantidade)
+            throw new ArgumentException(string.Create(Br,
+                $"{produto.Nome}: só tem {Math.Max(saldo, 0):0.###} {produto.Unidade} no estoque. ") +
+                "Confira a prateleira e acerte o estoque antes de vender.", "itens");
+
+        var restante = quantidade;
+        foreach (var (lote, saldoDoLote) in lotes.Where(l => l.Saldo > 0)
+                     .OrderBy(l => l.Lote.Validade ?? DateOnly.MaxValue).ThenBy(l => l.Lote.Id))
+        {
+            var parte = Math.Min(restante, saldoDoLote);
+            partes.Add((lote, parte));
+            restante -= parte;
+            if (restante == 0)
+                break;
+        }
+        if (restante > 0)
+            partes.Add((null, restante));
+
+        var saldoAgora = saldo;
+        foreach (var (lote, parte) in partes)
+        {
+            var saldoDoLote = lote is null ? (decimal?)null : lotes.First(l => l.Lote.Id == lote.Id).Saldo;
+            _saidas.Add(MovimentacaoDeEstoque.Venda(produto, parte, saldoAgora, UsuarioId, IniciadaEm, lote,
+                saldoDoLote, vendaId: Id));
+            saldoAgora -= parte;
+        }
     }
 
     /// <summary>A soma dos descontos dados nos itens (F7), sem o do cliente.</summary>

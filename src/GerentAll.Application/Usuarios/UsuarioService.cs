@@ -154,6 +154,6 @@ public class UsuarioService(IUsuarioRepositorio repositorio, IHasherDeSenha hash
     {
         var lista = await repositorio.ListarAsync(ct);
         if (!lista.Any(u => u.Id != id && u.Ativo && u.Perfil == Perfil.Admin))
-            throw new ArgumentException("A loja precisa de pelo menos um Admin ativo.", nameof(id));
+            throw new ArgumentException("A empresa precisa de pelo menos um Admin ativo.", nameof(id));
     }
 }

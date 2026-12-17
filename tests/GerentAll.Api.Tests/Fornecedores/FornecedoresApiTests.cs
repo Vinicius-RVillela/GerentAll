@@ -286,7 +286,7 @@ public class FornecedoresApiTests : IDisposable
         var avisos = await (await _client.PostAsJsonAsync($"{Rota}/resumo-fiscal", rascunho))
             .Content.ReadFromJsonAsync<List<AvisoFiscal>>();
 
-        Assert.Contains(avisos!, a => a.Titulo == "Quem paga o ISS: a sua loja (tomador)");
+        Assert.Contains(avisos!, a => a.Titulo == "Quem paga o ISS: a sua empresa (tomador)");
     }
 
     [Fact]

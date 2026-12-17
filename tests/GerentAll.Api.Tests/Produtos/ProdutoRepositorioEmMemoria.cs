@@ -50,4 +50,10 @@ public class ProdutoRepositorioEmMemoria : IProdutoRepositorio
     }
 
     public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>Itens que fingem ter movimentação ou venda.</summary>
+    public HashSet<Guid> ComMovimentacao { get; } = [];
+
+    public Task<bool> TemMovimentacaoAsync(Guid produtoId, CancellationToken ct) =>
+        Task.FromResult(ComMovimentacao.Contains(produtoId));
 }

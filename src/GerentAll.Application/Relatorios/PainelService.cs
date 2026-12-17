@@ -95,7 +95,7 @@ public class PainelService(
             .Take(MaisVendidos)
             .Select(p => nomes.GetValueOrDefault(p.ProdutoId) is { } produto
                 ? new ProdutoVendidoDto(p.ProdutoId, produto.Codigo, produto.Nome, produto.Unidade, p.Quantidade, p.Total)
-                : new ProdutoVendidoDto(p.ProdutoId, 0, "(produto apagado)", default, p.Quantidade, p.Total))
+                : new ProdutoVendidoDto(p.ProdutoId, 0, "(produto apagado)", Domain.Enums.Unidade.UN, p.Quantidade, p.Total))
             .ToList();
         var semCupomMes = itensDoMes.Count(i => i.Estimado);
 

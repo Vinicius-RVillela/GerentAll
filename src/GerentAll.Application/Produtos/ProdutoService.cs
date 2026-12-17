@@ -1,8 +1,11 @@
 using GerentAll.Application.Categorias;
 using GerentAll.Application.Comum;
+using GerentAll.Application.Empresa;
 using GerentAll.Application.Fornecedores;
 using GerentAll.Application.Lojas;
+using GerentAll.Domain.Empresa;
 using GerentAll.Domain.Entities;
+using GerentAll.Domain.Enums;
 using GerentAll.Domain.Precos;
 using GerentAll.Domain.ValueObjects;
 
@@ -17,7 +20,8 @@ public class ProdutoService(
     IProdutoRepositorio repositorio,
     ICategoriaRepositorio categorias,
     IFornecedorRepositorio fornecedores,
-    ILojaRepositorio lojas)
+    ILojaRepositorio lojas,
+    ModulosAtivos modulos)
 {
     public async Task<List<ProdutoDto>> ListarAsync(FiltroDeProdutos filtro, CancellationToken ct)
     {
@@ -103,7 +107,7 @@ public class ProdutoService(
         decimal.TryParse(v, Ponto, out var d) ? d.ToString("0.###", Br) : v;
 
     private static string? Unidade(string? v) =>
-        int.TryParse(v, out var n) && Enum.IsDefined((Domain.Enums.Unidade)n) ? ((Domain.Enums.Unidade)n).ToString() : v;
+        byte.TryParse(v, out var n) && n > 0 ? Domain.Enums.CatalogoDeUnidades.PorId(n).Sigla : v;
 
     // O trigger grava o número (0 a 8); a tela mostra "0 · Nacional".
     private static string? Origem(string? v) =>
@@ -142,10 +146,28 @@ public class ProdutoService(
         return Dto(produto, await DaLoja(ct));
     }
 
+    // Virar serviço precisa do módulo Serviços ligado; um serviço que já existe continua.
+    private async Task DefinirTipo(Produto produto, TipoDeItem tipo, bool temMovimentacao, CancellationToken ct)
+    {
+        if (tipo == TipoDeItem.Servico && !await modulos.EstaAtivoAsync(Modulo.Servicos, ct))
+            throw new ArgumentException(
+                "O módulo Serviços está desligado nas configurações da empresa.", "tipo");
+        produto.DefinirTipo(tipo, temMovimentacao);
+    }
+
+    // Unidade desativada não entra em produto novo nem troca; quem já usa continua.
+    private static void ConferirUnidadeAtiva(Unidade? nova, Unidade? atual)
+    {
+        if (nova is not null && nova != atual && !nova.Ativa)
+            throw new ArgumentException($"A unidade {nova.Sigla} está desativada.", "unidade");
+    }
+
     public async Task<ProdutoDto> CriarAsync(SalvarProdutoRequest dados, CancellationToken ct)
     {
+        ConferirUnidadeAtiva(dados.Unidade, null);
         var produto = new Produto(dados.Nome, dados.Unidade, dados.PrecoCusto, dados.PrecoVenda,
             LerCodigoBarras(dados.CodigoBarras), dados.Descricao, dados.EstoqueMinimo);
+        await DefinirTipo(produto, dados.Tipo ?? TipoDeItem.Produto, temMovimentacao: false, ct);
         produto.DefinirPerda(dados.PerdaPercentual);
         if (dados.Fiscal is { } fiscal)
             produto.DefinirFiscal(fiscal.Criar());
@@ -162,8 +184,16 @@ public class ProdutoService(
         var produto = await Carregar(id, ct);
         produto.Renomear(dados.Nome);
         produto.AlterarDescricao(dados.Descricao);
+        ConferirUnidadeAtiva(dados.Unidade, produto.Unidade);
         produto.DefinirUnidade(dados.Unidade);
         produto.DefinirPrecos(dados.PrecoCusto, dados.PrecoVenda);
+        if (dados.Tipo is { } tipo && tipo != produto.Tipo)
+        {
+            // Para virar serviço o mínimo zera antes; para virar produto, o tipo muda antes.
+            if (tipo == TipoDeItem.Servico)
+                produto.DefinirEstoqueMinimo(dados.EstoqueMinimo);
+            await DefinirTipo(produto, tipo, await repositorio.TemMovimentacaoAsync(produto.Id, ct), ct);
+        }
         produto.DefinirEstoqueMinimo(dados.EstoqueMinimo);
         produto.DefinirPerda(dados.PerdaPercentual);
         produto.DefinirCodigoBarras(LerCodigoBarras(dados.CodigoBarras));

@@ -338,6 +338,8 @@ public class NotaFiscalService(
         }
 
         // O custo vem do item da nota, depois de ligar (ImportarAsync).
+        if (novo.Unidade is { Ativa: false })
+            throw new ArgumentException($"A unidade {novo.Unidade.Sigla} está desativada.", "unidade");
         var produto = new Produto(novo.Nome, novo.Unidade, 0, novo.PrecoVenda, ean);
         produto.DefinirFornecedor(fornecedor);
         produtos.Adicionar(produto);
@@ -444,7 +446,7 @@ public class NotaFiscalService(
         var loja = await lojas.BuscarAsync(ct);
         if (loja?.Cnpj is { } cnpjDaLoja && nfe.DocumentoDoDestinatario is { } dest && dest != cnpjDaLoja.Valor)
             avisos.Add(new("Nota de outro destinatário",
-                $"A nota foi emitida para o documento {dest}, que não é o CNPJ da loja.", NivelDoAviso.Alerta));
+                $"A nota foi emitida para o documento {dest}, que não é o CNPJ da empresa.", NivelDoAviso.Alerta));
 
         if (fornecedor is null)
             avisos.Add(new("Fornecedor novo",

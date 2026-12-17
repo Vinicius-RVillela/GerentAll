@@ -1,3 +1,4 @@
+using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Comum;
 using GerentAll.Application.Notas;
@@ -14,6 +15,7 @@ namespace GerentAll.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/notas")]
+[ExigeModulo(Modulo.NfeEntrada)]
 [Authorize(Roles = Perfis.Gestao)]
 public class NotasController(NotaFiscalService servico, IUsuarioAtual usuario) : ControllerBase
 {

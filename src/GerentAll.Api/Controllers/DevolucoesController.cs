@@ -1,3 +1,4 @@
+using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Comum;
 using GerentAll.Application.Notas;
@@ -13,6 +14,7 @@ namespace GerentAll.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/devolucoes")]
+[ExigeModulo(Modulo.NfeEntrada)]
 [Authorize(Roles = Perfis.Gestao)]
 public class DevolucoesController(DevolucaoService servico, IUsuarioAtual usuario, ILogger<DevolucoesController> log)
     : ControllerBase
