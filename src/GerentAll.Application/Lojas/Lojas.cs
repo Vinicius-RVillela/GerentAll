@@ -29,7 +29,9 @@ public record LojaDto(
     string? Csc = null,
     // Só na volta: se há CSC guardado e o que falta para emitir NFC-e.
     bool CscConfigurado = false,
-    IReadOnlyList<string>? PendenciasNfce = null)
+    IReadOnlyList<string>? PendenciasNfce = null,
+    // Null mantém a tolerância guardada (clientes que ainda não mandam o campo).
+    decimal? ToleranciaDiferencaCaixa = null)
 {
     public static LojaDto De(Loja l) =>
         new(l.Nome, l.Cnpj?.Valor, l.Uf, l.Municipio, l.CodigoMunicipio, l.Regime,
@@ -39,7 +41,8 @@ public record LojaDto(
             l.AmbienteNfce, l.SerieNfce, l.CscId,
             Csc: null,
             CscConfigurado: l.Csc is not null,
-            PendenciasNfce: l.PendenciasDaNfce());
+            PendenciasNfce: l.PendenciasDaNfce(),
+            ToleranciaDiferencaCaixa: l.ToleranciaDiferencaCaixa);
 }
 
 public interface ILojaRepositorio
@@ -79,6 +82,8 @@ public class LojaService(ILojaRepositorio repositorio)
         loja.AlterarInscricaoEstadual(dados.InscricaoEstadual);
         loja.AlterarEndereco(dados.Cep, dados.Logradouro, dados.Numero, dados.Complemento, dados.Bairro);
         loja.AlterarNfce(dados.AmbienteNfce, dados.SerieNfce, dados.CscId, dados.Csc);
+        if (dados.ToleranciaDiferencaCaixa is { } tolerancia)
+            loja.AlterarToleranciaDiferencaCaixa(tolerancia);
         loja.AlterarDespesas(new ParametrosDeVenda(
             dados.ImpostoVendaPercentual, dados.TaxaCartaoPercentual, dados.DespesasFixasPercentual));
 

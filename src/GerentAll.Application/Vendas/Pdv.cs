@@ -18,7 +18,7 @@ public record SessaoDeCaixaDto(
 public record AbrirCaixaRequest(decimal ValorAbertura);
 
 /// <summary>O dinheiro contado na gaveta ao fechar o caixa.</summary>
-public record FecharCaixaRequest(decimal ValorContado);
+public record FecharCaixaRequest(decimal ValorContado, string? Justificativa = null);
 
 /// <summary>Retirada de dinheiro da gaveta durante o turno aberto.</summary>
 public record RegistrarSangriaRequest(decimal Valor, string Motivo);
@@ -67,7 +67,25 @@ public record FechamentoDeCaixaDto(
     // Contado - esperado: negativo é falta na gaveta.
     decimal Diferenca,
     decimal TotalSangrias = 0m,
-    decimal TotalSuprimentos = 0m);
+    decimal TotalSuprimentos = 0m,
+    string Operador = "",
+    // Todos os descontos do turno: itens, cliente e venda.
+    decimal Descontos = 0m,
+    string? Justificativa = null,
+    // O relatório em 40 colunas, linha a linha, para a impressora do cupom.
+    List<string>? Impressao = null);
+
+/// <summary>
+/// A 2ª via do fechamento: a fotografia gravada ao fechar, o hash dela e se ainda
+/// bate (Integro). Fechamento é null se o conteúdo guardado não puder ser lido.
+/// </summary>
+public record ReimpressaoDoFechamentoDto(
+    FechamentoDeCaixaDto? Fechamento,
+    DateTime GeradoEm,
+    string Hash,
+    bool Integro,
+    DateTime ReimpressoEm,
+    List<string> Impressao);
 
 /// <summary>Um produto achado pelo caixa: o preço é o do cadastro e o saldo é o de agora.</summary>
 public record ProdutoDoPdvDto(
@@ -185,6 +203,12 @@ public interface IPdvRepositorio
 
     Task<SessaoDeCaixa?> SessaoAbertaAsync(byte caixaId, CancellationToken ct);
 
+    /// <summary>Um turno pelo id, aberto ou fechado.</summary>
+    Task<SessaoDeCaixa?> SessaoAsync(Guid sessaoId, CancellationToken ct);
+
+    /// <summary>A fotografia do fechamento do turno (null se o turno fechou antes da 2.0).</summary>
+    Task<RelatorioDeFechamento?> FotografiaAsync(Guid sessaoId, CancellationToken ct);
+
     Task<ResumoDaSessao> ResumoAsync(Guid sessaoId, CancellationToken ct);
 
     /// <summary>Soma das sangrias registradas no turno.</summary>
@@ -216,6 +240,8 @@ public interface IPdvRepositorio
 
     /// <summary>Grava a venda com os itens, os pagamentos e as saídas do estoque.</summary>
     void Adicionar(Venda venda);
+
+    void Adicionar(RelatorioDeFechamento fotografia);
 
     /// <summary>
     /// Roda a ação numa transação com a linha do turno e as dos produtos
@@ -249,10 +275,13 @@ public static class Pdv
         v.Subtotal + v.DescontoNosItens,
         v.Desconto + v.DescontoNosItens,
         v.Subtotal - v.Desconto,
-        string.Join(", ", v.Pagamentos.OrderBy(p => p.Forma).Select(p => p.Forma switch
-        {
-            FormaDePagamento.Debito => "Débito",
-            FormaDePagamento.Credito => "Crédito",
-            _ => p.Forma.ToString(),
-        })));
+        string.Join(", ", v.Pagamentos.OrderBy(p => p.Forma).Select(p => NomeDaForma(p.Forma))));
+
+    /// <summary>O nome da forma para as pessoas: Dinheiro, Pix, Débito, Crédito, Vale.</summary>
+    public static string NomeDaForma(FormaDePagamento forma) => forma switch
+    {
+        FormaDePagamento.Debito => "Débito",
+        FormaDePagamento.Credito => "Crédito",
+        _ => forma.ToString(),
+    };
 }

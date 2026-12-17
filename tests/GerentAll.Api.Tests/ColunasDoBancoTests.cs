@@ -55,6 +55,8 @@ public partial class ColunasDoBancoTests
     [InlineData(typeof(SessaoDeCaixa), "sessao_caixa")]
     [InlineData(typeof(SangriaDeCaixa), "sangria_caixa")]
     [InlineData(typeof(SuprimentoDeCaixa), "suprimento_caixa")]
+    [InlineData(typeof(RelatorioDeFechamento), "relatorio_fechamento")]
+    [InlineData(typeof(CondicaoDaForma), "condicao_forma_pagamento")]
     [InlineData(typeof(Venda), "venda")]
     [InlineData(typeof(ItemDaVenda), "venda_item")]
     [InlineData(typeof(PagamentoDaVenda), "pagamento")]
@@ -75,6 +77,6 @@ public partial class ColunasDoBancoTests
     }
 
     // Linha de coluna: começa com o nome (minúsculas e _) seguido do tipo.
-    [GeneratedRegex(@"^\s{4}([a-z_]+)\s+(?:UUID|CHAR|VARCHAR|INT|BIGINT|SMALLINT|TINYINT|DECIMAL|BOOLEAN|DATETIME|DATE|ENUM)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s{4}([a-z_]+)\s+(?:UUID|CHAR|VARCHAR|INT|BIGINT|SMALLINT|TINYINT|DECIMAL|BOOLEAN|DATETIME|DATE|ENUM|LONGTEXT|MEDIUMTEXT|TEXT)", RegexOptions.Multiline)]
     private static partial Regex Coluna();
 }

@@ -11,6 +11,7 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
     public readonly List<SangriaDeCaixa> Sangrias = [];
     public readonly List<SuprimentoDeCaixa> Suprimentos = [];
     public readonly List<Venda> Vendas = [];
+    public readonly List<RelatorioDeFechamento> Fotografias = [];
 
     public Task<(byte Id, string Nome)> CaixaAsync(CancellationToken ct) => Task.FromResult(((byte)1, "Caixa 1"));
 
@@ -66,6 +67,14 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
     public void Adicionar(SangriaDeCaixa sangria) => Sangrias.Add(sangria);
 
     public void Adicionar(SuprimentoDeCaixa suprimento) => Suprimentos.Add(suprimento);
+
+    public Task<SessaoDeCaixa?> SessaoAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Sessoes.FirstOrDefault(s => s.Id == sessaoId));
+
+    public Task<RelatorioDeFechamento?> FotografiaAsync(Guid sessaoId, CancellationToken ct) =>
+        Task.FromResult(Fotografias.FirstOrDefault(f => f.SessaoDeCaixaId == sessaoId));
+
+    public void Adicionar(RelatorioDeFechamento fotografia) => Fotografias.Add(fotografia);
 
     public void Adicionar(Venda venda)
     {

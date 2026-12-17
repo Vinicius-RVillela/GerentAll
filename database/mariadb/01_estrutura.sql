@@ -53,6 +53,7 @@ CREATE TABLE loja_config (
     dias_alerta_validade  SMALLINT UNSIGNED NOT NULL DEFAULT 7,
     dias_relatorio_abc    SMALLINT UNSIGNED NOT NULL DEFAULT 90,
     ramo                  VARCHAR(25)      NOT NULL DEFAULT 'Mercado' COMMENT 'Ramo do negócio: define os módulos ligados por padrão',
+    tolerancia_diferenca_caixa DECIMAL(8,2) NOT NULL DEFAULT 2.00 COMMENT 'Diferença na gaveta aceita sem justificativa (R$)',
     PRIMARY KEY (id),
     CONSTRAINT ck_loja_config_linha_unica CHECK (id = 1),
     CONSTRAINT ck_loja_config_cnpj CHECK (cnpj IS NULL OR BINARY cnpj REGEXP '^[0-9A-Z]{12}[0-9]{2}$'),
@@ -62,6 +63,7 @@ CREATE TABLE loja_config (
         AND imposto_venda_percentual + taxa_cartao_percentual + despesas_fixas_percentual < 100),
     CONSTRAINT ck_loja_config_ramo CHECK (ramo IN ('Mercado','Varejo','MaterialDeConstrucao','Farmacia',
         'Restaurante','Servicos','Distribuidora','Outro')),
+    CONSTRAINT ck_loja_config_tolerancia CHECK (tolerancia_diferenca_caixa >= 0 AND tolerancia_diferenca_caixa <= 1000),
     CONSTRAINT ck_loja_config_ie   CHECK (inscricao_estadual IS NULL OR inscricao_estadual REGEXP '^[0-9]{2,14}$'),
     CONSTRAINT ck_loja_config_cep  CHECK (cep IS NULL OR cep REGEXP '^[0-9]{8}$'),
     CONSTRAINT ck_loja_config_nfce CHECK (nfce_ambiente IN ('Homologacao','Producao') AND nfce_serie <= 889
@@ -438,6 +440,7 @@ CREATE TABLE sessao_caixa (
     fechada_por                 UUID             NULL,
     fechada_em                  DATETIME(3)      NULL,
     valor_fechamento_informado  DECIMAL(12,2)    NULL COMMENT 'Dinheiro contado na gaveta',
+    justificativa_diferenca     VARCHAR(300)     NULL COMMENT 'Por que a gaveta não bateu (diferença acima da tolerância)',
     -- Coluna calculada: tem o número do caixa só enquanto a sessão está aberta.
     -- Com o UNIQUE abaixo, o banco impede DUAS sessões abertas no mesmo caixa.
     caixa_aberto                TINYINT UNSIGNED AS (IF(fechada_em IS NULL, caixa_id, NULL)) PERSISTENT,
@@ -556,6 +559,34 @@ CREATE TABLE suprimento_caixa (
     CONSTRAINT ck_suprimento_valor   CHECK (valor > 0),
     CONSTRAINT ck_suprimento_motivo  CHECK (CHAR_LENGTH(TRIM(motivo)) > 0)
 ) ENGINE=InnoDB COMMENT='Suprimentos (reforço de troco) do caixa: só INSERT, nunca UPDATE/DELETE';
+
+-- Fotografia do fechamento do caixa: o relatório em JSON e o SHA-256 dele,
+-- gravados junto com o fechamento. Só INSERT (gatilhos abaixo).
+CREATE TABLE relatorio_fechamento (
+    sessao_caixa_id  UUID         NOT NULL,
+    conteudo         LONGTEXT     NOT NULL COMMENT 'O relatório completo, como foi impresso',
+    hash             CHAR(64)     NOT NULL COMMENT 'SHA-256 do conteúdo (UTF-8), em hexadecimal',
+    gerado_em        DATETIME(3)  NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    PRIMARY KEY (sessao_caixa_id),
+    CONSTRAINT fk_relfech_sessao FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
+    CONSTRAINT ck_relfech_conteudo CHECK (JSON_VALID(conteudo)),
+    CONSTRAINT ck_relfech_hash CHECK (hash REGEXP '^[0-9a-f]{64}$')
+) ENGINE=InnoDB COMMENT='Relatório de fechamento do caixa: só INSERT, nunca UPDATE/DELETE';
+
+-- Taxa e prazo de repasse de cada forma de pagamento do caixa.
+-- Sem linha: dinheiro, Pix e vale sem taxa e na hora; débito D+1 e crédito
+-- D+30 com a taxa média do cartão (loja_config.taxa_cartao_percentual).
+CREATE TABLE condicao_forma_pagamento (
+    forma            ENUM('DINHEIRO','PIX','DEBITO','CREDITO','VALE') NOT NULL,
+    taxa_percentual  DECIMAL(5,2)      NOT NULL DEFAULT 0,
+    prazo_dias       SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    alterado_por     UUID              NULL,
+    alterado_em      DATETIME(3)       NULL,
+    PRIMARY KEY (forma),
+    CONSTRAINT fk_condforma_usuario FOREIGN KEY (alterado_por) REFERENCES usuario (id),
+    CONSTRAINT ck_condforma_taxa  CHECK (taxa_percentual >= 0 AND taxa_percentual <= 20),
+    CONSTRAINT ck_condforma_prazo CHECK (prazo_dias <= 120)
+) ENGINE=InnoDB;
 
 -- Devolução de cliente: a venda de onde saiu, como o cliente foi
 -- ressarcido e quanto. Cada produto devolvido é uma linha do
@@ -1138,6 +1169,30 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Suprimentos não podem ser apagados.';
 END$$
 
+-- Fechamento: a fotografia só nasce com o caixa fechado e nunca muda (RN-4.8).
+CREATE TRIGGER tg_relfech_valida BEFORE INSERT ON relatorio_fechamento
+FOR EACH ROW
+BEGIN
+    IF (SELECT fechada_em FROM sessao_caixa WHERE id = NEW.sessao_caixa_id) IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'O relatório de fechamento só é gravado com o caixa fechado.';
+    END IF;
+    IF NEW.hash <> SHA2(NEW.conteudo, 256) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'O hash do relatório de fechamento não confere.';
+    END IF;
+END$$
+
+CREATE TRIGGER tg_relfech_sem_update BEFORE UPDATE ON relatorio_fechamento
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'O relatório de fechamento não pode ser alterado.';
+END$$
+
+CREATE TRIGGER tg_relfech_sem_delete BEFORE DELETE ON relatorio_fechamento
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'O relatório de fechamento não pode ser apagado.';
+END$$
+
 DELIMITER ;
 
 -- =====================================================================
@@ -1345,4 +1400,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-16_suprimento_e_desconto_no_item.sql'),
     ('2026-12-16b_desconto_na_venda.sql'),
     ('2026-12-17_codigo_do_operador.sql'),
-    ('2026-12-18_qualquer_negocio.sql');
+    ('2026-12-18_qualquer_negocio.sql'),
+    ('2026-12-19_resultado_e_fechamento.sql');

@@ -22,6 +22,40 @@ public class SessaoDeCaixaConfiguration : IEntityTypeConfiguration<SessaoDeCaixa
         builder.Property(s => s.FechadaPor).HasColumnName("fechada_por");
         builder.Property(s => s.FechadaEm).HasColumnName("fechada_em").HasConversion(Datas.UtcOpcional);
         builder.Property(s => s.ValorFechamentoInformado).HasColumnName("valor_fechamento_informado").HasPrecision(12, 2);
+        builder.Property(s => s.JustificativaDaDiferenca).HasColumnName("justificativa_diferenca")
+            .HasMaxLength(SessaoDeCaixa.TamanhoMaximoDaJustificativa);
+    }
+}
+
+/// <summary>A fotografia do fechamento: só inclusão (os gatilhos do banco recusam UPDATE e DELETE).</summary>
+public class RelatorioDeFechamentoConfiguration : IEntityTypeConfiguration<RelatorioDeFechamento>
+{
+    public void Configure(EntityTypeBuilder<RelatorioDeFechamento> builder)
+    {
+        builder.ToTable("relatorio_fechamento");
+        builder.HasKey(r => r.SessaoDeCaixaId);
+        builder.Property(r => r.SessaoDeCaixaId).HasColumnName("sessao_caixa_id").ValueGeneratedNever();
+        builder.Property(r => r.Conteudo).HasColumnName("conteudo").IsRequired();
+        builder.Property(r => r.Hash).HasColumnName("hash").HasMaxLength(64).IsFixedLength().IsRequired();
+        builder.Property(r => r.GeradoEm).HasColumnName("gerado_em").HasConversion(Datas.Utc);
+        builder.HasOne<SessaoDeCaixa>().WithOne().HasForeignKey<RelatorioDeFechamento>(r => r.SessaoDeCaixaId);
+    }
+}
+
+public class CondicaoDaFormaConfiguration : IEntityTypeConfiguration<CondicaoDaForma>
+{
+    public void Configure(EntityTypeBuilder<CondicaoDaForma> builder)
+    {
+        builder.ToTable("condicao_forma_pagamento");
+        builder.HasKey(c => c.Forma);
+        builder.Property(c => c.Forma).HasColumnName("forma").ValueGeneratedNever().HasConversion(
+            f => PagamentoDaVendaConfiguration.Formas[f],
+            texto => PagamentoDaVendaConfiguration.Formas.First(par => par.Value == texto).Key);
+        builder.Property(c => c.TaxaPercentual).HasColumnName("taxa_percentual").HasPrecision(5, 2);
+        builder.Property(c => c.PrazoDias).HasColumnName("prazo_dias");
+        builder.Property(c => c.AlteradoPor).HasColumnName("alterado_por");
+        builder.Property(c => c.AlteradoEm).HasColumnName("alterado_em").HasConversion(Datas.UtcOpcional);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.AlteradoPor);
     }
 }
 
@@ -134,7 +168,7 @@ public class ItemDaVendaConfiguration : IEntityTypeConfiguration<ItemDaVenda>
 
 public class PagamentoDaVendaConfiguration : IEntityTypeConfiguration<PagamentoDaVenda>
 {
-    private static readonly Dictionary<FormaDePagamento, string> Formas = new()
+    internal static readonly Dictionary<FormaDePagamento, string> Formas = new()
     {
         [FormaDePagamento.Dinheiro] = "DINHEIRO",
         [FormaDePagamento.Pix] = "PIX",

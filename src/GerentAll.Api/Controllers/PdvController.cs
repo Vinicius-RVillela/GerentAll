@@ -29,6 +29,14 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
     public Task<FechamentoDeCaixaDto> Fechar(FecharCaixaRequest dados, CancellationToken ct) =>
         servico.FecharCaixaAsync(dados, usuario.IdObrigatorio(), ct);
 
+    /// <summary>
+    /// 2ª via do relatório de fechamento de um turno (a fotografia gravada ao fechar).
+    /// Gerente e Admin veem todos; o operador, só os turnos que ele abriu ou fechou.
+    /// </summary>
+    [HttpGet("sessoes/{id:guid}/relatorio")]
+    public Task<ReimpressaoDoFechamentoDto> SegundaVia(Guid id, CancellationToken ct) =>
+        servico.SegundaViaAsync(id, usuario.IdObrigatorio(), User.EhGestao(), ct);
+
     /// <summary>Registra uma retirada de dinheiro da gaveta durante o turno aberto.</summary>
     [HttpPost("caixa/sangrias")]
     public Task<SangriaDto> RegistrarSangria(RegistrarSangriaRequest dados, CancellationToken ct) =>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GerentAll.Application.Autenticacao;
 using GerentAll.Application.Clientes;
 using GerentAll.Application.Comum;
@@ -150,6 +151,7 @@ public class PdvService(
         var caixa = await pdv.CaixaAsync(ct);
         var sessao = await pdv.SessaoAbertaAsync(caixa.Id, ct)
             ?? throw new ConflitoException($"O {caixa.Nome} não está aberto.");
+        var tolerancia = (await lojas.BuscarAsync(ct))?.ToleranciaDiferencaCaixa ?? Loja.ToleranciaPadrao;
 
         return await pdv.ComProdutosTravadosAsync(sessao.Id, [], async () =>
         {
@@ -157,18 +159,56 @@ public class PdvService(
             if (atual is null || atual.Id != sessao.Id)
                 throw new ConflitoException($"O {caixa.Nome} não está aberto.");
 
-            atual.Fechar(dados.ValorContado, usuarioId, Agora());
-            await pdv.SalvarAsync(ct);
-
             var resumo = await pdv.ResumoAsync(atual.Id, ct);
             var totalSangrias = await pdv.TotalSangriasAsync(atual.Id, ct);
             var totalSuprimentos = await pdv.TotalSuprimentosAsync(atual.Id, ct);
             var esperado = Pdv.DinheiroDisponivel(atual, resumo, totalSangrias, totalSuprimentos);
-            return new FechamentoDeCaixaDto(atual.Id, caixa.Nome, atual.AbertaEm, atual.FechadaEm!.Value,
+            atual.Fechar(dados.ValorContado, usuarioId, Agora(), esperado, tolerancia, dados.Justificativa);
+
+            var descontos = (await pdv.VendasAsync(atual.Id, ct)).Sum(v => v.Desconto);
+            var fechamento = new FechamentoDeCaixaDto(atual.Id, caixa.Nome, atual.AbertaEm, atual.FechadaEm!.Value,
                 atual.ValorAbertura, resumo.Vendas, resumo.Total,
                 resumo.LiquidoPorForma.OrderBy(p => p.Key).Select(p => new TotalPorFormaDto(p.Key, p.Value)).ToList(),
-                esperado, dados.ValorContado, dados.ValorContado - esperado, totalSangrias, totalSuprimentos);
+                esperado, dados.ValorContado, dados.ValorContado - esperado, totalSangrias, totalSuprimentos,
+                await pdv.NomeDoUsuarioAsync(atual.AbertaPor, ct), descontos, atual.JustificativaDaDiferenca);
+            fechamento = fechamento with { Impressao = ImpressaoDoFechamento.Linhas(fechamento, relogio.LocalTimeZone) };
+
+            // A fotografia grava junto com o fechamento: ou os dois ficam, ou nenhum (RN-4.8).
+            pdv.Adicionar(new RelatorioDeFechamento(atual.Id, JsonSerializer.Serialize(fechamento, Json), Agora()));
+            await pdv.SalvarAsync(ct);
+            return fechamento;
         }, ct);
+    }
+
+    /// <summary>
+    /// A 2ª via do fechamento de um turno: a fotografia gravada ao fechar, nunca
+    /// recalculada. Gerente e Admin veem todos; o operador, só os turnos dele.
+    /// </summary>
+    public async Task<ReimpressaoDoFechamentoDto> SegundaViaAsync(Guid sessaoId, Guid usuarioId, bool ehGestao,
+        CancellationToken ct)
+    {
+        var sessao = await pdv.SessaoAsync(sessaoId, ct)
+            ?? throw new RecursoNaoEncontradoException("Turno de caixa não encontrado.");
+        if (!ehGestao && sessao.AbertaPor != usuarioId && sessao.FechadaPor != usuarioId)
+            throw new AcessoNegadoException("Só a gerência ou quem trabalhou neste caixa vê o fechamento dele.");
+        if (sessao.Aberta)
+            throw new ConflitoException("Este caixa ainda está aberto: o fechamento sai quando ele fechar.");
+        var foto = await pdv.FotografiaAsync(sessaoId, ct)
+            ?? throw new RecursoNaoEncontradoException("Este caixa fechou antes da versão 2.0 e não tem o relatório guardado.");
+
+        FechamentoDeCaixaDto? fechamento;
+        try
+        {
+            fechamento = JsonSerializer.Deserialize<FechamentoDeCaixaDto>(foto.Conteudo, Json);
+        }
+        catch (JsonException)
+        {
+            fechamento = null;
+        }
+        var integro = foto.Integro && fechamento is not null;
+        var agora = Agora();
+        return new ReimpressaoDoFechamentoDto(fechamento, foto.GeradoEm, foto.Hash, integro, agora,
+            ImpressaoDoFechamento.SegundaVia(fechamento?.Impressao ?? [], agora, relogio.LocalTimeZone, integro));
     }
 
     /// <summary>O relatório de vendas, sangrias e suprimentos do turno aberto (o caixa continua aberto).</summary>
@@ -365,4 +405,6 @@ public class PdvService(
     }
 
     private DateTime Agora() => relogio.GetUtcNow().UtcDateTime;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 }

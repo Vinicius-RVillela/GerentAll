@@ -54,6 +54,12 @@ public class Loja
     /// <summary>Ramo do negócio: define só os módulos ligados por padrão.</summary>
     public RamoDoNegocio Ramo { get; private set; } = RamoDoNegocio.Mercado;
 
+    public const decimal ToleranciaPadrao = 2m;
+    public const decimal ToleranciaMaxima = 1_000m;
+
+    /// <summary>Diferença na gaveta (para mais ou para menos) que o fechamento aceita sem justificativa.</summary>
+    public decimal ToleranciaDiferencaCaixa { get; private set; } = ToleranciaPadrao;
+
     private Loja() { }
 
     public Loja(string nome) => AlterarNome(nome);
@@ -83,6 +89,16 @@ public class Loja
     }
 
     public void AlterarDespesas(ParametrosDeVenda despesas) => Despesas = despesas.Conferir();
+
+    public void AlterarToleranciaDiferencaCaixa(decimal tolerancia)
+    {
+        if (tolerancia < 0 || tolerancia > ToleranciaMaxima)
+            throw new ArgumentException("A tolerância de diferença no caixa fica entre R$ 0,00 e R$ 1.000,00.",
+                "toleranciaDiferencaCaixa");
+        if (decimal.Round(tolerancia, 2) != tolerancia)
+            throw new ArgumentException("Use no máximo dois centavos de casas na tolerância.", "toleranciaDiferencaCaixa");
+        ToleranciaDiferencaCaixa = tolerancia;
+    }
 
     public void AlterarInscricaoEstadual(string? inscricao)
     {

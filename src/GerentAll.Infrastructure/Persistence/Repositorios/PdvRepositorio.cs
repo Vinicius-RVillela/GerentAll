@@ -28,6 +28,12 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
     public Task<SessaoDeCaixa?> SessaoAbertaAsync(byte caixaId, CancellationToken ct) =>
         db.SessoesDeCaixa.FirstOrDefaultAsync(s => s.CaixaId == caixaId && s.FechadaEm == null, ct);
 
+    public Task<SessaoDeCaixa?> SessaoAsync(Guid sessaoId, CancellationToken ct) =>
+        db.SessoesDeCaixa.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessaoId, ct);
+
+    public Task<RelatorioDeFechamento?> FotografiaAsync(Guid sessaoId, CancellationToken ct) =>
+        db.RelatoriosDeFechamento.AsNoTracking().FirstOrDefaultAsync(r => r.SessaoDeCaixaId == sessaoId, ct);
+
     public async Task<ResumoDaSessao> ResumoAsync(Guid sessaoId, CancellationToken ct)
     {
         var vendas = db.Vendas.Where(v => v.SessaoDeCaixaId == sessaoId && v.Status == StatusDaVenda.Finalizada);
@@ -91,6 +97,7 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
     public void Adicionar(SangriaDeCaixa sangria) => db.SangriasDeCaixa.Add(sangria);
     public void Adicionar(SuprimentoDeCaixa suprimento) => db.SuprimentosDeCaixa.Add(suprimento);
     public void Adicionar(Venda venda) => db.Vendas.Add(venda);
+    public void Adicionar(RelatorioDeFechamento fotografia) => db.RelatoriosDeFechamento.Add(fotografia);
 
     public async Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
         Func<Task<T>> acao, CancellationToken ct)

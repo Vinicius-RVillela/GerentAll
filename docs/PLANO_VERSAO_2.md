@@ -13,7 +13,7 @@
 4. [Fase 1: renomeação](#4-fase-1-renomeação-feita)
 5. [Fase 2: GerentAll para qualquer negócio](#5-fase-2-gerentall-para-qualquer-negócio-feita)
 6. [Fase 3: contas a receber e fiado (vai para a 2.5)](#6-fase-3-contas-a-receber-e-fiado-vai-para-a-25)
-7. [Fase 4: fluxo de caixa, resultado e relatório do operador](#7-fase-4-fluxo-de-caixa-resultado-e-relatório-do-operador)
+7. [Fase 4: fluxo de caixa, resultado e relatório do operador (feita)](#7-fase-4-fluxo-de-caixa-resultado-e-relatório-do-operador-feita)
 8. [Fase 5: auditoria](#8-fase-5-auditoria)
 9. [Fase 6: PDV como programa separado, API reserva e conferência](#9-fase-6-pdv-como-programa-separado-api-reserva-e-conferência)
 10. [Fase 7: frontend](#10-fase-7-frontend)
@@ -320,7 +320,46 @@ batem com o exemplo 3 e a suspensão automática entra e sai sozinha.
 
 ---
 
-## 7. Fase 4: fluxo de caixa, resultado e relatório do operador
+## 7. Fase 4: fluxo de caixa, resultado e relatório do operador (feita)
+
+> **Feito (backend, 17/12/2026):** resultado do período, fluxo de caixa
+> realizado e projetado, relatório dos operadores, lista de fechamentos,
+> fotografia do fechamento com 2ª via, taxa e prazo de cada forma de pagamento
+> (`api/loja/formas-de-pagamento`) e tolerância de diferença no caixa (campo
+> `toleranciaDiferencaCaixa` dos dados da empresa). Banco: `01_estrutura.sql`
+> e o script `atualizacoes/2026-12-19_resultado_e_fechamento.sql`, testado num
+> MariaDB descartável (1.0 atualizada = instalação nova; rodar duas vezes não
+> estraga). O gatilho confere o SHA-256 da fotografia com `SHA2()` e recusa
+> alterar ou apagar. As telas ficam na fase 7.
+>
+> **Decisões tomadas na implementação:**
+> - **Despesas sem categoria:** a conta a pagar não tem categoria, então o
+>   resultado agrupa as despesas pela descrição da conta (Aluguel, Luz...).
+> - **Contas de mercadoria:** das contas ligadas a uma nota de entrada ou a um
+>   pedido de compra, só os juros e a multa entram como despesa ("Juros e
+>   multas de compras"). A mercadoria já está no custo das vendas; contar o
+>   pagamento dela de novo dobraria o custo. Abatimento por devolução não é
+>   pagamento e fica de fora.
+> - **Custo:** o do lote baixado (o custo da entrada que criou o lote). Sem
+>   ele, o preço de custo do cadastro que valia no dia da venda, pelo
+>   histórico de preços (RN-4.1). Serviço usa o custo do cadastro e não entra
+>   no aviso. A devolução de cliente devolve o custo do que voltou.
+> - **Taxas:** calculadas em cada pagamento, sobre o valor recebido (sem o
+>   troco). Sem nada configurado: dinheiro, Pix e vale sem taxa e na hora;
+>   débito D+1 e crédito D+30 com a taxa média do cartão que já existia.
+> - **Projeção:** começa **amanhã** (o realizado vai até hoje) e parte do
+>   saldo que a empresa informa (`saldoInicial`, padrão 0), porque o sistema
+>   não conhece o saldo do banco. Conta vencida entra no primeiro dia como
+>   atrasada; a que vence hoje também pesa no primeiro dia.
+> - **Cancelamentos:** o caixa ainda não registra itens nem vendas canceladas,
+>   então o relatório do operador sai sem essa linha. Ela entra quando o
+>   cancelamento for gravado (fase 6, PDV separado, ou fase 5, auditoria).
+> - **Vendas lançadas à mão no estoque** não guardam preço e ficam fora do
+>   resultado; o relatório avisa quantas foram.
+> - **Fechamento:** a fotografia guarda o JSON completo, inclusive as linhas de
+>   40 colunas (sem acento, para qualquer impressora térmica). Caixas fechados
+>   antes da 2.0 não têm fotografia e a 2ª via avisa isso. O operador vê só a
+>   2ª via dos turnos que abriu ou fechou; a gestão vê todas.
 
 ### 7.1 Dois regimes, duas perguntas
 
@@ -338,7 +377,7 @@ batem com o exemplo 3 e a suspensão automática entra e sai sozinha.
 = Receita líquida
 − Custo das mercadorias vendidas     (custo do lote baixado; serviço: custo informado)
 = Lucro bruto                        (e margem bruta %)
-− Despesas pagas no período          (contas a pagar, por categoria)
+− Despesas pagas no período          (contas a pagar, pela descrição)
 − Taxas das formas de pagamento      (configuráveis: ex. débito 1,2%, crédito 3,1%)
 = Resultado do período
 ```
@@ -372,7 +411,7 @@ sessão em que foi feita.
 | Itens por venda | Média de itens por cupom |
 | Por forma de pagamento | Dinheiro, Pix, Débito, Crédito, Vale (Fiado a partir da 2.5) |
 | Descontos | Separados por item, cliente e venda, com **quem autorizou** |
-| Cancelamentos | Itens cancelados e vendas canceladas (quantidade e R$) |
+| Cancelamentos | Itens cancelados e vendas canceladas (quantidade e R$), quando o caixa passar a registrá-los |
 | Sangrias e suprimentos | Quantidade e R$ |
 | Fiado concedido e recebido | R$ (a partir da 2.5) |
 | Diferença de caixa | Contado − esperado, somado por sessão |
@@ -425,12 +464,17 @@ GAVETA
 
 **Rotas:** `GET /api/relatorios/resultado`, `GET
 /api/relatorios/fluxo-de-caixa`, `GET
-/api/relatorios/operadores?periodo=dia|semana|mes&data=` e `GET
-/api/pdv/sessoes/{id}/relatorio`.
+/api/relatorios/operadores?periodo=Dia|Semana|Mes&data=`, `GET
+/api/relatorios/fechamentos`, `GET /api/pdv/sessoes/{id}/relatorio` e `GET/PUT
+/api/loja/formas-de-pagamento`. O fluxo aceita `de`, `ate`, `horizonte`
+(30, 60 ou 90) e `saldoInicial`.
 
 **Aceite da fase 4:** o DRE fecha com uma planilha feita à mão a partir dos
 dados de exemplo, a fotografia do fechamento não muda depois de um estorno e
-a diferença acima da tolerância exige justificativa.
+a diferença acima da tolerância exige justificativa. **Atendido nos testes:**
+o resultado e o fluxo batem com a conta feita à mão (`ResultadoApiTests`), a
+fotografia é só inclusão no banco e a 2ª via acusa alteração, e o fechamento
+acima da tolerância volta 400 até vir a justificativa.
 
 ---
 

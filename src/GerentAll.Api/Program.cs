@@ -79,6 +79,8 @@ builder.Services.AddScoped<ContaAPagarService>();
 builder.Services.AddScoped<DevolucaoService>();
 builder.Services.AddScoped<PedidoDeCompraService>();
 builder.Services.AddScoped<RelatorioService>();
+builder.Services.AddScoped<ResultadoService>();
+builder.Services.AddScoped<CondicoesDasFormas>();
 builder.Services.AddScoped<PainelService>();
 builder.Services.AddScoped<DesperdicioService>();
 builder.Services.AddScoped<ComprasService>();

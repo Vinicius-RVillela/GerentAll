@@ -55,6 +55,8 @@ internal static class ValoresDoCaixa
 /// </summary>
 public class SessaoDeCaixa
 {
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
     public Guid Id { get; private set; } = Guid.CreateVersion7();
     public byte CaixaId { get; private set; }
     public Guid AbertaPor { get; private set; }
@@ -65,6 +67,11 @@ public class SessaoDeCaixa
 
     /// <summary>O dinheiro que o operador contou na gaveta ao fechar.</summary>
     public decimal? ValorFechamentoInformado { get; private set; }
+
+    public const int TamanhoMaximoDaJustificativa = 300;
+
+    /// <summary>Por que a gaveta não bateu, quando a diferença passou da tolerância da empresa.</summary>
+    public string? JustificativaDaDiferenca { get; private set; }
 
     public bool Aberta => FechadaEm is null;
 
@@ -79,11 +86,27 @@ public class SessaoDeCaixa
         AbertaEm = quando;
     }
 
-    public void Fechar(decimal valorContado, Guid usuarioId, DateTime quando)
+    /// <summary>
+    /// Fecha o turno com o dinheiro contado. Com o <paramref name="esperado"/>, uma
+    /// diferença (para mais ou para menos) acima da <paramref name="tolerancia"/>
+    /// só fecha com a justificativa do operador.
+    /// </summary>
+    public void Fechar(decimal valorContado, Guid usuarioId, DateTime quando, decimal? esperado = null,
+        decimal tolerancia = 0m, string? justificativa = null)
     {
         if (!Aberta)
             throw new InvalidOperationException("O caixa já está fechado.");
         ValoresDoCaixa.Conferir(valorContado, nameof(valorContado), "dinheiro contado");
+
+        var limpa = string.IsNullOrWhiteSpace(justificativa) ? null : justificativa.Trim();
+        if (limpa is { Length: > TamanhoMaximoDaJustificativa })
+            throw new ArgumentException(
+                $"A justificativa pode ter no máximo {TamanhoMaximoDaJustificativa} caracteres.", nameof(justificativa));
+        if (esperado is { } e && Math.Abs(valorContado - e) > tolerancia && limpa is null)
+            throw new ArgumentException(string.Create(Br,
+                $"A gaveta tem R$ {Math.Abs(valorContado - e):N2} a {(valorContado < e ? "menos" : "mais")} e passa da tolerância (R$ {tolerancia:N2}): escreva uma justificativa."),
+                nameof(justificativa));
+        JustificativaDaDiferenca = limpa;
 
         ValorFechamentoInformado = valorContado;
         FechadaPor = usuarioId;

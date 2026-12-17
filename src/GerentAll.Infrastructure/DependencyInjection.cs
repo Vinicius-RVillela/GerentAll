@@ -47,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<IDevolucaoRepositorio, DevolucaoRepositorio>();
         services.AddScoped<IPedidoDeCompraRepositorio, PedidoDeCompraRepositorio>();
         services.AddScoped<IRelatorioRepositorio, RelatorioRepositorio>();
+        services.AddScoped<IResultadoRepositorio, ResultadoRepositorio>();
+        services.AddScoped<ICondicaoDaFormaRepositorio, CondicaoDaFormaRepositorio>();
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
         services.AddSingleton<IHasherDeSenha, HasherPbkdf2>();
 
