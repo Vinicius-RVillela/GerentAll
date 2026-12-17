@@ -72,6 +72,8 @@ public class AuditoriaRepositorio(AppDbContext db) : IAuditoriaRepositorio
             nomes.TryAdd(c.Id, c.Nome);
         foreach (var p in await db.Produtos.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Nome }).ToListAsync(ct))
             nomes.TryAdd(p.Id, p.Nome);
+        foreach (var t in await db.Terminais.AsNoTracking().Where(t => ids.Contains(t.Id)).Select(t => new { t.Id, t.Nome }).ToListAsync(ct))
+            nomes.TryAdd(t.Id, t.Nome);
         return nomes;
     }
 }

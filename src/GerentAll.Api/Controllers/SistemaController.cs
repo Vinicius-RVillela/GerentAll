@@ -14,9 +14,10 @@ namespace GerentAll.Api.Controllers;
 [ApiController]
 [Route("api/sistema")]
 public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizacao atualizacao, RedeDaLoja rede,
-    AuditoriaService auditoria) : ControllerBase
+    AuditoriaService auditoria, OpcoesDoPdv pdv) : ControllerBase
 {
-    public record VersaoDto(string Versao, string Ambiente);
+    /// <summary>VersaoMinimaDoPdv (RN-6.4): o PDV mais antigo que ela não abre caixa. null = sem mínimo.</summary>
+    public record VersaoDto(string Versao, string Ambiente, string? VersaoMinimaDoPdv = null);
 
     /// <summary>
     /// O que vai no QR code para o celular conectar: endereços https e a
@@ -32,7 +33,8 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
         new(rede.Ativa, rede.Enderecos(), rede.ImpressaoDigital);
 
     [HttpGet("versao")]
-    public VersaoDto Versao() => new(VersaoDaApi(), ambiente.EnvironmentName);
+    public VersaoDto Versao() => new(VersaoDaApi(), ambiente.EnvironmentName,
+        string.IsNullOrWhiteSpace(pdv.VersaoMinima) ? null : pdv.VersaoMinima);
 
     /// <summary>
     /// A versão vem do &lt;Version&gt; do .csproj. O "+hash" que o build

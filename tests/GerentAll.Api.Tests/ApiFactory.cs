@@ -27,6 +27,8 @@ public class ApiFactory : WebApplicationFactory<Program>
             "Server=localhost;Port=3306;Database=gerentall_teste;Uid=teste");
         builder.UseSetting("Jwt:Chave", "chave-so-para-os-testes-0123456789-abcdef");
         builder.UseSetting("Email:Provedor", "Arquivo");
+        // Os testes do caixa não registram terminal; os de terminal ligam isto de novo.
+        builder.UseSetting("Pdv:ExigirTerminal", "false");
         // Sem as raízes da ICP-Brasil: o resultado não depende do que está instalado na máquina.
         builder.UseSetting("Nfe:CertificadosIcpBrasil", Path.Combine(Path.GetTempPath(), "gerentall-sem-icp"));
         // Cada requisição confere o carimbo do token no cadastro de usuários:
@@ -38,6 +40,7 @@ public class ApiFactory : WebApplicationFactory<Program>
             s.AddSingleton<IModuloRepositorio, ModuloRepositorioEmMemoria>();
             // Auditoria: sem banco nos testes; cada fábrica tem a sua.
             s.AddSingleton<Application.Auditoria.IAuditoriaRepositorio, Auditoria.AuditoriaRepositorioEmMemoria>();
+            s.AddSingleton<Application.Terminais.ITerminalRepositorio, Terminais.TerminalRepositorioEmMemoria>();
         });
     }
 

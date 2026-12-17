@@ -1,15 +1,25 @@
+using GerentAll.Application.Terminais;
 using GerentAll.Application.Vendas;
 using GerentAll.Domain.Vendas;
 using Microsoft.EntityFrameworkCore;
 
 namespace GerentAll.Infrastructure.Persistence.Repositorios;
 
-public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
+public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : IPdvRepositorio
 {
     private const string NomeDoPrimeiroCaixa = "Caixa 1";
 
     public async Task<(byte Id, string Nome)> CaixaAsync(CancellationToken ct)
     {
+        // O terminal registrado representa o caixa dele (RN-6.1); sem terminal, o primeiro caixa ativo.
+        if (terminal?.CaixaId is { } doTerminal)
+        {
+            var id = (long)doTerminal;
+            var dele = await db.Database.SqlQuery<LinhaDoCaixa>(
+                $"SELECT CAST(id AS SIGNED) AS Id, nome AS Nome FROM caixa WHERE id = {id} AND ativo").FirstOrDefaultAsync(ct);
+            if (dele is not null)
+                return ((byte)dele.Id, dele.Nome);
+        }
         var caixa = await PrimeiroCaixa(ct);
         if (caixa is null)
         {
@@ -92,6 +102,16 @@ public class PdvRepositorio(AppDbContext db) : IPdvRepositorio
     public Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct) =>
         db.Vendas.AsNoTracking().Include(v => v.Itens).Include(v => v.Pagamentos)
             .FirstOrDefaultAsync(v => v.Numero == numero && v.Status == StatusDaVenda.Finalizada, ct);
+
+    public Task<Venda?> VendaPorChaveAsync(Guid chave, CancellationToken ct) =>
+        db.Vendas.AsNoTracking().Include(v => v.Itens).Include(v => v.Pagamentos)
+            .FirstOrDefaultAsync(v => v.ChaveDeIdempotencia == chave, ct);
+
+    public Task<SangriaDeCaixa?> SangriaPorChaveAsync(Guid chave, CancellationToken ct) =>
+        db.SangriasDeCaixa.AsNoTracking().FirstOrDefaultAsync(s => s.ChaveDeIdempotencia == chave, ct);
+
+    public Task<SuprimentoDeCaixa?> SuprimentoPorChaveAsync(Guid chave, CancellationToken ct) =>
+        db.SuprimentosDeCaixa.AsNoTracking().FirstOrDefaultAsync(s => s.ChaveDeIdempotencia == chave, ct);
 
     public void Adicionar(SessaoDeCaixa sessao) => db.SessoesDeCaixa.Add(sessao);
     public void Adicionar(SangriaDeCaixa sangria) => db.SangriasDeCaixa.Add(sangria);

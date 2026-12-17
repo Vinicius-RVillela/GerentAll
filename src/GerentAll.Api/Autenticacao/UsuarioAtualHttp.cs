@@ -22,7 +22,7 @@ public class UsuarioAtualHttp(IHttpContextAccessor http) : IUsuarioAtual
     {
         null => OrigemDaAuditoria.Sistema,
         { } r when r.StartsWithSegments("/api/pdv/leitor") => OrigemDaAuditoria.Coletor,
-        { } r when r.StartsWithSegments("/api/pdv") => OrigemDaAuditoria.Pdv,
+        { } r when r.StartsWithSegments("/api/pdv") || r.StartsWithSegments("/api/terminais/parear") => OrigemDaAuditoria.Pdv,
         _ => OrigemDaAuditoria.Gerenciamento,
     };
 }

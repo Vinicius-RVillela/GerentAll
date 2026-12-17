@@ -62,6 +62,15 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
     public Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct) =>
         Task.FromResult(Vendas.FirstOrDefault(v => v.Numero == numero && v.Status == StatusDaVenda.Finalizada));
 
+    public Task<Venda?> VendaPorChaveAsync(Guid chave, CancellationToken ct) =>
+        Task.FromResult(Vendas.FirstOrDefault(v => v.ChaveDeIdempotencia == chave));
+
+    public Task<SangriaDeCaixa?> SangriaPorChaveAsync(Guid chave, CancellationToken ct) =>
+        Task.FromResult(Sangrias.FirstOrDefault(s => s.ChaveDeIdempotencia == chave));
+
+    public Task<SuprimentoDeCaixa?> SuprimentoPorChaveAsync(Guid chave, CancellationToken ct) =>
+        Task.FromResult(Suprimentos.FirstOrDefault(s => s.ChaveDeIdempotencia == chave));
+
     public void Adicionar(SessaoDeCaixa sessao) => Sessoes.Add(sessao);
 
     public void Adicionar(SangriaDeCaixa sangria) => Sangrias.Add(sangria);

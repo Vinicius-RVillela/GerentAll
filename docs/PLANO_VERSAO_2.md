@@ -15,7 +15,7 @@
 6. [Fase 3: contas a receber e fiado (vai para a 2.5)](#6-fase-3-contas-a-receber-e-fiado-vai-para-a-25)
 7. [Fase 4: fluxo de caixa, resultado e relatório do operador (feita)](#7-fase-4-fluxo-de-caixa-resultado-e-relatório-do-operador-feita)
 8. [Fase 5: auditoria (feita)](#8-fase-5-auditoria-feita)
-9. [Fase 6: PDV como programa separado, API reserva e conferência](#9-fase-6-pdv-como-programa-separado-api-reserva-e-conferência)
+9. [Fase 6: PDV como programa separado, API reserva e conferência (6a feita)](#9-fase-6-pdv-como-programa-separado-api-reserva-e-conferência-6a-feita)
 10. [Fase 7: frontend](#10-fase-7-frontend)
 11. [Fase 8: migração, documentação e publicação](#11-fase-8-migração-documentação-e-publicação)
     - [11.1 Distribuição para Linux (feita)](#111-distribuição-para-linux-feita)
@@ -561,7 +561,82 @@ da ação ("preço" acha as alterações de produto).
 
 ---
 
-## 9. Fase 6: PDV como programa separado, API reserva e conferência
+## 9. Fase 6: PDV como programa separado, API reserva e conferência (6a feita)
+
+> **Feito (6a, backend, modo A: mesmo banco, 17/12/2026):** chave de
+> idempotência, registro de terminais, versão mínima do PDV e troca de API na
+> auditoria. Banco: `01_estrutura.sql` e o script
+> `atualizacoes/2026-12-21_pdv_terminais_e_chaves.sql`, testado num MariaDB
+> descartável (1.0 atualizada = instalação nova; rodar duas vezes não estraga).
+> Testado também com **duas instâncias da API de verdade** no mesmo banco, com
+> o usuário de banco de permissões limitadas: código gerado numa e pareado na
+> outra, autorização de desconto emitida numa e usada na outra, e venda
+> reenviada à outra sem duplicar (12 envios ao mesmo tempo da mesma chave
+> deram 1 venda e o estoque saiu uma vez).
+>
+> **Falta (6b e 7):** o **modo B** (réplica, contingência, numeração a partir
+> de 900.000, conferidor e pendências, 9.6) é um subsistema à parte e fica para
+> um segundo commit. O programa **GerentAll PDV** (9.1), o menu de configuração
+> (9.3), a consulta de `/health/ready` a cada 5 s e a troca e a volta
+> automáticas (RN-6.5 e RN-6.7) são do cliente e entram na fase 7. A segunda
+> instância da API e o instalador dela entram na fase 8.
+>
+> **Decisões tomadas na implementação:**
+> - **Nada de estado só na memória de uma API.** Com duas APIs no mesmo banco,
+>   o que vive só na memória de uma não vale na outra. A **autorização do
+>   gerente para o desconto** era um dicionário em memória; agora é um token
+>   assinado (HMAC-SHA256, chave derivada da `Jwt:Chave`), então a venda com
+>   desconto autorizada numa API fecha na outra. **As duas APIs precisam da
+>   mesma `Jwt:Chave`** (a reserva também derruba os logins se a chave for
+>   outra). O **código de pareamento** fica no banco. Continuam por instância,
+>   e isso não atrapalha a troca: o **leitor do celular** (a leitura do coletor
+>   fica na API que o celular usa), o **cache de módulos** (até 30 s de atraso
+>   para ver um módulo ligado na outra) e o **limite de tentativas** de login e
+>   de pareamento (conta por API).
+> - **Chave de idempotência (RN-6.6):** campo opcional `chaveDeIdempotencia`
+>   (UUID) na venda, na sangria e no suprimento. A chave é procurada **antes de
+>   tudo**: o reenvio chega depois de a autorização do desconto vencer ou de o
+>   caixa fechar, e mesmo assim devolve a venda gravada, igual à primeira
+>   resposta. A mesma chave com **outro conteúdo** (itens, quantidades,
+>   pagamentos, descontos, cliente ou outro operador) é **409**. Duas
+>   requisições ao mesmo tempo: a segunda acha a primeira com o turno travado,
+>   e o índice único (`uq_venda_chave`) é a segunda barreira. Venda recusada
+>   (estoque, por exemplo) não gasta a chave. Venda sem chave continua como
+>   antes. **Fechar o caixa** não leva chave: um reenvio acha o turno já
+>   fechado (409) e a fotografia do fechamento sai de
+>   `GET /api/pdv/sessoes/{id}/relatorio`; não duplica dinheiro.
+> - **Terminais (RN-6.1 e RN-6.2):** o Admin gera o código com
+>   `POST /api/terminais/codigos` (6 dígitos, 10 minutos, uma vez) e vê e
+>   revoga em `GET /api/terminais` e `DELETE /api/terminais/{id}`. O PDV troca o
+>   código por um token em `POST /api/terminais/parear`, **sem login** (ele
+>   ainda não tem como entrar) e com o limite de tentativas por IP do login. O
+>   token vai no cabeçalho `X-Terminal`. O banco guarda **só o SHA-256** do
+>   código e do token. O código é consumido num `UPDATE` só com todas as
+>   condições, então não passa duas vezes nem com duas APIs. Terminal revogado
+>   cai na hora (403) e o código que sobrou morre junto.
+> - **O terminal representa um caixa.** Abrir, vender, fechar, sangria e
+>   suprimento usam o caixa do terminal. Por enquanto só existe o "Caixa 1", e o
+>   terminal pega o primeiro caixa ativo; escolher outro caixa vem com o menu do
+>   PDV (fase 7).
+> - **Isto muda o que já funciona:** com `Pdv:ExigirTerminal` ligado (o
+>   padrão), o PDV atual **não abre caixa nem vende** até a fase 7 trazer o
+>   pareamento. Em desenvolvimento, `Pdv:ExigirTerminal=false` desliga a
+>   exigência. Consultar o caixa e produtos não exige terminal.
+> - **Versão mínima (RN-6.4):** `Pdv:VersaoMinima` na configuração. O PDV manda
+>   a versão em `X-Versao-Pdv`; mais antiga que a mínima (ou ilegível) não abre
+>   caixa (409). A mínima também aparece em `GET /api/sistema/versao`.
+> - **Troca de API (RN-6.9):** o cliente decide, então avisa em
+>   `POST /api/pdv/troca-de-api` (de, para, motivo). A auditoria ganhou
+>   `API_TROCADA` e os gatilhos `TERMINAL_CRIADO`, `TERMINAL_PAREADO` e
+>   `TERMINAL_REVOGADO`.
+> - **Auditoria e conexões do pool:** o teste com banco de verdade mostrou que
+>   um comando SQL direto herdava a origem e o IP da requisição anterior da
+>   mesma conexão. Agora toda conexão aberta pelo EF recebe quem, de onde e o
+>   IP antes de qualquer comando.
+> - **Para a fase 7:** o PDV precisa gerar a chave (UUID) de cada venda,
+>   sangria e suprimento **antes** de enviar e reenviar a mesma chave, guardar
+>   o token do terminal no armazenamento seguro e mandar `X-Terminal` e
+>   `X-Versao-Pdv` em toda chamada.
 
 ### 9.1 Programa "GerentAll PDV"
 

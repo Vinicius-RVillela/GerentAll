@@ -1,5 +1,6 @@
-using System.Collections.Concurrent;
+using System.Buffers.Text;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace GerentAll.Application.Vendas;
 
@@ -7,40 +8,49 @@ namespace GerentAll.Application.Vendas;
 /// Autorizações do gerente para o desconto no item (F7 no caixa). O gerente
 /// digita o login e a senha no caixa; a API confere e devolve um token que vale
 /// <see cref="Validade"/> e serve para a venda em andamento (vários itens).
-/// Ficam só na memória da API, como os códigos de troca de senha: reiniciar a
-/// API derruba as autorizações abertas e o caixa pede a senha de novo.
+/// O token é assinado (HMAC-SHA256) com uma chave que as duas APIs, a principal
+/// e a reserva, compartilham: uma venda com desconto autorizada numa vale na
+/// outra, e reiniciar a API não derruba as autorizações abertas.
+/// Formato: gerente.expiraEmUnix.assinatura (a assinatura cobre os dois primeiros).
 /// </summary>
-public class AutorizacoesDeDesconto(TimeProvider relogio)
+public class AutorizacoesDeDesconto
 {
     public static readonly TimeSpan Validade = TimeSpan.FromMinutes(15);
+    private const string Contexto = "gerentall/autorizacao-de-desconto/v1";
 
-    private readonly ConcurrentDictionary<string, (Guid Gerente, DateTimeOffset ExpiraEm)> _abertas = new();
+    private readonly TimeProvider _relogio;
+    private readonly byte[] _chave;
+
+    /// <param name="chaveCompartilhada">A mesma chave nas duas APIs (a do JWT); a assinatura usa uma derivada dela.</param>
+    public AutorizacoesDeDesconto(TimeProvider relogio, byte[] chaveCompartilhada)
+    {
+        _relogio = relogio;
+        // Uma chave só para este uso: o token de desconto nunca vale como outra assinatura da API.
+        _chave = HMACSHA256.HashData(chaveCompartilhada, Encoding.UTF8.GetBytes(Contexto));
+    }
 
     /// <summary>Gera o token para o gerente (já conferido) e devolve quando ele vence.</summary>
     public (string Token, DateTimeOffset ExpiraEm) Emitir(Guid gerenteId)
     {
-        var agora = relogio.GetUtcNow();
-        // As vencidas saem aqui: o dicionário não cresce sem fim.
-        foreach (var (token, autorizacao) in _abertas)
-            if (autorizacao.ExpiraEm <= agora)
-                _abertas.TryRemove(token, out _);
-
-        var novo = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-        var expira = agora + Validade;
-        _abertas[novo] = (gerenteId, expira);
-        return (novo, expira);
+        var expira = _relogio.GetUtcNow() + Validade;
+        var corpo = $"{gerenteId:N}.{expira.ToUnixTimeSeconds()}";
+        return ($"{corpo}.{Assinar(corpo)}", expira);
     }
 
-    /// <summary>O gerente que autorizou, ou null se o token não existe ou venceu.</summary>
+    /// <summary>O gerente que autorizou, ou null se o token é inválido, adulterado ou venceu.</summary>
     public Guid? Conferir(string? token)
     {
-        if (string.IsNullOrWhiteSpace(token) || !_abertas.TryGetValue(token.Trim(), out var autorizacao))
+        var partes = (token ?? "").Trim().Split('.');
+        if (partes.Length != 3 || partes[0].Length != 32 || !Guid.TryParseExact(partes[0], "N", out var gerente)
+            || !long.TryParse(partes[1], out var expiraUnix))
             return null;
-        if (autorizacao.ExpiraEm <= relogio.GetUtcNow())
-        {
-            _abertas.TryRemove(token.Trim(), out _);
+        var esperado = Assinar($"{partes[0]}.{partes[1]}");
+        // Comparação em tempo constante: não revela quantos caracteres da assinatura acertou.
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(esperado), Encoding.ASCII.GetBytes(partes[2])))
             return null;
-        }
-        return autorizacao.Gerente;
+        return DateTimeOffset.FromUnixTimeSeconds(expiraUnix) <= _relogio.GetUtcNow() ? null : gerente;
     }
+
+    private string Assinar(string corpo) =>
+        Base64Url.EncodeToString(HMACSHA256.HashData(_chave, Encoding.UTF8.GetBytes(corpo)));
 }

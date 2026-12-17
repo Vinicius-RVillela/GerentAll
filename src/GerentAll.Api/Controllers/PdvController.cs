@@ -1,6 +1,7 @@
 using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Comum;
+using GerentAll.Application.Terminais;
 using GerentAll.Application.Vendas;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,7 +15,8 @@ namespace GerentAll.Api.Controllers;
 [ApiController]
 [Route("api/pdv")]
 [ExigeModulo(Modulo.Pdv)]
-public class PdvController(PdvService servico, IUsuarioAtual usuario) : ControllerBase
+public class PdvController(PdvService servico, TerminaisService terminais, ITerminalAtual terminal, IUsuarioAtual usuario)
+    : ControllerBase
 {
     /// <summary>O turno aberto do caixa. Sem turno aberto: 204, sem corpo.</summary>
     [HttpGet("caixa")]
@@ -22,10 +24,12 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
         await servico.SessaoAtualAsync(ct) is { } sessao ? Ok(sessao) : NoContent();
 
     [HttpPost("caixa/abrir")]
+    [ExigeTerminal(ConferirVersao = true)]
     public Task<SessaoDeCaixaDto> Abrir(AbrirCaixaRequest dados, CancellationToken ct) =>
         servico.AbrirCaixaAsync(dados, usuario.IdObrigatorio(), ct);
 
     [HttpPost("caixa/fechar")]
+    [ExigeTerminal]
     public Task<FechamentoDeCaixaDto> Fechar(FecharCaixaRequest dados, CancellationToken ct) =>
         servico.FecharCaixaAsync(dados, usuario.IdObrigatorio(), ct);
 
@@ -39,6 +43,7 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
 
     /// <summary>Registra uma retirada de dinheiro da gaveta durante o turno aberto.</summary>
     [HttpPost("caixa/sangrias")]
+    [ExigeTerminal]
     public Task<SangriaDto> RegistrarSangria(RegistrarSangriaRequest dados, CancellationToken ct) =>
         servico.RegistrarSangriaAsync(dados, usuario.IdObrigatorio(), ct);
 
@@ -49,6 +54,7 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
 
     /// <summary>Reforço de troco: dinheiro que entra na gaveta durante o turno aberto.</summary>
     [HttpPost("caixa/suprimentos")]
+    [ExigeTerminal]
     public Task<SuprimentoDto> RegistrarSuprimento(RegistrarSuprimentoRequest dados, CancellationToken ct) =>
         servico.RegistrarSuprimentoAsync(dados, usuario.IdObrigatorio(), ct);
 
@@ -101,6 +107,18 @@ public class PdvController(PdvService servico, IUsuarioAtual usuario) : Controll
     public Task<CupomDaVendaDto> Cupom(long numero, CancellationToken ct) => servico.CupomAsync(numero, ct);
 
     [HttpPost("vendas")]
+    [ExigeTerminal]
     public Task<VendaFinalizadaDto> Finalizar(NovaVendaRequest dados, CancellationToken ct) =>
         servico.FinalizarAsync(dados, usuario.IdObrigatorio(), ct);
+
+    /// <summary>
+    /// O PDV avisa que trocou de API, com o motivo (RN-6.9). Quem chama é a API que ele passou a usar
+    /// (a reserva), então o registro entra no mesmo banco das duas.
+    /// </summary>
+    [HttpPost("troca-de-api")]
+    public async Task<IActionResult> TrocaDeApi(TrocaDeApiRequest dados, CancellationToken ct)
+    {
+        await terminais.RegistrarTrocaDeApiAsync(dados, terminal.Id, ct);
+        return NoContent();
+    }
 }

@@ -5,6 +5,7 @@ using GerentAll.Api.Rede;
 using GerentAll.Application.Auditoria;
 using GerentAll.Application.Autenticacao;
 using GerentAll.Application.Comum;
+using GerentAll.Application.Terminais;
 using GerentAll.Application.Empresa;
 using GerentAll.Application.Categorias;
 using GerentAll.Application.Clientes;
@@ -74,7 +75,8 @@ builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<PdvService>();
 builder.Services.AddSingleton<LeitorDoCelular>();
-builder.Services.AddSingleton<AutorizacoesDeDesconto>();
+// A chave é a do JWT: a API reserva usa a mesma, então a autorização do gerente vale nas duas.
+builder.Services.AddSingleton(s => new AutorizacoesDeDesconto(s.GetRequiredService<TimeProvider>(), chaveJwt.Key));
 builder.Services.AddScoped<NotaFiscalService>();
 builder.Services.AddScoped<ContaAPagarService>();
 builder.Services.AddScoped<DevolucaoService>();
@@ -87,6 +89,9 @@ builder.Services.AddScoped<DesperdicioService>();
 builder.Services.AddScoped<ComprasService>();
 builder.Services.AddScoped<UsuarioService>();
 builder.Services.AddScoped<AuditoriaService>();
+builder.Services.AddScoped<TerminaisService>();
+builder.Services.AddScoped<ITerminalAtual, TerminalAtualHttp>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Pdv").Get<OpcoesDoPdv>() ?? new OpcoesDoPdv());
 // Certificados da ICP-Brasil para conferir a assinatura da NF-e (veja o README).
 var pastaIcpBrasil = builder.Configuration["Nfe:CertificadosIcpBrasil"]
     ?? Path.Combine(builder.Environment.ContentRootPath, "certificados-icp-brasil");
@@ -173,6 +178,7 @@ await CriarAdministradorInicial(app);
 
 app.UseAuthentication();
 app.UseOperadorSoNoPdv();
+app.UseTerminalDoPdv();
 app.UseRateLimiter();
 app.UseAuthorization();
 

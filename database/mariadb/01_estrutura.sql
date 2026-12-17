@@ -466,6 +466,8 @@ CREATE TABLE venda (
     subtotal             DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Soma dos itens (gravada pela aplicação)',
     desconto             DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Do cliente + o da venda toda (sem os dos itens)',
     desconto_na_venda    DECIMAL(12,2)   NOT NULL DEFAULT 0 COMMENT 'Desconto na venda toda (Ctrl+D), já dentro de desconto',
+    chave_idempotencia   UUID            NULL COMMENT 'Gerada no PDV: reenviar a mesma venda (queda da API) não duplica',
+    chave_conteudo       CHAR(64)        NULL COMMENT 'SHA-256 do que foi pedido; a mesma chave com outro conteúdo é recusada',
     desconto_autorizado_por UUID         NULL COMMENT 'Gerente ou Admin que autorizou o desconto na venda toda',
     total                DECIMAL(12,2)   AS (subtotal - desconto) PERSISTENT,
     iniciada_em          DATETIME(3)     NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
@@ -475,6 +477,7 @@ CREATE TABLE venda (
     motivo_cancelamento  VARCHAR(200)    NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uq_venda_numero (numero),
+    UNIQUE KEY uq_venda_chave (chave_idempotencia),
     KEY ix_venda_status_data (status, finalizada_em),
     KEY ix_venda_cliente (cliente_id),
     CONSTRAINT fk_venda_sessao     FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
@@ -487,6 +490,7 @@ CREATE TABLE venda (
         AND (desconto_na_venda = 0 OR desconto_autorizado_por IS NOT NULL)),
     CONSTRAINT ck_venda_valores    CHECK (subtotal >= 0 AND desconto >= 0 AND desconto <= subtotal),
     CONSTRAINT ck_venda_finalizada CHECK ((status = 'FINALIZADA') = (finalizada_em IS NOT NULL)),
+    CONSTRAINT ck_venda_chave      CHECK ((chave_idempotencia IS NULL) = (chave_conteudo IS NULL)),
     CONSTRAINT ck_venda_cancelada  CHECK ((status = 'CANCELADA') =
         (cancelada_em IS NOT NULL AND cancelada_por IS NOT NULL
          AND COALESCE(CHAR_LENGTH(TRIM(motivo_cancelamento)), 0) > 0))
@@ -537,7 +541,9 @@ CREATE TABLE sangria_caixa (
     valor            DECIMAL(12,2) NOT NULL,
     motivo           VARCHAR(200)  NOT NULL,
     ocorrida_em      DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    chave_idempotencia UUID        NULL COMMENT 'Gerada no PDV: reenviar a sangria não duplica',
     PRIMARY KEY (id),
+    UNIQUE KEY uq_sangria_chave (chave_idempotencia),
     KEY ix_sangria_sessao_data (sessao_caixa_id, ocorrida_em),
     CONSTRAINT fk_sangria_sessao  FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
     CONSTRAINT fk_sangria_usuario FOREIGN KEY (usuario_id)      REFERENCES usuario (id),
@@ -552,7 +558,9 @@ CREATE TABLE suprimento_caixa (
     valor            DECIMAL(12,2) NOT NULL,
     motivo           VARCHAR(200)  NOT NULL,
     ocorrida_em      DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    chave_idempotencia UUID        NULL COMMENT 'Gerada no PDV: reenviar o suprimento não duplica',
     PRIMARY KEY (id),
+    UNIQUE KEY uq_suprimento_chave (chave_idempotencia),
     KEY ix_suprimento_sessao_data (sessao_caixa_id, ocorrida_em),
     CONSTRAINT fk_suprimento_sessao  FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
     CONSTRAINT fk_suprimento_usuario FOREIGN KEY (usuario_id)      REFERENCES usuario (id),
@@ -587,6 +595,35 @@ CREATE TABLE condicao_forma_pagamento (
     CONSTRAINT ck_condforma_taxa  CHECK (taxa_percentual >= 0 AND taxa_percentual <= 20),
     CONSTRAINT ck_condforma_prazo CHECK (prazo_dias <= 120)
 ) ENGINE=InnoDB;
+
+-- Terminais do PDV (fase 6, RN-6.1): só um computador registrado abre caixa.
+-- O Admin gera um código de 6 dígitos (vale 10 minutos, uma vez só); o PDV
+-- troca o código por um token. O banco guarda só o SHA-256 dos dois.
+CREATE TABLE terminal_pdv (
+    id                UUID             NOT NULL DEFAULT UUID(),
+    nome              VARCHAR(60)      NOT NULL COMMENT 'Como o Admin reconhece o computador: Caixa da frente',
+    caixa_id          TINYINT UNSIGNED NOT NULL COMMENT 'O caixa que este terminal representa',
+    codigo_hash       CHAR(64)         NULL COMMENT 'SHA-256 do código de pareamento; some ao parear ou revogar',
+    codigo_expira_em  DATETIME(3)      NULL,
+    token_hash        CHAR(64)         NULL COMMENT 'SHA-256 do token do terminal; o token em si nunca fica aqui',
+    criado_por        UUID             NOT NULL,
+    criado_em         DATETIME(3)      NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    pareado_em        DATETIME(3)      NULL,
+    revogado_em       DATETIME(3)      NULL,
+    revogado_por      UUID             NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_terminal_codigo (codigo_hash),
+    UNIQUE KEY uq_terminal_token (token_hash),
+    CONSTRAINT fk_terminal_caixa    FOREIGN KEY (caixa_id)     REFERENCES caixa (id),
+    CONSTRAINT fk_terminal_criou    FOREIGN KEY (criado_por)   REFERENCES usuario (id),
+    CONSTRAINT fk_terminal_revogou  FOREIGN KEY (revogado_por) REFERENCES usuario (id),
+    CONSTRAINT ck_terminal_nome     CHECK (CHAR_LENGTH(TRIM(nome)) > 0),
+    CONSTRAINT ck_terminal_hashes   CHECK ((codigo_hash IS NULL OR codigo_hash REGEXP '^[0-9a-f]{64}$')
+                                       AND (token_hash IS NULL OR token_hash REGEXP '^[0-9a-f]{64}$')),
+    CONSTRAINT ck_terminal_codigo   CHECK ((codigo_hash IS NULL) = (codigo_expira_em IS NULL)),
+    CONSTRAINT ck_terminal_pareado  CHECK ((pareado_em IS NULL) = (token_hash IS NULL)),
+    CONSTRAINT ck_terminal_revogado CHECK ((revogado_em IS NULL) = (revogado_por IS NULL))
+) ENGINE=InnoDB COMMENT='Computadores registrados para abrir caixa (a revogação não apaga a linha)';
 
 -- Devolução de cliente: a venda de onde saiu, como o cliente foi
 -- ressarcido e quanto. Cada produto devolvido é uma linha do
@@ -1472,6 +1509,27 @@ BEGIN
     END IF;
 END$$
 
+-- Terminais do PDV: código gerado, pareado e revogado. Nunca o código nem o token.
+CREATE TRIGGER tg_aud_terminal_novo AFTER INSERT ON terminal_pdv
+FOR EACH ROW
+BEGIN
+    CALL sp_auditar('SISTEMA', 'TERMINAL_CRIADO', 'terminal_pdv', NEW.id, NULL,
+        JSON_OBJECT('nome', NEW.nome, 'caixa_id', NEW.caixa_id), NEW.criado_por);
+END$$
+
+CREATE TRIGGER tg_aud_terminal AFTER UPDATE ON terminal_pdv
+FOR EACH ROW
+BEGIN
+    IF OLD.pareado_em IS NULL AND NEW.pareado_em IS NOT NULL THEN
+        CALL sp_auditar('SISTEMA', 'TERMINAL_PAREADO', 'terminal_pdv', NEW.id, NULL,
+            JSON_OBJECT('nome', NEW.nome), NULL);
+    END IF;
+    IF OLD.revogado_em IS NULL AND NEW.revogado_em IS NOT NULL THEN
+        CALL sp_auditar('SISTEMA', 'TERMINAL_REVOGADO', 'terminal_pdv', NEW.id, NULL,
+            JSON_OBJECT('nome', NEW.nome, 'estava_pareado', OLD.pareado_em IS NOT NULL), NEW.revogado_por);
+    END IF;
+END$$
+
 DELIMITER ;
 
 -- =====================================================================
@@ -1681,4 +1739,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-17_codigo_do_operador.sql'),
     ('2026-12-18_qualquer_negocio.sql'),
     ('2026-12-19_resultado_e_fechamento.sql'),
-    ('2026-12-20_auditoria.sql');
+    ('2026-12-20_auditoria.sql'),
+    ('2026-12-21_pdv_terminais_e_chaves.sql');

@@ -73,6 +73,7 @@ public class SangriaDeCaixaConfiguration : IEntityTypeConfiguration<SangriaDeCai
         builder.Property(s => s.Valor).HasColumnName("valor").HasPrecision(12, 2);
         builder.Property(s => s.Motivo).HasColumnName("motivo").HasMaxLength(SangriaDeCaixa.TamanhoMaximoDoMotivo);
         builder.Property(s => s.OcorridaEm).HasColumnName("ocorrida_em").HasConversion(Datas.Utc);
+        builder.Property(s => s.ChaveDeIdempotencia).HasColumnName("chave_idempotencia");
     }
 }
 
@@ -90,6 +91,7 @@ public class SuprimentoDeCaixaConfiguration : IEntityTypeConfiguration<Supriment
         builder.Property(s => s.Valor).HasColumnName("valor").HasPrecision(12, 2);
         builder.Property(s => s.Motivo).HasColumnName("motivo").HasMaxLength(SuprimentoDeCaixa.TamanhoMaximoDoMotivo);
         builder.Property(s => s.OcorridaEm).HasColumnName("ocorrida_em").HasConversion(Datas.Utc);
+        builder.Property(s => s.ChaveDeIdempotencia).HasColumnName("chave_idempotencia");
     }
 }
 
@@ -132,6 +134,8 @@ public class VendaConfiguration : IEntityTypeConfiguration<Venda>
         builder.HasOne<Usuario>().WithMany().HasForeignKey(v => v.DescontoAutorizadoPor);
         builder.Property(v => v.IniciadaEm).HasColumnName("iniciada_em").HasConversion(Datas.Utc);
         builder.Property(v => v.FinalizadaEm).HasColumnName("finalizada_em").HasConversion(Datas.UtcOpcional);
+        builder.Property(v => v.ChaveDeIdempotencia).HasColumnName("chave_idempotencia");
+        builder.Property(v => v.ChaveConteudo).HasColumnName("chave_conteudo").HasMaxLength(64).IsFixedLength();
 
         builder.HasMany(v => v.Itens).WithOne().HasForeignKey(i => i.VendaId);
         builder.Navigation(v => v.Itens).UsePropertyAccessMode(PropertyAccessMode.Field);

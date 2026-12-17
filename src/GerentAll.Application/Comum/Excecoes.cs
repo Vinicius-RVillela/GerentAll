@@ -24,6 +24,12 @@ public class ServicoIndisponivelException(string mensagem) : Exception(mensagem)
 /// </summary>
 public class RegraDoBancoException(string mensagem) : Exception(mensagem);
 
+/// <summary>
+/// O banco recusou a chave de idempotência (índice único) porque outra requisição
+/// com a mesma chave gravou primeiro. Quem pegou a exceção relê o que ficou gravado.
+/// </summary>
+public class ChaveDeIdempotenciaRepetidaException() : Exception("Esta chave já foi usada.");
+
 /// <summary>Quem está logado nesta requisição (null fora de uma requisição com login).</summary>
 public interface IUsuarioAtual
 {

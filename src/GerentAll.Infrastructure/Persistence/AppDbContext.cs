@@ -40,6 +40,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<RelatorioDeFechamento> RelatoriosDeFechamento => Set<RelatorioDeFechamento>();
     public DbSet<CondicaoDaForma> CondicoesDasFormas => Set<CondicaoDaForma>();
     public DbSet<Domain.Auditoria.RegistroDeAuditoria> Auditoria => Set<Domain.Auditoria.RegistroDeAuditoria>();
+    public DbSet<TerminalDoPdv> Terminais => Set<TerminalDoPdv>();
 
     internal DbSet<LinhaDoHistorico> Historico => Set<LinhaDoHistorico>();
 
@@ -96,6 +97,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
         }
     }
 
+    private static readonly string[] ChavesDeIdempotencia = ["uq_venda_chave", "uq_sangria_chave", "uq_suprimento_chave"];
+
     // Nome do índice único → o que dizer para quem usa. O serviço já confere
     // antes; isto cobre duas gravações ao mesmo tempo.
     private static readonly Dictionary<string, string> Repetidos = new()
@@ -119,6 +122,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     /// </summary>
     private static Exception? Traduzir(DbUpdateException e) => e.InnerException switch
     {
+        // Antes do genérico: o serviço relê o que a outra requisição gravou com a mesma chave.
+        MySql.Data.MySqlClient.MySqlException { Number: 1062 } chave
+            when ChavesDeIdempotencia.Any(c => chave.Message.Contains(c)) => new ChaveDeIdempotenciaRepetidaException(),
         MySql.Data.MySqlClient.MySqlException { SqlState: "45000" } regra => new RegraDoBancoException(regra.Message),
         MySql.Data.MySqlClient.MySqlException { Number: 1062 } repetido =>
             new ConflitoException(Repetidos.FirstOrDefault(r => repetido.Message.Contains(r.Key)).Value
@@ -130,6 +136,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     // Os parâmetros têm nome diferente das variáveis: o conector troca todo
     // @nome igual ao de um parâmetro, inclusive o do lado esquerdo do SET.
     private const string DefinirQuem = "SET @usuario_id = @quem, @origem = @de_onde, @ip = @endereco";
+
+    internal void DefinirQuemNaConexao(System.Data.Common.DbConnection conexao)
+    {
+        using var comando = ComandoDeQuem(conexao);
+        comando.ExecuteNonQuery();
+    }
+
+    internal async Task DefinirQuemNaConexaoAsync(System.Data.Common.DbConnection conexao, CancellationToken ct)
+    {
+        await using var comando = ComandoDeQuem(conexao);
+        await comando.ExecuteNonQueryAsync(ct);
+    }
+
+    private System.Data.Common.DbCommand ComandoDeQuem(System.Data.Common.DbConnection conexao)
+    {
+        var comando = conexao.CreateCommand();
+        comando.CommandText = DefinirQuem;
+        foreach (var parametro in ParametrosDeQuem())
+            comando.Parameters.Add(parametro);
+        return comando;
+    }
 
     private MySql.Data.MySqlClient.MySqlParameter[] ParametrosDeQuem() =>
     [

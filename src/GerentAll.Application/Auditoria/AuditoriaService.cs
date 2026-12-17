@@ -51,7 +51,12 @@ public class AuditoriaService(IAuditoriaRepositorio repositorio, IUsuarioAtual u
     public const int TamanhoMaximo = 100;
     public const int TamanhoMaximoDoTexto = 100;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // Sem escapar acentos (\u00e3): o texto gravado é o mesmo que os gatilhos do banco geram,
+    // e a busca por "depósito" acha o que foi gravado.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     /// <summary>
     /// Registra uma ação da aplicação (backup, restauração, atualização...).
@@ -113,7 +118,7 @@ public class AuditoriaService(IAuditoriaRepositorio repositorio, IUsuarioAtual u
         var (itens, total) = await repositorio.BuscarAsync(filtro, ct);
 
         var ids = itens.Select(i => i.UsuarioId).OfType<Guid>()
-            .Concat(itens.Where(i => i.Entidade is "cliente" or "produto" or "usuario")
+            .Concat(itens.Where(i => i.Entidade is "cliente" or "produto" or "usuario" or "terminal_pdv")
                 .Select(i => Guid.TryParse(i.EntidadeId, out var g) ? g : (Guid?)null).OfType<Guid>())
             .Distinct().ToList();
         var nomes = ids.Count == 0 ? [] : await repositorio.NomesAsync(ids, ct);
@@ -122,7 +127,7 @@ public class AuditoriaService(IAuditoriaRepositorio repositorio, IUsuarioAtual u
         return new PaginaDaAuditoriaDto(numero, quantos, total, itens.Select(i => new LinhaDaAuditoriaDto(
             i.Id, DateTime.SpecifyKind(i.Quando, DateTimeKind.Utc), i.UsuarioId, Nome(i.UsuarioId), i.Origem,
             i.Grupo, i.Acao, AcaoDaAuditoria.Descricao(i.Acao), i.Entidade, i.EntidadeId,
-            i.Entidade is "cliente" or "produto" or "usuario" && Guid.TryParse(i.EntidadeId, out var e) ? Nome(e) : null,
+            i.Entidade is "cliente" or "produto" or "usuario" or "terminal_pdv" && Guid.TryParse(i.EntidadeId, out var e) ? Nome(e) : null,
             i.Antes, i.Depois, i.Ip)).ToList());
     }
 

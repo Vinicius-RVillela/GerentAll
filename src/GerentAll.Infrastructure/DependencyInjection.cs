@@ -31,7 +31,7 @@ public static class DependencyInjection
         // MariaDB/MySQL pelo provedor oficial da Oracle (MySql.EntityFrameworkCore).
         // Variáveis do MySQL (@usuario_id) no SQL precisam desta opção no MySql.Data.
         var conexao = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(connectionString) { AllowUserVariables = true };
-        services.AddDbContext<AppDbContext>(options => options.UseMySQL(conexao.ConnectionString));
+        services.AddDbContext<AppDbContext>(options => options.UseMySQL(conexao.ConnectionString).AddInterceptors(new Persistence.ConexaoComQuem()));
 
         services.AddScoped<IFornecedorRepositorio, FornecedorRepositorio>();
         services.AddScoped<IClienteRepositorio, ClienteRepositorio>();
@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<ICondicaoDaFormaRepositorio, CondicaoDaFormaRepositorio>();
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
         services.AddScoped<Application.Auditoria.IAuditoriaRepositorio, AuditoriaRepositorio>();
+        services.AddScoped<Application.Terminais.ITerminalRepositorio, TerminalRepositorio>();
         services.AddSingleton<IHasherDeSenha, HasherPbkdf2>();
 
         // Falha ao subir se o e-mail não estiver configurado fora do desenvolvimento.

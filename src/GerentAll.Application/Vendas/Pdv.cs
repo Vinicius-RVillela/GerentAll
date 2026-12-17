@@ -21,7 +21,8 @@ public record AbrirCaixaRequest(decimal ValorAbertura);
 public record FecharCaixaRequest(decimal ValorContado, string? Justificativa = null);
 
 /// <summary>Retirada de dinheiro da gaveta durante o turno aberto.</summary>
-public record RegistrarSangriaRequest(decimal Valor, string Motivo);
+/// <param name="ChaveDeIdempotencia">Gerada no PDV: reenviar a mesma sangria não registra duas vezes.</param>
+public record RegistrarSangriaRequest(decimal Valor, string Motivo, Guid? ChaveDeIdempotencia = null);
 
 /// <summary>Uma sangria registrada no turno.</summary>
 public record SangriaDto(
@@ -32,7 +33,8 @@ public record SangriaDto(
     DateTime OcorridaEm);
 
 /// <summary>Reforço de troco: dinheiro que entra na gaveta no turno aberto.</summary>
-public record RegistrarSuprimentoRequest(decimal Valor, string Motivo);
+/// <param name="ChaveDeIdempotencia">Gerada no PDV: reenviar o mesmo suprimento não registra duas vezes.</param>
+public record RegistrarSuprimentoRequest(decimal Valor, string Motivo, Guid? ChaveDeIdempotencia = null);
 
 /// <summary>Um suprimento registrado no turno.</summary>
 public record SuprimentoDto(
@@ -122,13 +124,16 @@ public record PagamentoRequest(FormaDePagamento Forma, decimal Valor);
 /// quem calcula é a API; o caixa manda só o que passou e como o cliente pagou.
 /// Com desconto no item ou na venda toda (em reais, depois do desconto do
 /// cliente), manda também o token da autorização do gerente.
+/// A chave de idempotência (UUID gerado no PDV, RN-6.6) faz o reenvio da mesma
+/// venda, depois de uma queda da API, devolver a venda que já foi gravada.
 /// </summary>
 public record NovaVendaRequest(
     Guid? ClienteId,
     List<ItemDaVendaRequest> Itens,
     List<PagamentoRequest> Pagamentos,
     string? AutorizacaoDeDesconto = null,
-    decimal DescontoNaVenda = 0m);
+    decimal DescontoNaVenda = 0m,
+    Guid? ChaveDeIdempotencia = null);
 
 /// <summary>Subtotal: antes de qualquer desconto. Desconto: os dos itens (F7) mais o do cliente.</summary>
 public record VendaFinalizadaDto(
@@ -231,6 +236,13 @@ public interface IPdvRepositorio
 
     /// <summary>A venda finalizada pelo número, com os itens e os pagamentos (null se não existe).</summary>
     Task<Venda?> VendaFinalizadaAsync(long numero, CancellationToken ct);
+
+    /// <summary>A venda gravada com esta chave de idempotência, com itens e pagamentos (null se não há).</summary>
+    Task<Venda?> VendaPorChaveAsync(Guid chave, CancellationToken ct);
+
+    Task<SangriaDeCaixa?> SangriaPorChaveAsync(Guid chave, CancellationToken ct);
+
+    Task<SuprimentoDeCaixa?> SuprimentoPorChaveAsync(Guid chave, CancellationToken ct);
 
     void Adicionar(SessaoDeCaixa sessao);
 

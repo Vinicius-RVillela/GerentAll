@@ -72,6 +72,9 @@ public class PdvService(
     /// <summary>Retira dinheiro da gaveta no turno aberto, validando o saldo físico disponível.</summary>
     public async Task<SangriaDto> RegistrarSangriaAsync(RegistrarSangriaRequest dados, Guid usuarioId, CancellationToken ct)
     {
+        // Reenvio (a API caiu no meio): a chave vem antes de tudo, o caixa pode até já ter fechado.
+        if (dados.ChaveDeIdempotencia is { } chave && await SangriaJaGravadaAsync(chave, dados, usuarioId, ct) is { } jaFeita)
+            return jaFeita;
         var caixa = await pdv.CaixaAsync(ct);
         var sessao = await pdv.SessaoAbertaAsync(caixa.Id, ct)
             ?? throw new ConflitoException($"Abra o {caixa.Nome} antes de fazer sangria.");
@@ -81,10 +84,15 @@ public class PdvService(
             var atual = await pdv.SessaoAbertaAsync(caixa.Id, ct);
             if (atual is null || atual.Id != sessao.Id)
                 throw new ConflitoException($"O {caixa.Nome} foi fechado. Abra de novo para fazer sangria.");
+            // Com o turno travado: um reenvio ao mesmo tempo que o original já o encontra gravado.
+            if (dados.ChaveDeIdempotencia is { } chave && await SangriaJaGravadaAsync(chave, dados, usuarioId, ct) is { } jaFeita)
+                return jaFeita;
 
             var disponivel = await DinheiroNaGavetaAsync(atual, ct);
 
             var sangria = new SangriaDeCaixa(atual, dados.Valor, dados.Motivo, disponivel, usuarioId, Agora());
+            if (dados.ChaveDeIdempotencia is { } nova)
+                sangria.RegistrarChave(nova);
             pdv.Adicionar(sangria);
             await pdv.SalvarAsync(ct);
 
@@ -93,10 +101,22 @@ public class PdvService(
         }, ct);
     }
 
+    private async Task<SangriaDto?> SangriaJaGravadaAsync(Guid chave, RegistrarSangriaRequest dados, Guid usuarioId,
+        CancellationToken ct)
+    {
+        if (await pdv.SangriaPorChaveAsync(chave, ct) is not { } feita)
+            return null;
+        if (feita.UsuarioId != usuarioId || feita.Valor != dados.Valor || feita.Motivo != (dados.Motivo ?? "").Trim())
+            throw new ConflitoException("Esta chave já foi usada em outra sangria. Gere uma chave nova.");
+        return new SangriaDto(feita.Id, feita.Valor, feita.Motivo, await pdv.NomeDoUsuarioAsync(usuarioId, ct), feita.OcorridaEm);
+    }
+
     /// <summary>Reforço de troco: dinheiro que entra na gaveta no turno aberto.</summary>
     public async Task<SuprimentoDto> RegistrarSuprimentoAsync(RegistrarSuprimentoRequest dados, Guid usuarioId,
         CancellationToken ct)
     {
+        if (dados.ChaveDeIdempotencia is { } chave && await SuprimentoJaGravadoAsync(chave, dados, usuarioId, ct) is { } jaFeito)
+            return jaFeito;
         var caixa = await pdv.CaixaAsync(ct);
         var sessao = await pdv.SessaoAbertaAsync(caixa.Id, ct)
             ?? throw new ConflitoException($"Abra o {caixa.Nome} antes de fazer suprimento.");
@@ -106,14 +126,28 @@ public class PdvService(
             var atual = await pdv.SessaoAbertaAsync(caixa.Id, ct);
             if (atual is null || atual.Id != sessao.Id)
                 throw new ConflitoException($"O {caixa.Nome} foi fechado. Abra de novo para fazer suprimento.");
+            if (dados.ChaveDeIdempotencia is { } chave && await SuprimentoJaGravadoAsync(chave, dados, usuarioId, ct) is { } jaFeito)
+                return jaFeito;
 
             var suprimento = new SuprimentoDeCaixa(atual, dados.Valor, dados.Motivo, usuarioId, Agora());
+            if (dados.ChaveDeIdempotencia is { } nova)
+                suprimento.RegistrarChave(nova);
             pdv.Adicionar(suprimento);
             await pdv.SalvarAsync(ct);
 
             var nomeUsuario = await pdv.NomeDoUsuarioAsync(usuarioId, ct);
             return new SuprimentoDto(suprimento.Id, suprimento.Valor, suprimento.Motivo, nomeUsuario, suprimento.OcorridaEm);
         }, ct);
+    }
+
+    private async Task<SuprimentoDto?> SuprimentoJaGravadoAsync(Guid chave, RegistrarSuprimentoRequest dados,
+        Guid usuarioId, CancellationToken ct)
+    {
+        if (await pdv.SuprimentoPorChaveAsync(chave, ct) is not { } feito)
+            return null;
+        if (feito.UsuarioId != usuarioId || feito.Valor != dados.Valor || feito.Motivo != (dados.Motivo ?? "").Trim())
+            throw new ConflitoException("Esta chave já foi usada em outro suprimento. Gere uma chave nova.");
+        return new SuprimentoDto(feito.Id, feito.Valor, feito.Motivo, await pdv.NomeDoUsuarioAsync(usuarioId, ct), feito.OcorridaEm);
     }
 
     /// <summary>Lista os suprimentos registrados no turno aberto.</summary>
@@ -291,6 +325,26 @@ public class PdvService(
 
     public async Task<VendaFinalizadaDto> FinalizarAsync(NovaVendaRequest dados, Guid usuarioId, CancellationToken ct)
     {
+        // RN-6.6: a chave vem antes de tudo. O reenvio pode chegar depois de a autorização do
+        // desconto vencer ou de o caixa fechar; a resposta é a venda que já foi gravada, não um erro.
+        var impressao = dados.ChaveDeIdempotencia is null ? null : ImpressaoDaVenda(dados, usuarioId);
+        if (dados.ChaveDeIdempotencia is { } chave && await VendaJaGravadaAsync(chave, impressao!, ct) is { } jaGravada)
+            return jaGravada;
+        try
+        {
+            return await FinalizarNovaAsync(dados, usuarioId, impressao, ct);
+        }
+        catch (ChaveDeIdempotenciaRepetidaException) when (dados.ChaveDeIdempotencia is { } repetida)
+        {
+            // Duas requisições com a mesma chave ao mesmo tempo: a outra gravou primeiro.
+            return await VendaJaGravadaAsync(repetida, impressao!, ct)
+                ?? throw new ConflitoException("Esta chave de venda já foi usada. Tente de novo.");
+        }
+    }
+
+    private async Task<VendaFinalizadaDto> FinalizarNovaAsync(NovaVendaRequest dados, Guid usuarioId, string? impressao,
+        CancellationToken ct)
+    {
         var caixa = await pdv.CaixaAsync(ct);
         var sessao = await pdv.SessaoAbertaAsync(caixa.Id, ct)
             ?? throw new ConflitoException($"Abra o {caixa.Nome} antes de vender.");
@@ -322,6 +376,8 @@ public class PdvService(
                 ?? throw new ArgumentException("Um dos produtos da venda não existe mais.", "itens"));
 
         var venda = new Venda(sessao.Id, usuarioId, Agora());
+        if (dados.ChaveDeIdempotencia is { } chaveNova)
+            venda.RegistrarChave(chaveNova, impressao!);
         if (cliente is not null)
             venda.IdentificarCliente(cliente.Id, cliente.DescontoPercentual);
         if (dados.DescontoNaVenda != 0)
@@ -332,6 +388,9 @@ public class PdvService(
             // O caixa pode ter sido fechado em outro computador enquanto a venda era montada.
             if (await pdv.SessaoAbertaAsync(caixa.Id, ct) is not { } aindaAberta || aindaAberta.Id != sessao.Id)
                 throw new ConflitoException($"O {caixa.Nome} foi fechado. Abra de novo para vender.");
+            // Com o turno travado: um reenvio ao mesmo tempo que o original já o encontra gravado.
+            if (dados.ChaveDeIdempotencia is { } chave && await VendaJaGravadaAsync(chave, impressao!, ct) is { } jaGravada)
+                return jaGravada;
             foreach (var produto in lidos)
             {
                 var lotes = await estoque.LotesAsync(produto.Id, soComSaldo: true, ct);
@@ -347,6 +406,37 @@ public class PdvService(
                 venda.Desconto + venda.DescontoNosItens, venda.Total, venda.Troco, cliente?.Nome,
                 venda.FinalizadaEm!.Value);
         }, ct);
+    }
+
+    /// <summary>
+    /// A venda que já foi gravada com esta chave, como foi respondida da primeira vez.
+    /// A mesma chave com outro conteúdo (outro operador, outros itens, outros pagamentos): 409.
+    /// </summary>
+    private async Task<VendaFinalizadaDto?> VendaJaGravadaAsync(Guid chave, string impressao, CancellationToken ct)
+    {
+        if (await pdv.VendaPorChaveAsync(chave, ct) is not { } venda)
+            return null;
+        if (venda.ChaveConteudo != impressao)
+            throw new ConflitoException("Esta chave já foi usada em outra venda. Gere uma chave nova para a venda.");
+        var cliente = venda.ClienteId is { } id ? await clientes.BuscarAsync(id, ct) : null;
+        return new VendaFinalizadaDto(venda.Id, venda.Numero, venda.Subtotal + venda.DescontoNosItens,
+            venda.Desconto + venda.DescontoNosItens, venda.Total, venda.Troco, cliente?.Nome, venda.FinalizadaEm!.Value);
+    }
+
+    /// <summary>
+    /// O que a venda pede, em SHA-256: operador, cliente, itens (somados por produto),
+    /// descontos e pagamentos. O token da autorização fica de fora, porque muda a cada senha digitada.
+    /// </summary>
+    internal static string ImpressaoDaVenda(NovaVendaRequest dados, Guid usuarioId)
+    {
+        static string N(decimal v) => Math.Round(v, 4).ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture);
+        var itens = (dados.Itens ?? []).GroupBy(i => i.ProdutoId).OrderBy(g => g.Key)
+            .Select(g => $"{g.Key:N}:{N(g.Sum(i => i.Quantidade))}:{N(g.Sum(i => i.Desconto))}");
+        var pagamentos = (dados.Pagamentos ?? []).OrderBy(p => (int)p.Forma).ThenBy(p => p.Valor)
+            .Select(p => $"{(int)p.Forma}:{N(p.Valor)}");
+        var texto = string.Join('|', $"{usuarioId:N}", dados.ClienteId is { } c ? $"{c:N}" : "", N(dados.DescontoNaVenda),
+            string.Join(',', itens), string.Join(',', pagamentos));
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(texto)));
     }
 
     /// <summary>O cupom de uma venda já fechada, pelo número, para reimprimir (Ctrl+R no caixa).</summary>

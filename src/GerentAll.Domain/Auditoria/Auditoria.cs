@@ -61,6 +61,10 @@ public static class AcaoDaAuditoria
     public const string AtualizacaoPreparada = "ATUALIZACAO_PREPARADA";
     public const string VersaoEmUso = "VERSAO_EM_USO";
     public const string Limpeza = "AUDITORIA_LIMPEZA";
+    public const string TerminalCriado = "TERMINAL_CRIADO";
+    public const string TerminalPareado = "TERMINAL_PAREADO";
+    public const string TerminalRevogado = "TERMINAL_REVOGADO";
+    public const string ApiTrocada = "API_TROCADA";
 
     /// <summary>Ação → (grupo, como aparece na tela).</summary>
     public static readonly IReadOnlyDictionary<string, (string Grupo, string Descricao)> Todas =
@@ -91,6 +95,10 @@ public static class AcaoDaAuditoria
             [AtualizacaoPreparada] = (GrupoDaAuditoria.Sistema, "Atualização do sistema preparada"),
             [VersaoEmUso] = (GrupoDaAuditoria.Sistema, "Versão do sistema em uso"),
             [Limpeza] = (GrupoDaAuditoria.Sistema, "Registros com mais de 5 anos apagados"),
+            [TerminalCriado] = (GrupoDaAuditoria.Sistema, "Código de pareamento de terminal gerado"),
+            [TerminalPareado] = (GrupoDaAuditoria.Sistema, "Terminal do PDV pareado"),
+            [TerminalRevogado] = (GrupoDaAuditoria.Sistema, "Terminal do PDV revogado"),
+            [ApiTrocada] = (GrupoDaAuditoria.Sistema, "PDV trocou de API (principal e reserva)"),
         };
 
     public static string Descricao(string acao) => Todas.TryGetValue(acao, out var a) ? a.Descricao : acao;

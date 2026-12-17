@@ -132,6 +132,12 @@ public class SangriaDeCaixa
     public string Motivo { get; private set; } = "";
     public DateTime OcorridaEm { get; private set; }
 
+    /// <summary>Gerada no PDV: reenviar a mesma sangria (a API caiu no meio) não registra duas vezes.</summary>
+    public Guid? ChaveDeIdempotencia { get; private set; }
+
+    public void RegistrarChave(Guid chave) =>
+        ChaveDeIdempotencia = chave == Guid.Empty ? throw new ArgumentException("Chave inválida.", nameof(chave)) : chave;
+
     private SangriaDeCaixa() { }
 
     public SangriaDeCaixa(
@@ -181,6 +187,12 @@ public class SuprimentoDeCaixa
     public decimal Valor { get; private set; }
     public string Motivo { get; private set; } = "";
     public DateTime OcorridaEm { get; private set; }
+
+    /// <summary>Gerada no PDV: reenviar o mesmo suprimento (a API caiu no meio) não registra duas vezes.</summary>
+    public Guid? ChaveDeIdempotencia { get; private set; }
+
+    public void RegistrarChave(Guid chave) =>
+        ChaveDeIdempotencia = chave == Guid.Empty ? throw new ArgumentException("Chave inválida.", nameof(chave)) : chave;
 
     private SuprimentoDeCaixa() { }
 
@@ -312,6 +324,23 @@ public class Venda
 
     /// <summary>O gerente (ou Admin) que autorizou o desconto na venda toda.</summary>
     public Guid? DescontoAutorizadoPor { get; private set; }
+
+    /// <summary>
+    /// Gerada no PDV (RN-6.6): se a API cair durante o envio, o PDV reenvia à
+    /// reserva com a mesma chave e a venda nunca fica duplicada.
+    /// </summary>
+    public Guid? ChaveDeIdempotencia { get; private set; }
+
+    /// <summary>SHA-256 do que foi pedido com a chave: a mesma chave com outro conteúdo é recusada.</summary>
+    public string? ChaveConteudo { get; private set; }
+
+    public void RegistrarChave(Guid chave, string conteudo)
+    {
+        if (chave == Guid.Empty)
+            throw new ArgumentException("Chave inválida.", nameof(chave));
+        ChaveDeIdempotencia = chave;
+        ChaveConteudo = conteudo;
+    }
 
     public decimal Total => Subtotal - Desconto;
     public DateTime IniciadaEm { get; private set; }
