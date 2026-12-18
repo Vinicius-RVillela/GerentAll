@@ -84,5 +84,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Este job não faz checkout (só assina e publica), então o texto da tag vem pela API do GitHub.
+          # O --notes-from-tag precisaria de um repositório local.
+          SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)"
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$SHA" --jq .message > "$RUNNER_TEMP/notas.md" \
+            || echo "GerentAll $GITHUB_REF_NAME" > "$RUNNER_TEMP/notas.md"
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "GerentAll $GITHUB_REF_NAME" --notes-from-tag
+            --title "GerentAll $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notas.md" --verify-tag
