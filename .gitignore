@@ -27,3 +27,7 @@ appsettings.*.local.json
 Thumbs.db
 certificados-icp-brasil/
 dist/
+
+# Ferramentas locais do assistente de código
+.claude/
+CONTEXTO_PARA_IA.md

@@ -12,6 +12,8 @@ import 'package:gerentall_app/pdv/pdv_app.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'apoio/fontes.dart';
+
 // O programa GerentAll PDV (9.1): pareamento (RN-6.1), entrada do operador, faixa da API reserva
 // (RN-6.5), menu de configuração (9.3), chave de idempotência (RN-6.6) e relatório de fechamento.
 
@@ -65,6 +67,15 @@ class _Falsa {
         return _json({'nome': 'Mercadinho', 'cnpj': '12.345.678/0001-95'});
       case ('GET', '/api/pdv/produtos/1'):
         return _json(_leite);
+      case ('GET', '/api/pdv/produtos/2'):
+        return _json({'id': 'p2', 'codigo': 2, 'codigoBarras': '7891000315507', 'nome': 'Pão de forma tradicional 500g',
+          'unidade': 'UN', 'preco': 8.49, 'saldo': 12});
+      case ('GET', '/api/pdv/produtos/3'):
+        return _json({'id': 'p3', 'codigo': 3, 'codigoBarras': '7896004000121', 'nome': 'Café torrado e moído 500g',
+          'unidade': 'UN', 'preco': 18.90, 'saldo': 30});
+      case ('GET', '/api/pdv/produtos/4'):
+        return _json({'id': 'p4', 'codigo': 4, 'codigoBarras': '2000000000015', 'nome': 'Banana prata',
+          'unidade': 'KG', 'preco': 6.99, 'saldo': 18});
       case ('POST', '/api/pdv/troca-de-api'):
         return http.Response('', 204);
       case ('POST', '/api/pdv/vendas'):
@@ -368,4 +379,16 @@ void main() {
     expect((fechar.last.corpo as Map)['justificativa'], 'Troco dado a mais');
     expect(m.impressos.single, contains('FECHAMENTO DE CAIXA'));
   });
+
+  // Imagem do README (docs/imagens/pdv.png). Só com CAPTURAS=1: flutter test --update-goldens.
+  testWidgets('captura: o caixa com uma venda em andamento', (tester) async {
+    await tester.runAsync(carregarFontes);
+    final m = await _abrir(tester);
+    await _entrarNoCaixa(tester);
+    for (final codigo in ['2*1', '2', '3', '3']) {
+      await _digitar(tester, 'entradaDoCaixa', codigo);
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../../docs/imagens/pdv.png'));
+    expect(m.falsa.pedidos, isNotEmpty);
+  }, skip: Platform.environment['CAPTURAS'] != '1');
 }

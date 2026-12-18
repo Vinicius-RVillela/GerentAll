@@ -3,7 +3,7 @@
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 as versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 
-## [2.0.0] - em preparação
+## [2.0.0] - 2026-12-17
 
 A 2.0 deixa o GerentAll de ser só "de mercadinho" e separa o caixa do resto.
 Quem atualiza da 1.0 vê o sistema como antes: todos os produtos continuam como

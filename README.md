@@ -1,36 +1,83 @@
 # GerentAll
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
-![Versão 2.0.0](https://img.shields.io/badge/vers%C3%A3o-2.0.0-2E7D32)
+[![Versão 2.0.0](https://img.shields.io/badge/vers%C3%A3o-2.0.0-2E7D32)](https://github.com/Vinicius-RVillela/GerentAll/releases/latest)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
+[![Licença Apache 2.0](https://img.shields.io/badge/licen%C3%A7a-Apache%202.0-blue)](LICENSE)
 
-Sistema de retaguarda e frente de caixa (PDV) para comércios e mercadinhos:
-cadastro de produtos, estoque por lote e validade, importação de NF-e por XML
-com a assinatura digital conferida, contas a pagar, relatórios com projeção de
-compras e um app de celular que funciona como coletor. O programa roda em
-**Linux e Windows 10/11**, e o coletor no **Android**.
-
-**Versão atual: 2.0.0.** **Situação:** a 2.0 está pronta; a 1.0 continua disponível na
-[Release v1.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
-O que mudou está no [CHANGELOG](CHANGELOG.md) e no [plano da 2.0](docs/PLANO_VERSAO_2.md).
-Agora: emissão da NFC-e no caixa e o fiado (2.5). Veja o [Roadmap](#roadmap).
-
-**Sobre o nome:** o produto se chama **GerentAll**. No código, os projetos e
-namespaces usam **Mercadinho** (`GerentAll.Api`, `GerentAll.Domain`...),
-porque descrevem o domínio do sistema, que é o mercadinho.
-
-**Visão técnica e de negócio:** o [estudo de caso](docs/ESTUDO_DE_CASO.md) mostra
-para quais negócios o GerentAll serve, as regras de negócio, a arquitetura, a
-segurança, as decisões do projeto e o que a licença Apache 2.0 permite.
+**Gestão de estoque, vendas e caixa para pequenos negócios, com um caixa que continua
+vendendo quando o servidor cai.** API em .NET 10, banco MariaDB e programas em Flutter
+para Linux e Windows, mais um coletor para Android.
 
 *Read in English: [README.en.md](README.en.md).*
 
-<!-- Prints (Fase 6): PDV, Painel e o app coletor no Android -->
+<p align="center">
+  <img src="docs/imagens/pdv.png" alt="GerentAll PDV: a frente de caixa com uma venda em andamento" width="900">
+</p>
+
+> As imagens usam dados de demonstração. Elas são geradas pelos testes do próprio
+> projeto (`frontend/gerentall_app/test/capturas_test.dart`), com as telas reais.
+
+## O que o projeto mostra
+
+Para quem avalia o trabalho (empresa, mentor ou recrutador), estes são os pontos de
+engenharia que dá para conferir no código:
+
+| Tema | O que foi feito | Onde ver |
+|---|---|---|
+| **Consistência de dados** | O saldo do estoque é a soma das movimentações. Gatilhos do MariaDB travam a linha e impedem saldo negativo, mesmo com duas vendas ao mesmo tempo | [Decisões técnicas](#decisões-técnicas), `database/mariadb/01_estrutura.sql` |
+| **Disponibilidade** | Se a API principal cai, o caixa troca sozinho para a reserva. Uma chave de idempotência por venda impede duplicar quando a resposta se perde (12 envios simultâneos da mesma chave deram 1 venda) | [API reserva](docs/API_RESERVA.md) |
+| **Contingência com banco próprio** | A reserva vende com numeração separada (a partir de 900.000). Na volta, um conferidor importa venda por venda e abre pendência para o que não bate, sem sobrescrever nada | [API reserva](docs/API_RESERVA.md), teste de aceite com duas APIs e dois bancos |
+| **Auditoria** | Cada registro guarda o hash do anterior. A tela confere a cadeia e aponta a primeira linha adulterada | [Plano da 2.0, fase 5](docs/PLANO_VERSAO_2.md) |
+| **Segurança** | JWT, perfis (Admin, Gerente, Operador), terminal de caixa registrado por código de uso único, token no chaveiro do sistema, atualização com manifesto assinado | [Defesa em camadas](docs/ESTUDO_DE_CASO.md) |
+| **Entrega** | Instalador para Linux (Mint, Ubuntu, Debian, Fedora, openSUSE, Arch), atualização pelo botão com volta automática, Release assinada pelo GitHub Actions | [Instalação e atualização](#instalação-e-atualização) |
+| **Arquitetura** | Domain, Application, Infrastructure e Api separados; regras de negócio sem dependência de banco nem de framework | [Arquitetura](#arquitetura) |
+| **Testes** | Mais de 770 testes automatizados (C# e Flutter), CI no GitHub Actions e testes de aceite com bancos de verdade | [Testes](#testes) |
+
+Em números: cerca de 20 mil linhas de C#, 34 mil de Dart, 40 tabelas e 42 gatilhos no banco.
+
+## Telas
+
+| | |
+|---|---|
+| ![Resultado do mês (DRE)](docs/imagens/resultado.png) | ![Fluxo de caixa com projeção](docs/imagens/fluxo-de-caixa.png) |
+| **Resultado do mês:** da receita bruta ao resultado, com taxas de cartão e despesas | **Fluxo de caixa:** realizado e projeção, com aviso do primeiro dia no vermelho |
+| ![Auditoria](docs/imagens/auditoria.png) | ![Terminais do PDV](docs/imagens/terminais.png) |
+| **Auditoria:** quem fez o quê e quando, com a cadeia de hash conferida | **Terminais:** cada computador de caixa é registrado e pode ser revogado |
+
+## Para quem é
+
+Comércios e pequenos negócios que hoje controlam estoque e caixa em planilha ou em
+sistemas caros: mercadinho, loja de bairro, distribuidora pequena, oficina, salão. O
+**ramo do negócio** e os **módulos** ligam e desligam o que cada um precisa. O
+[estudo de caso](docs/ESTUDO_DE_CASO.md) explica as dores, as regras de negócio, a
+arquitetura e as decisões do projeto.
+
+**Sobre o nome:** o produto se chama **GerentAll**. Parte do código ainda usa
+**Mercadinho** nos nomes internos, porque o mercadinho foi o negócio de referência.
+
+## Experimente
+
+- **Baixar e instalar (Linux):** pegue o `gerentall-<versão>-linux-x64.zip` na página de
+  [Releases](https://github.com/Vinicius-RVillela/GerentAll/releases), descompacte e
+  rode `./instalar.sh`. Veja [Instalação e atualização](#instalação-e-atualização).
+- **Rodar pelo código:** `docker compose up --build` sobe a API e o banco (o
+  `02_dados_exemplo.sql` traz dados fictícios para carregar). Veja [Como rodar](#como-rodar).
+- **Ler primeiro:** [CHANGELOG](CHANGELOG.md), [plano da 2.0](docs/PLANO_VERSAO_2.md),
+  [manual do PDV](docs/MANUAL_DO_PDV.md) e [guia da API reserva](docs/API_RESERVA.md).
+
+**Situação:** a 2.0 é a versão atual; a 1.0 continua na
+[Release v1.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
+Ainda não emite NFC-e e o fiado fica para a 2.5 (veja o [Roadmap](#roadmap)).
 
 ## Sumário
 
+- [O que o projeto mostra](#o-que-o-projeto-mostra)
+- [Telas](#telas)
+- [Para quem é](#para-quem-é)
+- [Experimente](#experimente)
 - [Novidades da 2.0](#novidades-da-20)
 - [Módulos](#módulos)
 - [Decisões técnicas](#decisões-técnicas)
@@ -46,6 +93,7 @@ segurança, as decisões do projeto e o que a licença Apache 2.0 permite.
 - [Roadmap](#roadmap)
 - [Estrutura](#estrutura)
 - [Desenvolvimento com IA](#desenvolvimento-com-ia)
+- [Autor](#autor)
 - [Licença](#licença)
 
 ## Novidades da 2.0
@@ -798,7 +846,7 @@ e use **Testar conexão**. O endereço fica salvo só no seu computador.
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
 - Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.
 - App para iPhone: o código do coletor serve, mas o projeto iOS ainda não foi criado.
-- Fase 6: prints e GIF no README, dados de demonstração e a primeira Release publicada.
+- GIF do caixa em uso e dados de demonstração prontos para carregar.
 
 ## Estrutura
 
@@ -847,6 +895,12 @@ referência, para que qualquer pessoa consiga usar no dia a dia da loja.
 O projeto também serve para o autor praticar e melhorar nas linguagens usadas,
 com foco principal em C# (a API e as regras de negócio) e, em menor parte, em
 Dart e Flutter.
+
+## Autor
+
+**Vinícius Ribeiro Villela**, desenvolvedor, no GitHub como
+[@Vinicius-RVillela](https://github.com/Vinicius-RVillela). Dúvidas, sugestões e
+críticas ao código são bem-vindas nas [issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
 
 ## Licença
 

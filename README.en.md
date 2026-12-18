@@ -1,42 +1,88 @@
 # GerentAll
 
 [![CI](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml/badge.svg)](https://github.com/Vinicius-RVillela/GerentAll/actions/workflows/ci.yml)
-![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-2E7D32)
+[![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-2E7D32)](https://github.com/Vinicius-RVillela/GerentAll/releases/latest)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![Flutter 3.47](https://img.shields.io/badge/Flutter-3.47-02569B)
 ![MariaDB 11.4](https://img.shields.io/badge/MariaDB-11.4-003545)
+[![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-**Technical and business overview:** the [case study](docs/ESTUDO_DE_CASO.md)
-(in Portuguese) covers which businesses GerentAll fits, business rules,
-architecture, security, design decisions and what the Apache 2.0 license allows.
+**Inventory, sales and point-of-sale software for small businesses, with a checkout that
+keeps selling when the server goes down.** A .NET 10 API, a MariaDB database and Flutter
+programs for Linux and Windows, plus an Android barcode collector.
 
 *Leia em português: [README.md](README.md).*
 
-Back-office and point-of-sale (POS) system for small shops and grocery stores:
-product catalog, stock by batch and expiry date, import of Brazilian electronic
-invoices (NF-e) from XML with the digital signature verified, accounts payable,
-reports with purchase forecasting and a phone app that works as a barcode
-collector. The program runs on **Linux and Windows 10/11**, and the collector
-on **Android**.
+<p align="center">
+  <img src="docs/imagens/pdv.png" alt="GerentAll PDV: the checkout with a sale in progress" width="900">
+</p>
 
-**Current version: 2.0.0.** **Status:** 2.0 is ready; 1.0 stays available at the
-[v1.0.0 release](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
-What changed is in the [CHANGELOG](CHANGELOG.md) (Portuguese) and the
-[2.0 plan](docs/PLANO_VERSAO_2.md). Now: issuing the NFC-e (consumer electronic
-receipt) at the checkout and store credit (2.5). See the [Roadmap](#roadmap).
+> The images use demo data. The project's own tests generate them
+> (`frontend/gerentall_app/test/capturas_test.dart`) from the real screens. The app is in
+> Portuguese, so screen names stay as they appear in the app.
 
-**About the name:** the product is called **GerentAll**. In the code, projects
-and namespaces use **Mercadinho** (`GerentAll.Api`, `GerentAll.Domain`...),
-Portuguese for "small grocery store", because they describe the system's domain.
+## What the project shows
 
-**About the language:** the program itself is in Portuguese, so screen and menu
-names below are kept as they appear in the app, with a translation when needed.
-The domain (tax rules, NF-e, NFC-e, SEFAZ, LGPD) is specific to Brazil.
+For anyone evaluating the work (a company, a mentor or a recruiter), these are the
+engineering points you can check in the code:
 
-<!-- Screenshots (Phase 6): POS, Dashboard and the Android collector app -->
+| Topic | What was done | Where to look |
+|---|---|---|
+| **Data consistency** | Stock balance is the sum of movements. MariaDB triggers lock the row and block negative stock, even with two simultaneous sales | [Technical decisions](#technical-decisions), `database/mariadb/01_estrutura.sql` |
+| **Availability** | If the main API goes down, the checkout switches to the reserve by itself. One idempotency key per sale prevents duplicates when a response is lost (12 simultaneous sends of the same key produced 1 sale) | [Reserve API](docs/API_RESERVA.md) (Portuguese) |
+| **Contingency with its own database** | The reserve sells with a separate numbering (from 900,000). When the main one is back, a reconciler imports sale by sale and opens a pending item for anything that does not match, overwriting nothing | [Reserve API](docs/API_RESERVA.md), acceptance test with two APIs and two real databases |
+| **Audit log** | Each record stores the hash of the previous one. The screen checks the chain and points to the first tampered row | [2.0 plan, phase 5](docs/PLANO_VERSAO_2.md) |
+| **Security** | JWT, roles (Admin, Manager, Operator), checkout terminals registered with a one-time code, token kept in the system keyring, updates with a signed manifest | [Case study](docs/ESTUDO_DE_CASO.md) |
+| **Delivery** | Linux installer (Mint, Ubuntu, Debian, Fedora, openSUSE, Arch), one-click update with automatic rollback, Release signed by GitHub Actions | [Installing and updating](#installing-and-updating) |
+| **Architecture** | Domain, Application, Infrastructure and Api separated; business rules depend on neither the database nor a framework | [Architecture](#architecture) |
+| **Tests** | More than 770 automated tests (C# and Flutter), CI on GitHub Actions and acceptance tests against real databases | [Tests](#tests) |
+
+By the numbers: about 20 thousand lines of C#, 34 thousand of Dart, 40 tables and 42
+triggers in the database.
+
+## Screens
+
+| | |
+|---|---|
+| ![Monthly result (income statement)](docs/imagens/resultado.png) | ![Cash flow with projection](docs/imagens/fluxo-de-caixa.png) |
+| **Monthly result:** from gross revenue to the bottom line, with card fees and expenses | **Cash flow:** actual and projected, warning about the first day in the red |
+| ![Audit log](docs/imagens/auditoria.png) | ![POS terminals](docs/imagens/terminais.png) |
+| **Audit log:** who did what and when, with the hash chain verified | **Terminals:** each checkout computer is registered and can be revoked |
+
+## Who it is for
+
+Small businesses that track stock and cash in spreadsheets or expensive software: corner
+shops, neighbourhood stores, small distributors, workshops, salons. The **business type**
+and the **modules** turn on only what each one needs. The
+[case study](docs/ESTUDO_DE_CASO.md) (in Portuguese) explains the pain points, business
+rules, architecture and decisions.
+
+**About the name:** the product is called **GerentAll**. Part of the code still uses
+**Mercadinho** ("small grocery store") in internal names, because the grocery store was
+the reference business. The domain (tax rules, NF-e, NFC-e, SEFAZ, LGPD) is specific to
+Brazil.
+
+## Try it
+
+- **Download and install (Linux):** get `gerentall-<version>-linux-x64.zip` from
+  [Releases](https://github.com/Vinicius-RVillela/GerentAll/releases), unzip and run
+  `./instalar.sh`. See [Installing and updating](#installing-and-updating).
+- **Run from source:** `docker compose up --build` starts the API and the database
+  (`02_dados_exemplo.sql` has fictional data to load). See [Running it](#running-it).
+- **Read first:** the [CHANGELOG](CHANGELOG.md), the [2.0 plan](docs/PLANO_VERSAO_2.md),
+  the [POS manual](docs/MANUAL_DO_PDV.md) and the [reserve API guide](docs/API_RESERVA.md)
+  (all in Portuguese).
+
+**Status:** 2.0 is the current version; 1.0 stays available at the
+[v1.0.0 release](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0). It
+does not issue NFC-e yet and store credit is planned for 2.5 (see the [Roadmap](#roadmap)).
 
 ## Contents
 
+- [What the project shows](#what-the-project-shows)
+- [Screens](#screens)
+- [Who it is for](#who-it-is-for)
+- [Try it](#try-it)
 - [What's new in 2.0](#whats-new-in-20)
 - [Modules](#modules)
 - [Technical decisions](#technical-decisions)
@@ -52,6 +98,7 @@ The domain (tax rules, NF-e, NFC-e, SEFAZ, LGPD) is specific to Brazil.
 - [Roadmap](#roadmap)
 - [Project structure](#project-structure)
 - [Development with AI](#development-with-ai)
+- [Author](#author)
 - [License](#license)
 
 ## What's new in 2.0
@@ -828,6 +875,12 @@ day-to-day of a store.
 The project is also a way for the author to practice and improve in the
 languages used, with the main focus on C# (the API and business rules) and, to
 a lesser extent, Dart and Flutter.
+
+## Author
+
+**Vinícius Ribeiro Villela**, developer, on GitHub as
+[@Vinicius-RVillela](https://github.com/Vinicius-RVillela). Questions, suggestions and
+code critiques are welcome in the [issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
 
 ## License
 
