@@ -37,6 +37,18 @@ public class ContaAReceberRepositorio(AppDbContext db) : IContaAReceberRepositor
 
     public void Adicionar(ContaAReceber conta) => db.ContasAReceber.Add(conta);
 
+    public async Task<T> ComContaTravadaAsync<T>(Guid id, Func<Task<T>> acao, CancellationToken ct)
+    {
+        if (!db.Database.IsRelational())
+            return await acao();
+        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT id FROM conta_receber WHERE id = {id.ToString()} FOR UPDATE", ct);
+        var resultado = await acao();
+        await transacao.CommitAsync(ct);
+        return resultado;
+    }
+
     // Os erros do banco (trigger, índice único) o AppDbContext já traduz.
     public Task SalvarAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

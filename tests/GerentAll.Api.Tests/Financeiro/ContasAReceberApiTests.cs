@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using GerentAll.Api.Tests.Clientes;
+using GerentAll.Api.Tests.Fornecedores;
 using GerentAll.Application.Clientes;
 using GerentAll.Application.Financeiro;
+using GerentAll.Application.Lojas;
 using GerentAll.Domain.Clientes;
 using GerentAll.Domain.Enums;
 using GerentAll.Domain.Entities;
@@ -34,6 +36,8 @@ public class ContasAReceberApiTests : IDisposable
         {
             s.AddSingleton<IContaAReceberRepositorio>(_contas);
             s.AddSingleton<IClienteRepositorio>(_clientes);
+            // Sem isto a loja (multa, juros, tolerância) iria buscar no MariaDB, que o teste não tem.
+            s.AddSingleton<ILojaRepositorio, LojaRepositorioEmMemoria>();
         }));
         _gestao = app.CreateClient();
         _gestao.DefaultRequestHeaders.Authorization = ApiFactory.CabecalhoDeAdmin(app.Services);
@@ -154,6 +158,31 @@ public class ContasAReceberApiTests : IDisposable
         var demais = await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
             new ReceberRequest(150.01m, FormaDeRecebimento.Pix));
         Assert.Equal(HttpStatusCode.BadRequest, demais.StatusCode);
+    }
+
+    [Fact]
+    public async Task Receber_e_estornar_travam_a_conta_antes_de_ler_o_saldo()
+    {
+        var conta = Fiado(diasDeAtraso: -5);
+
+        var pago = await Conta(await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(80m, FormaDeRecebimento.Pix)));
+        Assert.Equal([conta.Id], _contas.Travadas);
+
+        // O segundo recebimento enxerga o saldo que o primeiro deixou (120): 120,01 é recusado, 120 quita.
+        var demais = await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(120.01m, FormaDeRecebimento.Pix));
+        Assert.Equal(HttpStatusCode.BadRequest, demais.StatusCode);
+        await Conta(await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(120m, FormaDeRecebimento.Pix)));
+        Assert.Equal(0m, conta.Saldo);
+
+        var recebimento = pago.Recebimentos.Single();
+        await Conta(await _gestao.PostAsJsonAsync(
+            $"/api/contas-a-receber/{conta.Id}/recebimentos/{recebimento.Id}/estorno",
+            new EstornarRecebimentoRequest("Cliente pagou em duplicidade")));
+        Assert.Equal(4, _contas.Travadas.Count);
+        Assert.Equal(80m, conta.Saldo);
     }
 
     [Fact]

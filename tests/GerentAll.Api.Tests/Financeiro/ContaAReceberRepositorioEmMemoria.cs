@@ -32,4 +32,13 @@ public class ContaAReceberRepositorioEmMemoria : IContaAReceberRepositorio
     public void Adicionar(ContaAReceber conta) => Dados.Add(conta);
 
     public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>As contas que o serviço travou (o banco de verdade segura o <c>FOR UPDATE</c>; aqui só se anota).</summary>
+    public readonly List<Guid> Travadas = [];
+
+    public Task<T> ComContaTravadaAsync<T>(Guid id, Func<Task<T>> acao, CancellationToken ct)
+    {
+        Travadas.Add(id);
+        return acao();
+    }
 }

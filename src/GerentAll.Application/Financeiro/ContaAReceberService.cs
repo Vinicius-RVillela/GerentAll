@@ -93,33 +93,42 @@ public class ContaAReceberService(
 
     public async Task<ContaAReceberDto> ReceberAsync(Guid id, ReceberRequest dados, Guid usuarioId, CancellationToken ct)
     {
-        var conta = await Achar(id, ct);
-        var sessao = await contas.SessaoAbertaAsync(ct);
-        // O dinheiro entra na gaveta: sem turno aberto não há onde registrar.
-        if (dados.Forma == FormaDeRecebimento.Dinheiro && sessao is null)
-            throw new ConflitoException("Abra o caixa para receber em dinheiro.");
-        var encargos = await EncargosAsync(conta, dados.Valor, ct);
-        conta.Receber(dados.Valor, encargos, dados.DispensarEncargos, dados.Forma, sessao, usuarioId, Agora());
-        await contas.SalvarAsync(ct);
+        // Travada a conta, a leitura vem depois: o segundo recebimento já enxerga o saldo que o primeiro deixou.
+        await contas.ComContaTravadaAsync(id, async () =>
+        {
+            var conta = await Achar(id, ct);
+            var sessao = await contas.SessaoAbertaAsync(ct);
+            // O dinheiro entra na gaveta: sem turno aberto não há onde registrar.
+            if (dados.Forma == FormaDeRecebimento.Dinheiro && sessao is null)
+                throw new ConflitoException("Abra o caixa para receber em dinheiro.");
+            var encargos = await EncargosAsync(conta, dados.Valor, ct);
+            conta.Receber(dados.Valor, encargos, dados.DispensarEncargos, dados.Forma, sessao, usuarioId, Agora());
+            await contas.SalvarAsync(ct);
+            return true;
+        }, ct);
         return await BuscarAsync(id, ct);
     }
 
     public async Task<ContaAReceberDto> EstornarAsync(Guid id, Guid recebimentoId, EstornarRecebimentoRequest dados,
         Guid gerenteId, CancellationToken ct)
     {
-        var conta = await Achar(id, ct);
-        var recebimento = conta.Recebimentos.FirstOrDefault(r => r.Id == recebimentoId)
-            ?? throw new RecursoNaoEncontradoException("Recebimento não encontrado nesta conta.");
-        try
+        await contas.ComContaTravadaAsync(id, async () =>
         {
-            conta.Estornar(recebimentoId, dados.Motivo, gerenteId, Agora(), relogio.Hoje(),
-                relogio.DiaDaLoja(recebimento.RecebidoEm));
-        }
-        catch (InvalidOperationException e)
-        {
-            throw new ConflitoException(e.Message);
-        }
-        await contas.SalvarAsync(ct);
+            var conta = await Achar(id, ct);
+            var recebimento = conta.Recebimentos.FirstOrDefault(r => r.Id == recebimentoId)
+                ?? throw new RecursoNaoEncontradoException("Recebimento não encontrado nesta conta.");
+            try
+            {
+                conta.Estornar(recebimentoId, dados.Motivo, gerenteId, Agora(), relogio.Hoje(),
+                    relogio.DiaDaLoja(recebimento.RecebidoEm));
+            }
+            catch (InvalidOperationException e)
+            {
+                throw new ConflitoException(e.Message);
+            }
+            await contas.SalvarAsync(ct);
+            return true;
+        }, ct);
         return await BuscarAsync(id, ct);
     }
 

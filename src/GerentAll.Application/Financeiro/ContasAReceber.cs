@@ -92,6 +92,13 @@ public interface IContaAReceberRepositorio
 
     void Adicionar(ContaAReceber conta);
     Task SalvarAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Executa <paramref name="acao"/> com a conta travada no banco (<c>FOR UPDATE</c>) até gravar: dois recebimentos
+    /// ou estornos ao mesmo tempo esperam um pelo outro. A conta deve ser LIDA dentro da ação, depois da trava,
+    /// para enxergar o que a outra operação acabou de gravar.
+    /// </summary>
+    Task<T> ComContaTravadaAsync<T>(Guid id, Func<Task<T>> acao, CancellationToken ct);
 }
 
 /// <summary>
