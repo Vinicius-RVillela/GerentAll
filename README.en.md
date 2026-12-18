@@ -878,9 +878,15 @@ a lesser extent, Dart and Flutter.
 
 ## Author
 
-**Vinícius Ribeiro Villela**, developer, on GitHub as
-[@Vinicius-RVillela](https://github.com/Vinicius-RVillela). Questions, suggestions and
-code critiques are welcome in the [issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
+**Vinícius Ribeiro Villela**, Computer Science student at Centro Universitário Fundação de
+Ensino Octávio Bastos, in São João da Boa Vista, Brazil. Looking for an internship or a first
+developer role.
+
+- LinkedIn: [vinicius-ribeiro-villela](https://www.linkedin.com/in/vinicius-ribeiro-villela-b2364341a/)
+- GitHub: [@Vinicius-RVillela](https://github.com/Vinicius-RVillela)
+
+Questions, suggestions and code critiques are welcome in the
+[issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
 
 ## License
 

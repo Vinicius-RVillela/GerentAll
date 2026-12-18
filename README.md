@@ -898,9 +898,15 @@ Dart e Flutter.
 
 ## Autor
 
-**Vinícius Ribeiro Villela**, desenvolvedor, no GitHub como
-[@Vinicius-RVillela](https://github.com/Vinicius-RVillela). Dúvidas, sugestões e
-críticas ao código são bem-vindas nas [issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
+**Vinícius Ribeiro Villela**, estudante de Ciências da Computação no Centro Universitário
+Fundação de Ensino Octávio Bastos, em São João da Boa Vista (SP). Procuro estágio ou a
+primeira vaga como desenvolvedor.
+
+- LinkedIn: [vinicius-ribeiro-villela](https://www.linkedin.com/in/vinicius-ribeiro-villela-b2364341a/)
+- GitHub: [@Vinicius-RVillela](https://github.com/Vinicius-RVillela)
+
+Dúvidas, sugestões e críticas ao código são bem-vindas nas
+[issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
 
 ## Licença
 
