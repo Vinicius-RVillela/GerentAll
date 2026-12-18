@@ -76,6 +76,8 @@ VERSAO="$(printf '%s\n%s\n' "$VERSAO_API" "$VERSAO_APP" | sort -V | tail -1)"
 TRABALHO="$(mktemp -d)"
 trap 'rm -rf "$TRABALHO"' EXIT
 mkdir -p "$SAIDA"
+# Caminho absoluto: o zip é criado de dentro de outra pasta, e "dist" (como o workflow passa) não existiria lá.
+SAIDA="$(cd "$SAIDA" && pwd)"
 
 echo "== API $VERSAO_API"
 dotnet publish "$RAIZ/src/$API_PROJ" -c Release -r linux-x64 --self-contained true \
