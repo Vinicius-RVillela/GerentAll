@@ -18,7 +18,7 @@ public sealed class VersaoDeTeste : IDisposable
     public string Instalacao { get; } = Directory.CreateTempSubdirectory("gerentall-base-").FullName;
     public string ChavePublica => _chave.ExportSubjectPublicKeyInfoPem();
 
-    public VersaoDeTeste(string versaoApi = "2.0.1", string versaoApp = "2.0.1", bool instalado = true,
+    public VersaoDeTeste(string versaoApi = "2.5.1", string versaoApp = "2.5.1", bool instalado = true,
         string? entradaMaliciosa = null)
     {
         if (instalado)
@@ -26,18 +26,18 @@ public sealed class VersaoDeTeste : IDisposable
         var api = Pacote($"gerentall-api-{versaoApi}-linux-x64.tar.gz",
             ("api/GerentAll.Api.dll", "api nova"), (entradaMaliciosa ?? "api/appsettings.json", "{}"));
         var app = Pacote($"gerentall-app-{versaoApp}-linux-x64.tar.gz", ("app/gerentall_app", "programa novo"));
-        var sistema = Pacote("gerentall-sistema-2.0.1.tar.gz",
+        var sistema = Pacote("gerentall-sistema-2.5.1.tar.gz",
             ("sistema/atualizador.sh", "#!/bin/bash\n"), ("sistema/banco/2026-12-01_teste.sql", "SELECT 1;"));
         var manifesto = new
         {
-            versao = "2.0.1",
+            versao = "2.5.1",
             publicadaEm = DateTimeOffset.UtcNow,
             notas = "Correções.",
             api = new { versao = versaoApi, arquivo = api.Nome, sha256 = api.Sha, tamanho = api.Tamanho },
             app = new { versao = versaoApp, arquivo = app.Nome, sha256 = app.Sha, tamanho = app.Tamanho },
             sistema = new { arquivo = sistema.Nome, sha256 = sistema.Sha, tamanho = sistema.Tamanho },
             // O zip para instalar do zero também vai no manifesto assinado; a API não usa, só tolera.
-            zip = new { arquivo = "gerentall-2.0.1-linux-x64.zip", sha256 = new string('a', 64), tamanho = 1L },
+            zip = new { arquivo = "gerentall-2.5.1-linux-x64.zip", sha256 = new string('a', 64), tamanho = 1L },
         };
         var bytes = JsonSerializer.SerializeToUtf8Bytes(manifesto);
         File.WriteAllBytes(Path.Combine(Origem, "manifesto.json"), bytes);
@@ -95,8 +95,8 @@ public class AtualizacaoTests
         var a = await v.Servico().VerificarAsync("1.0.0", default);
 
         Assert.True(a.Disponivel);
-        Assert.Equal("2.0.1", a.VersaoNova);
-        Assert.True(a.AtualizaApi);   // a API dos testes é a 2.0.0
+        Assert.Equal("2.5.1", a.VersaoNova);
+        Assert.True(a.AtualizaApi);   // a API dos testes é a 2.5.0
         Assert.True(a.AtualizaApp);
         Assert.True(a.Instalado);
         Assert.Equal("Correções.", a.Notas);
@@ -105,7 +105,7 @@ public class AtualizacaoTests
     [Fact]
     public async Task So_o_programa_mudou()
     {
-        using var v = new VersaoDeTeste(versaoApi: "2.0.0");
+        using var v = new VersaoDeTeste(versaoApi: "2.5.0");
 
         var a = await v.Servico().VerificarAsync("1.0.0", default);
 
@@ -124,7 +124,7 @@ public class AtualizacaoTests
             () => v.Servico(outra.ExportSubjectPublicKeyInfoPem()).VerificarAsync("1.0.0", default));
 
         var original = File.ReadAllText(manifesto);
-        File.WriteAllText(manifesto, original.Replace("\"versao\":\"2.0.1\"", "\"versao\":\"9.9.9\""));
+        File.WriteAllText(manifesto, original.Replace("\"versao\":\"2.5.1\"", "\"versao\":\"9.9.9\""));
         Assert.NotEqual(original, File.ReadAllText(manifesto));
         var erro = await Assert.ThrowsAsync<ServicoIndisponivelException>(() => v.Servico().VerificarAsync("1.0.0", default));
         Assert.Contains("assinatura válida", erro.Message);
