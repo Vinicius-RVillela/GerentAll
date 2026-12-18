@@ -8,6 +8,7 @@ import '../modelos/atualizacao.dart';
 import '../modelos/conexao_celular.dart';
 import '../modelos/banco.dart';
 import '../modelos/contas.dart';
+import '../modelos/contas_a_receber.dart';
 import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
@@ -496,6 +497,11 @@ class ApiCliente {
       AutorizacaoDeDesconto.fromJson(await _enviar('POST', '/api/pdv/autorizacao-de-desconto',
           corpo: {'login': login.trim(), 'senha': senha}) as Map<String, dynamic>);
 
+  /// Login e senha do gerente para o fiado passar do limite do cliente (RN-3.5). O token só vale para o fiado.
+  Future<AutorizacaoDeDesconto> autorizarFiado({required String login, required String senha}) async =>
+      AutorizacaoDeDesconto.fromJson(await _enviar('POST', '/api/pdv/autorizacao-de-fiado',
+          corpo: {'login': login.trim(), 'senha': senha}) as Map<String, dynamic>);
+
   /// O cupom (não fiscal) de uma venda já fechada, pelo número, para reimprimir.
   Future<CupomDaVenda> cupomDaVenda(int numero) async =>
       CupomDaVenda.fromJson(await _enviar('GET', '/api/pdv/vendas/$numero/cupom') as Map<String, dynamic>);
@@ -901,6 +907,46 @@ class ApiCliente {
     throw ApiException(_mensagemDeErro(utf8.decode(resposta.bodyBytes), resposta.statusCode),
         status: resposta.statusCode);
   }
+
+  // ------------------------------------------- contas a receber (fiado, 2.5)
+
+  Future<List<ContaAReceber>> listarContasAReceber({
+    FiltroDeContaAReceber filtro = FiltroDeContaAReceber.emAberto,
+    String? clienteId,
+    String? busca,
+  }) async {
+    final lista = await _enviar('GET', '/api/contas-a-receber', consulta: {
+      'situacao': filtro.api,
+      'clienteId': ?clienteId,
+      if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
+    }) as List<dynamic>;
+    return [for (final c in lista) ContaAReceber.fromJson(c as Map<String, dynamic>)];
+  }
+
+  Future<ContaAReceber> buscarContaAReceber(String id) async =>
+      ContaAReceber.fromJson(await _enviar('GET', '/api/contas-a-receber/$id') as Map<String, dynamic>);
+
+  Future<ResumoDeContasAReceber> resumoDeContasAReceber() async => ResumoDeContasAReceber.fromJson(
+      await _enviar('GET', '/api/contas-a-receber/resumo') as Map<String, dynamic>);
+
+  Future<SimulacaoDeRecebimento> simularRecebimento(String id, double valor) async =>
+      SimulacaoDeRecebimento.fromJson(await _enviar('GET', '/api/contas-a-receber/$id/simulacao',
+          consulta: {'valor': valor.toStringAsFixed(2)}) as Map<String, dynamic>);
+
+  Future<ContaAReceber> receberConta(String id, double valor, FormaDeRecebimento forma,
+          {bool dispensarEncargos = false}) async =>
+      ContaAReceber.fromJson(await _enviar('POST', '/api/contas-a-receber/$id/recebimentos',
+          corpo: {'valor': valor, 'forma': forma.api, 'dispensarEncargos': dispensarEncargos}) as Map<String, dynamic>);
+
+  Future<ContaAReceber> estornarRecebimento(String id, String recebimentoId, String motivo) async =>
+      ContaAReceber.fromJson(await _enviar('POST', '/api/contas-a-receber/$id/recebimentos/$recebimentoId/estorno',
+          corpo: {'motivo': motivo}) as Map<String, dynamic>);
+
+  Future<ContaAReceber> lancarContaAReceber(
+          {required String clienteId, required String descricao, required double valor, required DateTime vencimento}) async =>
+      ContaAReceber.fromJson(await _enviar('POST', '/api/contas-a-receber',
+          corpo: {'clienteId': clienteId, 'descricao': descricao, 'valor': valor, 'vencimento': dataIso(vencimento)})
+          as Map<String, dynamic>);
 
   // ------------------------------------------- contas a pagar e devoluções
   // (no fim da classe de propósito: a branch do coletor mexe no meio dela)

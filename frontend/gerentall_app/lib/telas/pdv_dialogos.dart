@@ -918,6 +918,7 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
     LogicalKeyboardKey.keyB: FormaDePagamento.debito,
     LogicalKeyboardKey.keyC: FormaDePagamento.credito,
     LogicalKeyboardKey.keyV: FormaDePagamento.vale,
+    LogicalKeyboardKey.keyF: FormaDePagamento.fiado,
   };
 
   final _valor = TextEditingController();
@@ -927,6 +928,14 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
   String? _erro;
   bool _enviando = false;
   VendaFinalizada? _venda;
+
+  /// A autorização do gerente para o fiado passar do limite (vale só para o fiado).
+  AutorizacaoDeDesconto? _autorizacaoDeFiado;
+
+  ClienteDoPdv? get _cliente => widget.carrinho.cliente;
+
+  /// O que já foi lançado no fiado nesta venda.
+  int get _fiadoLancado => _pagos.where((p) => p.$1 == FormaDePagamento.fiado).fold(0, (s, p) => s + p.$2);
 
   int get _total => widget.carrinho.totalEmCentavos;
   int get _pago => _pagos.fold(0, (s, p) => s + p.$2);
@@ -952,6 +961,10 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
   }
 
   void _escolher(FormaDePagamento forma) {
+    if (forma == FormaDePagamento.fiado && _cliente == null) {
+      setState(() => _erro = 'O fiado precisa do cliente: volte à venda e identifique o cliente (F4).');
+      return;
+    }
     setState(() {
       _forma = forma;
       _erro = null;
@@ -980,6 +993,8 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
           'troco só no dinheiro.');
       return;
     }
+    if (_forma == FormaDePagamento.fiado && !await _conferirFiado(valor)) return;
+    if (!mounted) return;
     setState(() {
       _pagos.add((_forma, valor));
       _erro = null;
@@ -991,6 +1006,37 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
     await _finalizar();
   }
 
+  /// RN-3.2 a 3.5: o cliente tem que poder comprar no fiado e o valor tem que caber no limite; passando dele,
+  /// só com a senha de um gerente. Devolve se o fiado pode entrar.
+  Future<bool> _conferirFiado(int valor) async {
+    final cliente = _cliente;
+    if (cliente == null) {
+      setState(() => _erro = 'O fiado precisa do cliente: volte à venda e identifique o cliente (F4).');
+      return false;
+    }
+    final disponivel = cliente.fiadoDisponivel;
+    if (disponivel == null) {
+      setState(() => _erro = cliente.motivoSemFiado ?? 'Este cliente não pode comprar no fiado.');
+      return false;
+    }
+    final cabe = emCentavos(disponivel) - _fiadoLancado;
+    if (valor <= cabe || (_autorizacaoDeFiado?.valeAinda ?? false)) return true;
+    final autorizacao = await showDialog<AutorizacaoDeDesconto>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AutorizacaoDeFiadoDialogo(
+          api: widget.api, cliente: cliente.nome, valor: valor, disponivel: cabe < 0 ? 0 : cabe),
+    );
+    if (!mounted) return false;
+    if (autorizacao == null) {
+      setState(() => _erro = 'Passa do limite do fiado (cabem ${dinheiro(deCentavos(cabe < 0 ? 0 : cabe))}). '
+          'Diminua o valor ou peça a autorização do gerente.');
+      return false;
+    }
+    _autorizacaoDeFiado = autorizacao;
+    return true;
+  }
+
   Future<void> _finalizar() async {
     setState(() => _enviando = true);
     try {
@@ -999,6 +1045,9 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
         porForma[forma] = (porForma[forma] ?? 0) + valor;
       }
       final corpo = widget.carrinho.paraApi(porForma);
+      if (porForma.containsKey(FormaDePagamento.fiado) && _autorizacaoDeFiado != null) {
+        corpo['autorizacaoDeFiado'] = _autorizacaoDeFiado!.token;
+      }
       // A mesma venda tentada de novo (rede caiu, diálogo reaberto) leva a mesma chave; mudou o
       // conteúdo (tirou um pagamento), a chave muda. Só o sucesso apaga a chave (RN-6.6).
       final chave = widget.chave?.para(corpo);
@@ -1109,14 +1158,26 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
               runSpacing: 8,
               children: [
                 for (final f in FormaDePagamento.values)
-                  ChoiceChip(
-                    key: Key('forma-${f.api}'),
-                    label: Text('${f.rotulo} (${_letraDe(f)})'),
-                    selected: _forma == f,
-                    onSelected: _enviando ? null : (_) => _escolher(f),
-                  ),
+                  if (f != FormaDePagamento.fiado || _cliente != null)
+                    ChoiceChip(
+                      key: Key('forma-${f.api}'),
+                      label: Text('${f.rotulo} (${_letraDe(f)})'),
+                      selected: _forma == f,
+                      onSelected: _enviando ? null : (_) => _escolher(f),
+                    ),
               ],
             ),
+            if (_forma == FormaDePagamento.fiado && _cliente != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  _cliente!.fiadoDisponivel == null
+                      ? (_cliente!.motivoSemFiado ?? 'Este cliente não pode comprar no fiado.')
+                      : 'Fiado disponível de ${_cliente!.nome}: ${dinheiro(_cliente!.fiadoDisponivel!)}',
+                  key: const Key('fiadoDisponivel'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
             const SizedBox(height: 14),
             CampoDoCaixa(
               key: const Key('valorDoPagamento'),
@@ -1144,6 +1205,119 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
 
   static String _letraDe(FormaDePagamento f) =>
       _letras.entries.firstWhere((e) => e.value == f).key.keyLabel.toUpperCase();
+}
+
+/// O gerente digita login e senha para deixar o fiado passar do limite do cliente (RN-3.5).
+/// Enter autoriza; Esc volta sem autorizar.
+class AutorizacaoDeFiadoDialogo extends StatefulWidget {
+  const AutorizacaoDeFiadoDialogo({
+    super.key,
+    required this.api,
+    required this.cliente,
+    required this.valor,
+    required this.disponivel,
+  });
+
+  final ApiCliente api;
+  final String cliente;
+  final int valor;
+  final int disponivel;
+
+  @override
+  State<AutorizacaoDeFiadoDialogo> createState() => _AutorizacaoDeFiadoDialogoState();
+}
+
+class _AutorizacaoDeFiadoDialogoState extends State<AutorizacaoDeFiadoDialogo> {
+  final _login = TextEditingController();
+  final _senha = TextEditingController();
+  final _focoDoLogin = FocusNode();
+  final _focoDaSenha = FocusNode();
+  String? _erro;
+  bool _enviando = false;
+
+  @override
+  void dispose() {
+    _login.dispose();
+    _senha.dispose();
+    _focoDoLogin.dispose();
+    _focoDaSenha.dispose();
+    super.dispose();
+  }
+
+  Future<void> _autorizar() async {
+    if (_login.text.trim().isEmpty) {
+      _focoDoLogin.requestFocus();
+      return;
+    }
+    if (_senha.text.isEmpty) {
+      _focoDaSenha.requestFocus();
+      return;
+    }
+    setState(() {
+      _enviando = true;
+      _erro = null;
+    });
+    try {
+      final autorizacao = await widget.api.autorizarFiado(login: _login.text, senha: _senha.text);
+      if (mounted) Navigator.pop(context, autorizacao);
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(() => _erro = _mensagem(e));
+        _senha.clear();
+        _focoDaSenha.requestFocus();
+      }
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final borda = OutlineInputBorder(borderRadius: BorderRadius.circular(14));
+    return _TeclasDoDialogo(
+      esc: _enviando ? null : () => Navigator.pop(context),
+      child: MolduraDoCaixa(
+        icone: Icons.lock_person_outlined,
+        titulo: 'Fiado acima do limite',
+        subtitulo: '${widget.cliente}: ${dinheiro(deCentavos(widget.valor))} no fiado, mas só cabem '
+            '${dinheiro(deCentavos(widget.disponivel))}. Precisa da senha de um Gerente ou do Admin.',
+        teclas: const [('Enter', 'Autorizar'), ('Esc', 'Voltar')],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const Key('loginDoGerenteFiado'),
+              controller: _login,
+              focusNode: _focoDoLogin,
+              autofocus: true,
+              enabled: !_enviando,
+              decoration: InputDecoration(labelText: 'Gerente (e-mail ou nome)', border: borda),
+              onEditingComplete: () {},
+              onSubmitted: (_) => _focoDaSenha.requestFocus(),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('senhaDoGerenteFiado'),
+              controller: _senha,
+              focusNode: _focoDaSenha,
+              enabled: !_enviando,
+              obscureText: true,
+              decoration: InputDecoration(labelText: 'Senha', border: borda),
+              onEditingComplete: () {},
+              onSubmitted: (_) => _autorizar(),
+            ),
+            if (_erro != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_erro!, key: const Key('erroDoFiado'), style: TextStyle(color: tema.colorScheme.error)),
+              ),
+            if (_enviando) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _LinhaDeValor extends StatelessWidget {

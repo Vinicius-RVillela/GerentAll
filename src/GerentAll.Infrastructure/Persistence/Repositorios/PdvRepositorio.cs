@@ -1,5 +1,6 @@
 using GerentAll.Application.Terminais;
 using GerentAll.Application.Vendas;
+using GerentAll.Domain.Financeiro;
 using GerentAll.Domain.Vendas;
 using Microsoft.EntityFrameworkCore;
 
@@ -63,7 +64,11 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
             .GroupBy(p => p.Forma)
             .Select(g => new { Forma = g.Key, Liquido = g.Sum(p => p.Valor - p.Troco) })
             .ToListAsync(ct);
-        return new ResumoDaSessao(quantas, total, porForma.ToDictionary(x => x.Forma, x => x.Liquido));
+        // Fiado recebido em dinheiro neste turno (sem os estornados): é dinheiro que entrou na gaveta.
+        var recebido = await db.Recebimentos
+            .Where(r => r.SessaoDeCaixaId == sessaoId && r.Forma == FormaDeRecebimento.Dinheiro && r.EstornadoEm == null)
+            .SumAsync(r => (decimal?)(r.ValorPrincipal + r.Multa + r.Juros - r.Desconto), ct) ?? 0m;
+        return new ResumoDaSessao(quantas, total, porForma.ToDictionary(x => x.Forma, x => x.Liquido), recebido);
     }
 
     public async Task<decimal> TotalSangriasAsync(Guid sessaoId, CancellationToken ct) =>

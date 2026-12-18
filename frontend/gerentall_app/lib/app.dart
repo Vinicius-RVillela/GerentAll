@@ -17,6 +17,7 @@ import 'telas/contingencia_tela.dart';
 import 'telas/em_construcao_tela.dart';
 import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
+import 'telas/contas_a_receber_tela.dart';
 import 'telas/modulos_tela.dart';
 import 'telas/estoque_tela.dart';
 import 'telas/notas_tela.dart';
@@ -276,6 +277,7 @@ const _destinos = [
   _Destino('Notas de entrada', Icons.receipt_long_outlined, Icons.receipt_long, area: 'Estoque', acesso: _Acesso.gestao),
   _Destino('Relatórios', Icons.insights_outlined, Icons.insights, area: 'Gestão', acesso: _Acesso.gestao),
   _Destino('Contas a pagar', Icons.payments_outlined, Icons.payments, area: 'Gestão', acesso: _Acesso.gestao),
+  _Destino('Contas a receber', Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, area: 'Gestão', acesso: _Acesso.gestao),
   _Destino('Pedidos de compra', Icons.shopping_cart_outlined, Icons.shopping_cart, area: 'Gestão', acesso: _Acesso.gestao),
   _Destino('Usuários', Icons.group_outlined, Icons.group, area: 'Gestão', acesso: _Acesso.admin),
   // A 2.0 (7b): o que só o Admin configura, e a conferência da contingência.
@@ -297,14 +299,15 @@ const _contas = 8;
 const _produtos = 3;
 const _clientes = 4;
 const _notas = 6;
-const _pedidos = 9;
+const _receber = 9;
+const _pedidos = 10;
 const _relatorios = 7;
-const _usuarios = 10;
-const _modulos = 11;
-const _unidades = 12;
-const _terminais = 13;
-const _auditoria = 14;
-const _contingencia = 15;
+const _usuarios = 11;
+const _modulos = 12;
+const _unidades = 13;
+const _terminais = 14;
+const _auditoria = 15;
+const _contingencia = 16;
 
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
@@ -358,6 +361,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
     _notas => NotasTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _relatorios => RelatoriosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _contas => ContasAPagarTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _receber => ContasAReceberTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _pedidos => PedidosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _usuarios => UsuariosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _modulos => ModulosTela(api: widget.api, aoSessaoExpirar: widget.aoSair),

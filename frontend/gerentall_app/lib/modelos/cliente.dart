@@ -79,6 +79,10 @@ class Cliente {
     this.bloqueado = false,
     this.motivoBloqueio,
     this.descontoPercentual = 0,
+    this.fiadoLiberado = false,
+    this.limiteDeCredito = 0,
+    this.prazoDias = 30,
+    this.fiadoSuspenso = false,
   });
 
   final String id;
@@ -97,6 +101,12 @@ class Cliente {
   final String? motivoBloqueio;
   final double descontoPercentual;
 
+  /// Fiado (2.5): liberado, limite em reais, prazo em dias e se está suspenso por conta vencida.
+  final bool fiadoLiberado;
+  final double limiteDeCredito;
+  final int prazoDias;
+  final bool fiadoSuspenso;
+
   bool get temDesconto => descontoPercentual > 0;
 
   factory Cliente.fromJson(Map<String, dynamic> j) => Cliente(
@@ -109,6 +119,10 @@ class Cliente {
     bloqueado: j['bloqueado'] as bool? ?? false,
     motivoBloqueio: j['motivoBloqueio'] as String?,
     descontoPercentual: (j['descontoPercentual'] as num?)?.toDouble() ?? 0,
+    fiadoLiberado: j['fiadoLiberado'] as bool? ?? false,
+    limiteDeCredito: (j['limiteDeCredito'] as num?)?.toDouble() ?? 0,
+    prazoDias: j['prazoDias'] as int? ?? 30,
+    fiadoSuspenso: j['fiadoSuspenso'] as bool? ?? false,
   );
 }
 

@@ -8,7 +8,9 @@ enum FormaDePagamento implements ValorDaApi {
   pix('Pix', 'Pix', '2'),
   debito('Debito', 'Débito', '3'),
   credito('Credito', 'Crédito', '4'),
-  vale('Vale', 'Vale', '5');
+  vale('Vale', 'Vale', '5'),
+  // Fica devendo: vira uma conta a receber do cliente (só com cliente identificado).
+  fiado('Fiado', 'Fiado', '6');
 
   const FormaDePagamento(this.api, this.rotulo, this.tecla);
   @override
@@ -296,6 +298,8 @@ class ClienteDoPdv {
     this.cpf,
     required this.bloqueado,
     required this.descontoPercentual,
+    this.fiadoDisponivel,
+    this.motivoSemFiado,
   });
 
   final String id;
@@ -305,6 +309,10 @@ class ClienteDoPdv {
   final bool bloqueado;
   final double descontoPercentual;
 
+  /// Quanto ainda cabe no fiado do cliente; null quando ele não pode comprar no fiado (veja [motivoSemFiado]).
+  final double? fiadoDisponivel;
+  final String? motivoSemFiado;
+
   factory ClienteDoPdv.fromJson(Map<String, dynamic> j) => ClienteDoPdv(
     id: j['id'] as String,
     codigo: j['codigo'] as String,
@@ -312,6 +320,8 @@ class ClienteDoPdv {
     cpf: j['cpf'] as String?,
     bloqueado: j['bloqueado'] as bool,
     descontoPercentual: (j['descontoPercentual'] as num).toDouble(),
+    fiadoDisponivel: (j['fiadoDisponivel'] as num?)?.toDouble(),
+    motivoSemFiado: j['motivoSemFiado'] as String?,
   );
 }
 

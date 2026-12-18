@@ -204,7 +204,9 @@ public record RelatorioDoTurnoDto(
     List<SuprimentoDto>? Suprimentos = null);
 
 /// <summary>O que entrou num turno do caixa (só vendas finalizadas).</summary>
-public record ResumoDaSessao(int Vendas, decimal Total, Dictionary<FormaDePagamento, decimal> LiquidoPorForma);
+/// <summary>RecebimentosEmDinheiro: o fiado que os clientes pagaram na gaveta neste turno (entra no dinheiro esperado).</summary>
+public record ResumoDaSessao(int Vendas, decimal Total, Dictionary<FormaDePagamento, decimal> LiquidoPorForma,
+    decimal RecebimentosEmDinheiro = 0m);
 
 public interface IPdvRepositorio
 {
@@ -289,7 +291,7 @@ public static class Pdv
     public static decimal DinheiroDisponivel(SessaoDeCaixa sessao, ResumoDaSessao resumo, decimal totalSangrias,
         decimal totalSuprimentos = 0m) =>
         sessao.ValorAbertura + resumo.LiquidoPorForma.GetValueOrDefault(FormaDePagamento.Dinheiro)
-        + totalSuprimentos - totalSangrias;
+        + resumo.RecebimentosEmDinheiro + totalSuprimentos - totalSangrias;
 
     /// <summary>
     /// A linha do relatório do turno a partir da venda gravada (com os itens).

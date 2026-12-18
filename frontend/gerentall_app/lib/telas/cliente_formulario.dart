@@ -45,8 +45,11 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
   final _municipio = TextEditingController();
   final _motivo = TextEditingController();
   final _outroDesconto = TextEditingController();
+  final _limite = TextEditingController(text: '0,00');
+  final _prazo = TextEditingController(text: '30');
   String? _uf;
   bool _bloqueado = false;
+  bool _fiado = false;
 
   /// Um dos [_descontosProntos], ou null para "Outro".
   double? _desconto = 0;
@@ -77,6 +80,9 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
       _uf = e.uf;
     }
     _bloqueado = c.bloqueado;
+    _fiado = c.fiadoLiberado;
+    _limite.text = numeroBr(c.limiteDeCredito);
+    _prazo.text = '${c.prazoDias}';
     _motivo.text = c.motivoBloqueio ?? '';
     if (_descontosProntos.contains(c.descontoPercentual)) {
       _desconto = c.descontoPercentual;
@@ -89,7 +95,7 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
   @override
   void dispose() {
     for (final c in [
-      _nome, _cpf, _cep, _logradouro, _numero, _complemento, _bairro, _municipio, _motivo, _outroDesconto, //
+      _nome, _cpf, _cep, _logradouro, _numero, _complemento, _bairro, _municipio, _motivo, _outroDesconto, _limite, _prazo, //
     ]) {
       c.dispose();
     }
@@ -116,8 +122,22 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
     if (desconto == null || desconto < 0 || desconto >= 100 || (_desconto == null && desconto == 0)) {
       return (dados: null, erro: 'O desconto personalizado vai de 0,01% a 99,99%.');
     }
+    final limite = lerNumeroBr(_limite.text.trim());
+    final prazo = int.tryParse(_prazo.text.trim());
+    if (_fiado && (limite == null || limite < 0)) {
+      return (dados: null, erro: 'Digite o limite de crédito do fiado (pode ser zero).');
+    }
+    if (_fiado && (prazo == null || prazo < 1 || prazo > 120)) {
+      return (dados: null, erro: 'O prazo do fiado vai de 1 a 120 dias.');
+    }
     return (
       dados: {
+        // Só manda o fiado quando ele está (ou estava) ligado: quem não usa fiado não muda o que já é.
+        if (_fiado || widget.cliente?.fiadoLiberado == true) ...{
+          'fiadoLiberado': _fiado,
+          if (limite != null && limite >= 0) 'limiteDeCredito': limite,
+          if (prazo != null && prazo >= 1 && prazo <= 120) 'prazoDias': prazo,
+        },
         'nome': vazio(_nome),
         'cpf': vazio(_cpf),
         'endereco': EnderecoDoCliente(
@@ -355,6 +375,45 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
                     rotulo: 'Motivo do bloqueio',
                     dica: 'Ex.: conta em aberto desde outubro',
                     maximo: 200,
+                  ),
+                const SizedBox(height: 12),
+                _Secao('Fiado'),
+                SwitchListTile(
+                  key: const Key('fiadoLiberadoCliente'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _fiado,
+                  onChanged: _salvando ? null : (v) => setState(() => _fiado = v),
+                  title: const Text('Pode comprar no fiado'),
+                  subtitle: Text(
+                    widget.cliente?.fiadoSuspenso == true
+                        ? 'Suspenso: há conta vencida além da tolerância.'
+                        : 'Compra a prazo até o limite abaixo.',
+                    style: TextStyle(color: cores.textoSuave),
+                  ),
+                ),
+                if (_fiado)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('limiteDeCredito'),
+                          controller: _limite,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d,.]'))],
+                          decoration: const InputDecoration(isDense: true, labelText: 'Limite de crédito', prefixText: 'R\$ '),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('prazoDoFiado'),
+                          controller: _prazo,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          decoration: const InputDecoration(isDense: true, labelText: 'Prazo', suffixText: 'dias'),
+                        ),
+                      ),
+                    ],
                   ),
                 const SizedBox(height: 12),
                 _Secao('Desconto nas compras'),
