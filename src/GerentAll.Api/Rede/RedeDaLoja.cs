@@ -153,8 +153,10 @@ public static class CertificadoDaLoja
         pedido.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
             [new Oid("1.3.6.1.5.5.7.3.1")], false));   // autenticação de servidor
         using var criado = pedido.CreateSelfSigned(agora.AddDays(-1), agora + Validade);
-        // Reabre pelo PKCS#12: no Linux e no Windows a chave fica utilizável pelo Kestrel.
-        return X509CertificateLoader.LoadPkcs12(criado.Export(X509ContentType.Pkcs12), null);
+        // Reabre pelo PKCS#12: no Linux e no Windows a chave fica utilizável pelo Kestrel. O Exportable é
+        // para o Windows: sem ele a chave reaberta não deixa gravar o .pfx ("Key not valid for use in
+        // specified state"), porque o CNG só exporta o que nasceu exportável.
+        return X509CertificateLoader.LoadPkcs12(criado.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.Exportable);
     }
 
     /// <summary>SHA-256 do certificado (DER), em hexadecimal minúsculo. É o que vai no QR code.</summary>

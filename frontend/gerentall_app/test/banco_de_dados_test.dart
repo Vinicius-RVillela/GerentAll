@@ -198,7 +198,10 @@ void main() {
     expect(iniciados, isEmpty);
   });
 
-  testWidgets('aceita a instalação vista por um link simbólico (/home -> /data/home)', (tester) async {
+  // Link simbólico e restaurador.sh são do Linux; a restauração no Windows (restaurador.ps1) tem os
+  // testes dela, na etapa do instalador do Windows.
+  testWidgets('aceita a instalação vista por um link simbólico (/home -> /data/home)', skip: Platform.isWindows,
+      (tester) async {
     final real = Directory.systemTemp.createTempSync('gerentall-base-').resolveSymbolicLinksSync();
     final link = Link('$real-link')..createSync(real);
     addTearDown(() {

@@ -113,6 +113,10 @@ public class TransporteEmArquivoTests
     [Fact]
     public async Task Cria_a_pasta_de_dados_quando_ela_ainda_nao_existe()
     {
+        // No Windows a pasta vem do perfil do usuário (SHGetKnownFolderPath), não do XDG_DATA_HOME, então
+        // não há como simular "a pasta ainda não existe" por variável de ambiente. O caso é do Linux.
+        if (OperatingSystem.IsWindows()) return;
+
         // Como no container novo: ~/.local/share não existe na hora do primeiro e-mail
         var raiz = Path.Combine(Path.GetTempPath(), "gerentall-teste-" + Guid.NewGuid().ToString("N"));
         var dados = Path.Combine(raiz, "share-que-nao-existe");
