@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/**']
   pull_request:
 
 # O CI só lê o código: o token do GitHub não precisa poder escrever nada.
@@ -57,6 +57,56 @@ jobs:
 
       - name: Testar
         run: flutter test
+
+  # Windows 10 e 11 (versão 2.5): o desenvolvimento é em Linux, então é este job que prova
+  # que os programas compilam e os testes passam no Windows. O que ele não prova (serviço,
+  # chaveiro, impressora e MariaDB instalado) fica no docs/ROTEIRO_DE_TESTE_WINDOWS.md.
+  flutter-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: frontend/gerentall_app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+
+      - name: Dependências
+        run: flutter pub get
+
+      - name: Análise
+        run: flutter analyze
+
+      - name: Testar
+        run: flutter test
+
+      - name: Compilar o programa de gestão
+        run: flutter build windows --release --no-tree-shake-icons -t lib/main.dart
+
+      - name: Compilar o PDV
+        run: flutter build windows --release --no-tree-shake-icons -t lib/main_pdv.dart
+
+  build-test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restaurar
+        run: dotnet restore GerentAll.slnx
+
+      - name: Compilar
+        run: dotnet build GerentAll.slnx --no-restore -c Release
+
+      - name: Testar
+        run: dotnet test GerentAll.slnx --no-build -c Release --verbosity normal
 
   docker:
     runs-on: ubuntu-latest
