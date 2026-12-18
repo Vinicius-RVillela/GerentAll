@@ -34,6 +34,26 @@ public class FinanceiroMapeamentoTests
         Assert.True(pagamentos.IsRequired);
     }
 
+    [Fact]
+    public void Recebimento_novo_numa_conta_ja_carregada_e_inserido_e_nao_atualizado()
+    {
+        // O Id do recebimento nasce no C#. Se o EF o tratasse como chave do banco, receber numa conta já
+        // carregada viraria UPDATE de 0 linhas (erro 500). Os repositórios em memória não pegam isso.
+        var opcoes = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL("Server=localhost;Database=gerentall_teste;Uid=teste").Options;
+        using var contexto = new AppDbContext(opcoes);
+        var hoje = DateOnly.FromDateTime(DateTime.Today);
+        var conta = ContaAReceber.DeVendaFiado(Guid.NewGuid(), Guid.NewGuid(), 7, 200m, hoje, 30, Guid.NewGuid(),
+            DateTime.UtcNow, null);
+        contexto.Attach(conta);
+
+        var recebimento = conta.Receber(50m, ContaAReceber.CalcularEncargos(50m, conta.Vencimento, hoje, 2m, 1m), false,
+            FormaDeRecebimento.Pix, null, Guid.NewGuid(), DateTime.UtcNow);
+        contexto.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Added, contexto.Entry(recebimento).State);
+    }
+
     [Theory]
     [InlineData(typeof(ContaAPagar), "conta_pagar")]
     [InlineData(typeof(PagamentoDaConta), "pagamento_conta")]

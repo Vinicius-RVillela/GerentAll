@@ -66,7 +66,9 @@ public class RecebimentoConfiguration : IEntityTypeConfiguration<Recebimento>
     {
         builder.ToTable("recebimento");
         builder.HasKey(r => r.Id);
-        builder.Property(r => r.Id).HasColumnName("id");
+        // O Id nasce no C# (Guid). Sem ValueGeneratedNever o EF acha que a chave é gerada pelo banco e, para um
+        // recebimento novo numa conta já carregada, faz UPDATE (0 linhas) em vez de INSERT: erro 500 ao receber.
+        builder.Property(r => r.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(r => r.ContaId).HasColumnName("conta_id");
         builder.Property(r => r.ValorPrincipal).HasColumnName("valor_principal").HasPrecision(12, 2);
         builder.Property(r => r.Multa).HasColumnName("multa").HasPrecision(12, 2);
