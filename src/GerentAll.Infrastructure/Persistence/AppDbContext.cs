@@ -31,6 +31,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<RegistroDeAcesso> RegistrosDeAcesso => Set<RegistroDeAcesso>();
     public DbSet<ContaAPagar> ContasAPagar => Set<ContaAPagar>();
+    public DbSet<ContaAReceber> ContasAReceber => Set<ContaAReceber>();
+    public DbSet<Recebimento> Recebimentos => Set<Recebimento>();
     public DbSet<Devolucao> Devolucoes => Set<Devolucao>();
     public DbSet<PedidoDeCompra> Pedidos => Set<PedidoDeCompra>();
     public DbSet<SessaoDeCaixa> SessoesDeCaixa => Set<SessaoDeCaixa>();

@@ -39,6 +39,9 @@ public class LojaConfiguration : IEntityTypeConfiguration<Loja>
         builder.Property(l => l.DiasAlertaValidade).HasColumnName("dias_alerta_validade");
         builder.Property(l => l.Ramo).HasColumnName("ramo").HasConversion<string>().HasMaxLength(25);
         builder.Property(l => l.ToleranciaDiferencaCaixa).HasColumnName("tolerancia_diferenca_caixa").HasPrecision(8, 2);
+        builder.Property(l => l.MultaDeAtrasoPercentual).HasColumnName("multa_atraso_pct").HasPrecision(4, 2);
+        builder.Property(l => l.JurosAoMesPercentual).HasColumnName("juros_mes_pct").HasPrecision(4, 2);
+        builder.Property(l => l.DiasToleranciaDoFiado).HasColumnName("dias_tolerancia_fiado");
         builder.ComplexProperty(l => l.Despesas, d =>
         {
             d.Property(x => x.ImpostoPercentual).HasColumnName("imposto_venda_percentual").HasPrecision(5, 2);

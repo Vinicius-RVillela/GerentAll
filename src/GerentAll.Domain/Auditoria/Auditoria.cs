@@ -68,6 +68,12 @@ public static class AcaoDaAuditoria
     public const string ContingenciaIniciada = "CONTINGENCIA_INICIADA";
     public const string ContingenciaConferida = "CONTINGENCIA_CONFERIDA";
     public const string PendenciaResolvida = "PENDENCIA_RESOLVIDA";
+    public const string FiadoCliente = "FIADO_CLIENTE";
+    public const string RegrasFiado = "REGRAS_FIADO";
+    public const string FiadoLimiteAutorizado = "FIADO_LIMITE_AUTORIZADO";
+    public const string ContaReceberManual = "CONTA_RECEBER_MANUAL";
+    public const string EncargosDispensados = "ENCARGOS_DISPENSADOS";
+    public const string RecebimentoEstornado = "RECEBIMENTO_ESTORNADO";
 
     /// <summary>Ação → (grupo, como aparece na tela).</summary>
     public static readonly IReadOnlyDictionary<string, (string Grupo, string Descricao)> Todas =
@@ -105,6 +111,12 @@ public static class AcaoDaAuditoria
             [ContingenciaIniciada] = (GrupoDaAuditoria.Sistema, "API reserva entrou em contingência"),
             [ContingenciaConferida] = (GrupoDaAuditoria.Sistema, "Contingência conferida na API principal"),
             [PendenciaResolvida] = (GrupoDaAuditoria.Sistema, "Pendência da contingência resolvida"),
+            [FiadoCliente] = (GrupoDaAuditoria.Pessoas, "Fiado do cliente (liberação, limite ou prazo) alterado"),
+            [RegrasFiado] = (GrupoDaAuditoria.Sistema, "Regras de multa, juros e tolerância do fiado alteradas"),
+            [FiadoLimiteAutorizado] = (GrupoDaAuditoria.Descontos, "Venda no fiado acima do limite autorizada"),
+            [ContaReceberManual] = (GrupoDaAuditoria.Caixa, "Conta a receber lançada à mão"),
+            [EncargosDispensados] = (GrupoDaAuditoria.Descontos, "Multa e juros do fiado dispensados"),
+            [RecebimentoEstornado] = (GrupoDaAuditoria.Caixa, "Recebimento de fiado estornado"),
         };
 
     public static string Descricao(string acao) => Todas.TryGetValue(acao, out var a) ? a.Descricao : acao;

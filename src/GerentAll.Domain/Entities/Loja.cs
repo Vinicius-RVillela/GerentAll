@@ -60,6 +60,19 @@ public class Loja
     /// <summary>Diferença na gaveta (para mais ou para menos) que o fechamento aceita sem justificativa.</summary>
     public decimal ToleranciaDiferencaCaixa { get; private set; } = ToleranciaPadrao;
 
+    public const decimal MultaMaximaDoFiado = 2m;      // CDC, art. 52, §1º
+    public const decimal JurosMaximosDoFiado = 1m;     // ao mês
+    public const int ToleranciaPadraoDoFiado = 5;
+
+    /// <summary>Multa única sobre o fiado pago em atraso (0 a 2%).</summary>
+    public decimal MultaDeAtrasoPercentual { get; private set; } = MultaMaximaDoFiado;
+
+    /// <summary>Juros ao mês sobre o fiado pago em atraso, proporcionais aos dias (0 a 1%).</summary>
+    public decimal JurosAoMesPercentual { get; private set; } = JurosMaximosDoFiado;
+
+    /// <summary>Dias depois do vencimento até o fiado do cliente ser suspenso.</summary>
+    public int DiasToleranciaDoFiado { get; private set; } = ToleranciaPadraoDoFiado;
+
     private Loja() { }
 
     public Loja(string nome) => AlterarNome(nome);
@@ -98,6 +111,22 @@ public class Loja
         if (decimal.Round(tolerancia, 2) != tolerancia)
             throw new ArgumentException("Use no máximo dois centavos de casas na tolerância.", "toleranciaDiferencaCaixa");
         ToleranciaDiferencaCaixa = tolerancia;
+    }
+
+    public void AlterarRegrasDoFiado(decimal multaPercentual, decimal jurosAoMesPercentual, int diasDeTolerancia)
+    {
+        if (multaPercentual < 0 || multaPercentual > MultaMaximaDoFiado)
+            throw new ArgumentException("A multa por atraso fica entre 0% e 2% (limite do Código de Defesa do Consumidor).",
+                nameof(multaPercentual));
+        if (jurosAoMesPercentual < 0 || jurosAoMesPercentual > JurosMaximosDoFiado)
+            throw new ArgumentException("Os juros por atraso ficam entre 0% e 1% ao mês.", nameof(jurosAoMesPercentual));
+        if (decimal.Round(multaPercentual, 2) != multaPercentual || decimal.Round(jurosAoMesPercentual, 2) != jurosAoMesPercentual)
+            throw new ArgumentException("Use no máximo duas casas na multa e nos juros.", nameof(multaPercentual));
+        if (diasDeTolerancia is < 0 or > 60)
+            throw new ArgumentException("A tolerância do fiado fica entre 0 e 60 dias.", nameof(diasDeTolerancia));
+        MultaDeAtrasoPercentual = multaPercentual;
+        JurosAoMesPercentual = jurosAoMesPercentual;
+        DiasToleranciaDoFiado = diasDeTolerancia;
     }
 
     public void AlterarInscricaoEstadual(string? inscricao)

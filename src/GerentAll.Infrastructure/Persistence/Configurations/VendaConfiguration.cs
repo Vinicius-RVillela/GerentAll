@@ -180,6 +180,7 @@ public class PagamentoDaVendaConfiguration : IEntityTypeConfiguration<PagamentoD
         [FormaDePagamento.Debito] = "DEBITO",
         [FormaDePagamento.Credito] = "CREDITO",
         [FormaDePagamento.Vale] = "VALE",
+        [FormaDePagamento.Fiado] = "FIADO",
     };
 
     public void Configure(EntityTypeBuilder<PagamentoDaVenda> builder)

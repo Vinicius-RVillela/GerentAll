@@ -44,6 +44,10 @@ public class ClienteConfiguration : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.MotivoBloqueio).HasColumnName("motivo_bloqueio").HasMaxLength(Cliente.TamanhoMaximoMotivoBloqueio);
         builder.Property(c => c.DescontoPercentual).HasColumnName("desconto_percentual").HasPrecision(5, 2);
         builder.Property(c => c.CriadoEm).HasColumnName("criado_em").HasConversion(Datas.Utc);
+        builder.Property(c => c.FiadoLiberado).HasColumnName("fiado_liberado").IsRequired();
+        builder.Property(c => c.LimiteDeCredito).HasColumnName("limite_credito").HasPrecision(12, 2);
+        builder.Property(c => c.PrazoDias).HasColumnName("prazo_dias");
+        builder.Property(c => c.FiadoSuspensoEm).HasColumnName("fiado_suspenso_em").HasConversion(Datas.UtcOpcional);
     }
 
     // Valor inválido gravado na tabela é dado corrompido (erro do servidor, 500), não erro de quem chamou.

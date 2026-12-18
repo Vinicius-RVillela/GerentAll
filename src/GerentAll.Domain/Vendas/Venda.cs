@@ -15,6 +15,8 @@ public enum FormaDePagamento
     Debito,
     Credito,
     Vale,
+    /// <summary>Fica devendo: vira uma conta a receber do cliente (só com cliente identificado).</summary>
+    Fiado,
 }
 
 /// <summary>Situação da venda na tabela venda (ABERTA, FINALIZADA, CANCELADA).</summary>
@@ -549,6 +551,10 @@ public class Venda
                 $"O desconto na venda (R$ {DescontoNaVenda:N2}) tem que ser menor que o total (R$ {Subtotal - doCliente:N2})."),
                 "descontoNaVenda");
         Desconto = doCliente + DescontoNaVenda;
+
+        // RN-3.1: sem cliente identificado não há de quem cobrar.
+        if (ClienteId is null && pagamentos.Any(p => p.Forma == FormaDePagamento.Fiado))
+            throw new ArgumentException("O fiado só vale com o cliente identificado na venda.", "pagamentos");
 
         // A mesma forma duas vezes vira um pagamento só.
         var porForma = pagamentos.GroupBy(p => p.Forma).ToDictionary(g => g.Key, g => g.Sum(p => p.Valor));

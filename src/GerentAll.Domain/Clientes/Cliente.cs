@@ -32,6 +32,24 @@ public class Cliente
 
     public DateTime CriadoEm { get; private set; }
 
+    /// <summary>R$ 9.999.999.999,99: o que cabe no DECIMAL(12,2).</summary>
+    public const decimal LimiteMaximoDeCredito = 9_999_999_999.99m;
+    public const int PrazoMinimoDoFiado = 1;
+    public const int PrazoMaximoDoFiado = 120;
+    public const int PrazoPadraoDoFiado = 30;
+
+    /// <summary>Pode comprar no fiado (RN-3.2). Não vale sozinho: bloqueado ou suspenso não compra.</summary>
+    public bool FiadoLiberado { get; private set; }
+
+    /// <summary>Quanto pode dever em aberto no fiado (RN-3.3).</summary>
+    public decimal LimiteDeCredito { get; private set; }
+
+    /// <summary>O vencimento do fiado é a data da venda mais estes dias (RN-3.7).</summary>
+    public int PrazoDias { get; private set; } = PrazoPadraoDoFiado;
+
+    /// <summary>Preenchido pelo sistema quando há conta vencida além da tolerância (RN-3.13).</summary>
+    public DateTime? FiadoSuspensoEm { get; private set; }
+
     private Cliente() { }
 
     public Cliente(CodigoDeCliente codigo, string nome, Endereco endereco, DateTime criadoEm)
@@ -82,6 +100,32 @@ public class Cliente
         Bloqueado = false;
         MotivoBloqueio = null;
     }
+
+    /// <summary>Libera ou fecha o fiado, com o limite e o prazo do cliente. Fechar não apaga o que ele já deve.</summary>
+    public void ConfigurarFiado(bool liberado, decimal limite, int prazoDias)
+    {
+        if (limite < 0 || limite > LimiteMaximoDeCredito)
+            throw new ArgumentException("O limite de crédito não pode ser negativo.", nameof(limite));
+        if (decimal.Round(limite, 2) != limite)
+            throw new ArgumentException("Use no máximo dois centavos de casas no limite de crédito.", nameof(limite));
+        if (prazoDias is < PrazoMinimoDoFiado or > PrazoMaximoDoFiado)
+            throw new ArgumentException(
+                $"O prazo do fiado fica entre {PrazoMinimoDoFiado} e {PrazoMaximoDoFiado} dias.", nameof(prazoDias));
+        FiadoLiberado = liberado;
+        LimiteDeCredito = limite;
+        PrazoDias = prazoDias;
+    }
+
+    /// <summary>Quem manda no fiado hoje: o motivo de não poder comprar no fiado, ou null se pode.</summary>
+    public string? MotivoDoFiadoIndisponivel =>
+        Bloqueado ? "Cliente bloqueado."
+        : !FiadoLiberado ? "Este cliente não tem o fiado liberado."
+        : FiadoSuspensoEm is not null ? "Fiado suspenso: há conta vencida."
+        : null;
+
+    public void SuspenderFiado(DateTime quando) => FiadoSuspensoEm ??= quando;
+
+    public void ReativarFiado() => FiadoSuspensoEm = null;
 
     public void DefinirDesconto(decimal percentual)
     {
