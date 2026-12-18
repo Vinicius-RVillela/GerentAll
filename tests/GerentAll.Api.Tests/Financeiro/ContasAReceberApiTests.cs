@@ -1,0 +1,202 @@
+using System.Net;
+using System.Net.Http.Json;
+using GerentAll.Api.Tests.Clientes;
+using GerentAll.Application.Clientes;
+using GerentAll.Application.Financeiro;
+using GerentAll.Domain.Clientes;
+using GerentAll.Domain.Enums;
+using GerentAll.Domain.Entities;
+using GerentAll.Domain.Financeiro;
+using GerentAll.Domain.ValueObjects;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GerentAll.Api.Tests.Financeiro;
+
+/// <summary>Fiado: crédito do cliente, simulação, recebimento com multa e juros, estorno e lançamento manual.</summary>
+public class ContasAReceberApiTests : IDisposable
+{
+    private static readonly DateOnly Hoje = DateOnly.FromDateTime(TimeProvider.System.GetLocalNow().DateTime);
+    private readonly ApiFactory _factory = new();
+    private readonly HttpClient _gestao;
+    private readonly HttpClient _caixa;
+    private readonly ContaAReceberRepositorioEmMemoria _contas = new();
+    private readonly ClienteRepositorioEmMemoria _clientes = new();
+    private readonly Cliente _maria;
+
+    public ContasAReceberApiTests()
+    {
+        _maria = new Cliente(CodigoDeCliente.Sortear(), "Maria",
+            Endereco.Criar("01001-000", "Praça da Sé", "s/n", null, "Sé", "São Paulo", "SP"), DateTime.UtcNow);
+        _maria.ConfigurarFiado(true, 500m, 30);
+        _clientes.Dados.Add(_maria);
+        var app = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<IContaAReceberRepositorio>(_contas);
+            s.AddSingleton<IClienteRepositorio>(_clientes);
+        }));
+        _gestao = app.CreateClient();
+        _gestao.DefaultRequestHeaders.Authorization = ApiFactory.CabecalhoDeAdmin(app.Services);
+        _caixa = app.CreateClient();
+        _caixa.DefaultRequestHeaders.Authorization = ApiFactory.Cabecalho(app.Services,
+            new Usuario("Caixa de teste", "caixa@teste.local", "hash-qualquer", Perfil.Operador));
+    }
+
+    public void Dispose()
+    {
+        _gestao.Dispose();
+        _caixa.Dispose();
+        _factory.Dispose();
+    }
+
+    /// <summary>Uma venda de R$ 200 no fiado, <paramref name="diasDeAtraso"/> dias depois do vencimento.</summary>
+    private ContaAReceber Fiado(int diasDeAtraso, decimal valor = 200m)
+    {
+        var conta = ContaAReceber.DeVendaFiado(_maria.Id, Guid.NewGuid(), 7, valor, Hoje.AddDays(-30 - diasDeAtraso), 30,
+            Guid.NewGuid(), DateTime.UtcNow, null);
+        _contas.Dados.Add(conta);
+        return conta;
+    }
+
+    private static async Task<ContaAReceberDto> Conta(HttpResponseMessage r)
+    {
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+        return (await r.Content.ReadFromJsonAsync<ContaAReceberDto>())!;
+    }
+
+    [Fact]
+    public async Task Credito_mostra_o_que_deve_e_o_que_ainda_cabe()
+    {
+        Fiado(diasDeAtraso: -10);   // ainda não venceu
+
+        var credito = (await _gestao.GetFromJsonAsync<CreditoDoClienteDto>($"/api/contas-a-receber/credito/{_maria.Id}"))!;
+
+        Assert.Equal((500m, 200m, 300m, 0m), (credito.Limite, credito.EmAberto, credito.Disponivel, credito.Vencido));
+        Assert.True(credito.PodeComprar);
+    }
+
+    [Fact]
+    public async Task Conta_vencida_alem_da_tolerancia_suspende_o_fiado_e_receber_reativa()
+    {
+        var conta = Fiado(diasDeAtraso: 15);
+
+        var suspenso = (await _gestao.GetFromJsonAsync<CreditoDoClienteDto>($"/api/contas-a-receber/credito/{_maria.Id}"))!;
+        Assert.False(suspenso.PodeComprar);
+        Assert.Contains("suspenso", suspenso.Motivo);
+        Assert.Equal(200m, suspenso.Vencido);
+
+        await Conta(await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(200m, FormaDeRecebimento.Pix)));
+        var livre = (await _gestao.GetFromJsonAsync<CreditoDoClienteDto>($"/api/contas-a-receber/credito/{_maria.Id}"))!;
+        Assert.True(livre.PodeComprar);
+        Assert.Equal(0m, livre.EmAberto);
+    }
+
+    [Fact]
+    public async Task Cliente_sem_fiado_liberado_ou_bloqueado_nao_compra()
+    {
+        _maria.ConfigurarFiado(false, 500m, 30);
+        var sem = (await _gestao.GetFromJsonAsync<CreditoDoClienteDto>($"/api/contas-a-receber/credito/{_maria.Id}"))!;
+        Assert.Equal("Este cliente não tem o fiado liberado.", sem.Motivo);
+
+        _maria.ConfigurarFiado(true, 500m, 30);
+        _maria.Bloquear("Calote");
+        var bloqueado = (await _gestao.GetFromJsonAsync<CreditoDoClienteDto>($"/api/contas-a-receber/credito/{_maria.Id}"))!;
+        Assert.Equal("Cliente bloqueado.", bloqueado.Motivo);
+    }
+
+    [Fact]
+    public async Task Simulacao_e_recebimento_cobram_multa_e_juros_do_exemplo_do_plano()
+    {
+        var conta = Fiado(diasDeAtraso: 15);
+
+        var simulacao = (await _gestao.GetFromJsonAsync<SimulacaoDeRecebimentoDto>(
+            $"/api/contas-a-receber/{conta.Id}/simulacao?valor=200"))!;
+        Assert.Equal((15, 4.00m, 1.00m, 205.00m), (simulacao.DiasDeAtraso, simulacao.Multa, simulacao.Juros, simulacao.Total));
+
+        var paga = await Conta(await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(200m, FormaDeRecebimento.Pix)));
+        Assert.Equal(SituacaoDaContaAReceber.Paga, paga.Situacao);
+        var recebimento = Assert.Single(paga.Recebimentos);
+        Assert.Equal((4.00m, 1.00m, 0m, 205.00m), (recebimento.Multa, recebimento.Juros, recebimento.Desconto, recebimento.TotalCobrado));
+    }
+
+    [Fact]
+    public async Task Gerente_dispensa_os_encargos_e_a_conta_em_dia_nao_tem_nenhum()
+    {
+        var atrasada = Fiado(diasDeAtraso: 15);
+        var dispensada = await Conta(await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{atrasada.Id}/recebimentos",
+            new ReceberRequest(100m, FormaDeRecebimento.Pix, DispensarEncargos: true)));
+        var r = Assert.Single(dispensada.Recebimentos);
+        Assert.Equal(r.Multa + r.Juros, r.Desconto);
+        Assert.Equal(100m, r.TotalCobrado);
+        Assert.Equal(SituacaoDaContaAReceber.Parcial, dispensada.Situacao);
+
+        var emDia = Fiado(diasDeAtraso: -5);
+        var simulacao = (await _gestao.GetFromJsonAsync<SimulacaoDeRecebimentoDto>(
+            $"/api/contas-a-receber/{emDia.Id}/simulacao?valor=200"))!;
+        Assert.Equal(200m, simulacao.Total);
+    }
+
+    [Fact]
+    public async Task Dinheiro_so_com_o_caixa_aberto_e_nao_passa_do_saldo()
+    {
+        var conta = Fiado(diasDeAtraso: -5);
+
+        var fechado = await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(50m, FormaDeRecebimento.Dinheiro));
+        Assert.Equal(HttpStatusCode.Conflict, fechado.StatusCode);
+
+        _contas.Sessao = Guid.NewGuid();
+        await Conta(await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(50m, FormaDeRecebimento.Dinheiro)));
+
+        var demais = await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(150.01m, FormaDeRecebimento.Pix));
+        Assert.Equal(HttpStatusCode.BadRequest, demais.StatusCode);
+    }
+
+    [Fact]
+    public async Task Estorno_pede_motivo_e_devolve_o_saldo()
+    {
+        var conta = Fiado(diasDeAtraso: -5);
+        var paga = await Conta(await _gestao.PostAsJsonAsync($"/api/contas-a-receber/{conta.Id}/recebimentos",
+            new ReceberRequest(200m, FormaDeRecebimento.Pix)));
+        var rota = $"/api/contas-a-receber/{conta.Id}/recebimentos/{paga.Recebimentos[0].Id}/estorno";
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await _gestao.PostAsJsonAsync(rota, new EstornarRecebimentoRequest(" "))).StatusCode);
+
+        var estornada = await Conta(await _gestao.PostAsJsonAsync(rota, new EstornarRecebimentoRequest("Pix errado")));
+        Assert.Equal(200m, estornada.Saldo);
+        Assert.Equal(SituacaoDaContaAReceber.Aberta, estornada.Situacao);
+        Assert.True(estornada.Recebimentos[0].Estornado);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await _gestao.PostAsJsonAsync(rota, new EstornarRecebimentoRequest("De novo"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Lancamento_manual_tem_descricao_e_aparece_na_lista_e_no_resumo()
+    {
+        var sem = await _gestao.PostAsJsonAsync("/api/contas-a-receber",
+            new LancarContaAReceberRequest(_maria.Id, " ", 35m, Hoje.AddDays(7)));
+        Assert.Equal(HttpStatusCode.BadRequest, sem.StatusCode);
+
+        var criada = await _gestao.PostAsJsonAsync("/api/contas-a-receber",
+            new LancarContaAReceberRequest(_maria.Id, "Entrega a prazo", 35m, Hoje.AddDays(7)));
+        Assert.Equal(HttpStatusCode.Created, criada.StatusCode);
+        Fiado(diasDeAtraso: 3);
+
+        var lista = (await _gestao.GetFromJsonAsync<List<ContaAReceberDto>>("/api/contas-a-receber?situacao=Vencidas"))!;
+        Assert.Single(lista);
+        var resumo = (await _gestao.GetFromJsonAsync<ResumoDeContasAReceberDto>("/api/contas-a-receber/resumo"))!;
+        Assert.Equal((235m, 200m, 1, 1), (resumo.EmAberto, resumo.Vencido, resumo.ContasVencidas, resumo.ClientesComFiado));
+    }
+
+    [Fact]
+    public async Task Operador_nao_mexe_nas_contas_a_receber()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await _caixa.GetAsync("/api/contas-a-receber")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _caixa.GetAsync($"/api/contas-a-receber/credito/{_maria.Id}")).StatusCode);
+    }
+}

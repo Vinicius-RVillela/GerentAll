@@ -102,5 +102,9 @@ public class ClienteService(IClienteRepositorio repositorio, TimeProvider relogi
             cliente.Desbloquear();
 
         cliente.DefinirDesconto(dados.DescontoPercentual);
+
+        if (dados.FiadoLiberado is not null || dados.LimiteDeCredito is not null || dados.PrazoDias is not null)
+            cliente.ConfigurarFiado(dados.FiadoLiberado ?? cliente.FiadoLiberado,
+                dados.LimiteDeCredito ?? cliente.LimiteDeCredito, dados.PrazoDias ?? cliente.PrazoDias);
     }
 }

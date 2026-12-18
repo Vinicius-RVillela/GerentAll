@@ -141,7 +141,7 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
     public void Adicionar(RelatorioDeFechamento fotografia) => db.RelatoriosDeFechamento.Add(fotografia);
 
     public async Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
-        Func<Task<T>> acao, CancellationToken ct)
+        Func<Task<T>> acao, CancellationToken ct, Guid? clienteId = null)
     {
         if (!db.Database.IsRelational())
             return await acao();
@@ -149,6 +149,10 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
         // Primeiro o turno: o fechamento, a sangria e o suprimento esperam a operação em andamento.
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT id FROM sessao_caixa WHERE id = {sessaoId.ToString()} FOR UPDATE", ct);
+        // Fiado: o cliente também fica travado, para duas vendas ao mesmo tempo não passarem juntas do limite.
+        if (clienteId is { } cliente)
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT id FROM cliente WHERE id = {cliente.ToString()} FOR UPDATE", ct);
         // Sempre na mesma ordem: duas vendas com os mesmos produtos esperam uma
         // pela outra em vez de cada uma travar um e esperar o outro para sempre.
         foreach (var id in produtos.Select(p => p.ToString()).Order(StringComparer.Ordinal))

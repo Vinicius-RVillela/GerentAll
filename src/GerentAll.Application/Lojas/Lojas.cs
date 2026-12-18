@@ -31,7 +31,11 @@ public record LojaDto(
     bool CscConfigurado = false,
     IReadOnlyList<string>? PendenciasNfce = null,
     // Null mantém a tolerância guardada (clientes que ainda não mandam o campo).
-    decimal? ToleranciaDiferencaCaixa = null)
+    decimal? ToleranciaDiferencaCaixa = null,
+    // Regras do fiado (multa, juros ao mês e dias de tolerância). Null mantém o guardado.
+    decimal? MultaDeAtrasoPercentual = null,
+    decimal? JurosAoMesPercentual = null,
+    int? DiasToleranciaDoFiado = null)
 {
     public static LojaDto De(Loja l) =>
         new(l.Nome, l.Cnpj?.Valor, l.Uf, l.Municipio, l.CodigoMunicipio, l.Regime,
@@ -42,7 +46,10 @@ public record LojaDto(
             Csc: null,
             CscConfigurado: l.Csc is not null,
             PendenciasNfce: l.PendenciasDaNfce(),
-            ToleranciaDiferencaCaixa: l.ToleranciaDiferencaCaixa);
+            ToleranciaDiferencaCaixa: l.ToleranciaDiferencaCaixa,
+            MultaDeAtrasoPercentual: l.MultaDeAtrasoPercentual,
+            JurosAoMesPercentual: l.JurosAoMesPercentual,
+            DiasToleranciaDoFiado: l.DiasToleranciaDoFiado);
 }
 
 public interface ILojaRepositorio
@@ -84,6 +91,11 @@ public class LojaService(ILojaRepositorio repositorio)
         loja.AlterarNfce(dados.AmbienteNfce, dados.SerieNfce, dados.CscId, dados.Csc);
         if (dados.ToleranciaDiferencaCaixa is { } tolerancia)
             loja.AlterarToleranciaDiferencaCaixa(tolerancia);
+        if (dados.MultaDeAtrasoPercentual is not null || dados.JurosAoMesPercentual is not null
+            || dados.DiasToleranciaDoFiado is not null)
+            loja.AlterarRegrasDoFiado(dados.MultaDeAtrasoPercentual ?? loja.MultaDeAtrasoPercentual,
+                dados.JurosAoMesPercentual ?? loja.JurosAoMesPercentual,
+                dados.DiasToleranciaDoFiado ?? loja.DiasToleranciaDoFiado);
         loja.AlterarDespesas(new ParametrosDeVenda(
             dados.ImpostoVendaPercentual, dados.TaxaCartaoPercentual, dados.DespesasFixasPercentual));
 

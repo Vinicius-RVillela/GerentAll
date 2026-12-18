@@ -87,6 +87,7 @@ builder.Services.AddSingleton<LeitorDoCelular>();
 builder.Services.AddSingleton(s => new AutorizacoesDeDesconto(s.GetRequiredService<TimeProvider>(), chaveJwt.Key));
 builder.Services.AddScoped<NotaFiscalService>();
 builder.Services.AddScoped<ContaAPagarService>();
+builder.Services.AddScoped<ContaAReceberService>();
 builder.Services.AddScoped<DevolucaoService>();
 builder.Services.AddScoped<PedidoDeCompraService>();
 builder.Services.AddScoped<RelatorioService>();

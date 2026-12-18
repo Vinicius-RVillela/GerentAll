@@ -2,11 +2,17 @@ using System.Text.Json;
 using GerentAll.Application.Autenticacao;
 using GerentAll.Application.Clientes;
 using GerentAll.Application.Comum;
+using GerentAll.Application.Empresa;
 using GerentAll.Application.Estoque;
+using GerentAll.Application.Financeiro;
 using GerentAll.Application.Lojas;
 using GerentAll.Application.Produtos;
 using GerentAll.Domain.Clientes;
+using GerentAll.Domain.Empresa;
 using GerentAll.Domain.Entities;
+using GerentAll.Domain.Financeiro;
+using GerentAll.Application.Relatorios;
+using FormaDePagamento = GerentAll.Domain.Vendas.FormaDePagamento;
 using GerentAll.Domain.ValueObjects;
 using GerentAll.Domain.Vendas;
 
@@ -22,6 +28,8 @@ public class PdvService(
     IClienteRepositorio clientes,
     IEstoqueRepositorio estoque,
     ILojaRepositorio lojas,
+    IContaAReceberRepositorio contas,
+    ModulosAtivos modulos,
     LeitorDoCelular leitor,
     AutenticacaoService autenticacao,
     AutorizacoesDeDesconto autorizacoes,
@@ -171,6 +179,18 @@ public class PdvService(
     {
         var gerente = await autenticacao.ConferirGerenteAsync(dados.Login, dados.Senha, ip, ct);
         var (token, expira) = autorizacoes.Emitir(gerente.Id);
+        return new AutorizacaoDeDescontoDto(token, gerente.Nome, expira.UtcDateTime);
+    }
+
+    /// <summary>
+    /// O gerente digita login e senha para deixar um cliente passar do limite do fiado (RN-3.5). O token vale 15
+    /// minutos e só serve para o fiado: o do desconto não libera limite, nem o contrário.
+    /// </summary>
+    public async Task<AutorizacaoDeDescontoDto> AutorizarFiadoAsync(AutorizarDescontoRequest dados, string? ip,
+        CancellationToken ct)
+    {
+        var gerente = await autenticacao.ConferirGerenteAsync(dados.Login, dados.Senha, ip, ct);
+        var (token, expira) = autorizacoes.Emitir(gerente.Id, paraFiado: true);
         return new AutorizacaoDeDescontoDto(token, gerente.Nome, expira.UtcDateTime);
     }
 
@@ -347,7 +367,7 @@ public class PdvService(
         else
             throw new ArgumentException("Digite o código ou o CPF do cliente.", "codigo");
 
-        return Dto(cliente);
+        return await DtoComFiadoAsync(cliente, ct);
     }
 
     public async Task<VendaFinalizadaDto> FinalizarAsync(NovaVendaRequest dados, Guid usuarioId, CancellationToken ct)
@@ -403,6 +423,17 @@ public class PdvService(
             lidos.Add(await produtos.BuscarAsync(id, ct)
                 ?? throw new ArgumentException("Um dos produtos da venda não existe mais.", "itens"));
 
+        var fiado = (dados.Pagamentos ?? []).Where(p => p.Forma == FormaDePagamento.Fiado).Sum(p => p.Valor);
+        if (fiado > 0)
+        {
+            if (modo.BancoProprio)
+                throw new ConflitoException("O fiado não funciona na API reserva (contingência). Use outra forma de pagamento.");
+            if (cliente is null)
+                throw new ArgumentException("O fiado só vale com o cliente identificado na venda.", "pagamentos");
+            if (!await modulos.EstaAtivoAsync(Modulo.Fiado, ct))
+                throw new ConflitoException("O módulo Fiado está desligado nas configurações da empresa.");
+        }
+
         var venda = new Venda(sessao.Id, usuarioId, Agora());
         if (dados.ChaveDeIdempotencia is { } chaveNova)
             venda.RegistrarChave(chaveNova, impressao!);
@@ -429,12 +460,39 @@ public class PdvService(
             venda.Finalizar((dados.Pagamentos ?? []).Select(p => (p.Forma, p.Valor)).ToList(), Agora());
             venda.AtribuirNumero(await pdv.ProximoNumeroDeVendaAsync(modo.BancoProprio, ct));
 
+            // Fiado: o cliente está travado, então o saldo em aberto lido aqui não muda até a venda gravar.
+            if (fiado > 0)
+                contas.Adicionar(await ContaDoFiadoAsync(venda, cliente!, fiado, dados.AutorizacaoDeFiado, usuarioId, ct));
+
             pdv.Adicionar(venda);
             await pdv.SalvarAsync(ct);
             return new VendaFinalizadaDto(venda.Id, venda.Numero, venda.Subtotal + venda.DescontoNosItens,
                 venda.Desconto + venda.DescontoNosItens, venda.Total, venda.Troco, cliente?.Nome,
                 venda.FinalizadaEm!.Value);
-        }, ct);
+        }, ct, fiado > 0 ? cliente!.Id : null);
+    }
+
+    /// <summary>
+    /// RN-3.2 a RN-3.7: o cliente precisa estar liberado, sem bloqueio nem suspensão, e o fiado tem que caber no
+    /// limite; passando dele, só com o token do gerente (RN-3.5). A venda e a conta gravam juntas.
+    /// </summary>
+    private async Task<ContaAReceber> ContaDoFiadoAsync(Venda venda, Cliente cliente, decimal fiado, string? token,
+        Guid usuarioId, CancellationToken ct)
+    {
+        var loja = await lojas.BuscarAsync(ct) ?? new Loja("Loja");
+        var credito = RegrasDoFiado.Avaliar(cliente, await contas.EmAbertoDoClienteAsync(cliente.Id, ct), loja,
+            relogio.Hoje(), Agora());
+        if (credito.Motivo is { } motivo)
+            throw new ConflitoException(motivo);
+        Guid? autorizadoPor = null;
+        if (fiado > credito.Disponivel)
+        {
+            autorizadoPor = autorizacoes.Conferir(token, paraFiado: true)
+                ?? throw new ConflitoException(string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"),
+                    $"Passa do limite do fiado: ainda cabem R$ {credito.Disponivel:N2}. Peça a autorização do gerente."));
+        }
+        return ContaAReceber.DeVendaFiado(cliente.Id, venda.Id, venda.Numero, fiado, relogio.Hoje(), cliente.PrazoDias,
+            usuarioId, Agora(), autorizadoPor);
     }
 
     /// <summary>Na reserva com banco próprio a chave é obrigatória: é ela que impede a duplicação na conferência.</summary>
@@ -526,10 +584,23 @@ public class PdvService(
         new(p.Id, p.Codigo, p.CodigoBarras?.Valor, p.Nome, p.Unidade, p.PrecoVenda, saldo);
 
     // O caixa vê o mesmo que o Operador vê no cadastro: CPF mascarado, sem endereço nem motivo.
-    private static ClienteDoPdvDto Dto(Cliente c)
+    private static ClienteDoPdvDto Dto(Cliente c, decimal? fiadoDisponivel = null, string? motivoSemFiado = null)
     {
         var consulta = ClienteDto.De(c).ParaConsulta();
-        return new ClienteDoPdvDto(c.Id, consulta.Codigo, consulta.Nome, consulta.Cpf, c.Bloqueado, c.DescontoPercentual);
+        return new ClienteDoPdvDto(c.Id, consulta.Codigo, consulta.Nome, consulta.Cpf, c.Bloqueado, c.DescontoPercentual,
+            fiadoDisponivel, motivoSemFiado);
+    }
+
+    /// <summary>O cliente do caixa com quanto ainda cabe no fiado (ou por que não pode comprar nele).</summary>
+    private async Task<ClienteDoPdvDto> DtoComFiadoAsync(Cliente c, CancellationToken ct)
+    {
+        if (modo.BancoProprio)
+            return Dto(c, null, "O fiado não funciona na API reserva (contingência).");
+        if (!await modulos.EstaAtivoAsync(Modulo.Fiado, ct))
+            return Dto(c, null, "O módulo Fiado está desligado.");
+        var loja = await lojas.BuscarAsync(ct) ?? new Loja("Loja");
+        var credito = RegrasDoFiado.Avaliar(c, await contas.EmAbertoDoClienteAsync(c.Id, ct), loja, relogio.Hoje(), Agora());
+        return credito.PodeComprar ? Dto(c, credito.Disponivel) : Dto(c, null, credito.Motivo);
     }
 
     private DateTime Agora() => relogio.GetUtcNow().UtcDateTime;

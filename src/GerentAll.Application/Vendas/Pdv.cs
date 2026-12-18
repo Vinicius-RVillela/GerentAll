@@ -112,7 +112,10 @@ public record ClienteDoPdvDto(
     string Nome,
     string? Cpf,
     bool Bloqueado,
-    decimal DescontoPercentual);
+    decimal DescontoPercentual,
+    // Fiado: quanto ainda cabe no limite (null = não pode comprar no fiado) e, se não pode, por quê.
+    decimal? FiadoDisponivel = null,
+    string? MotivoSemFiado = null);
 
 /// <summary>Um produto da venda. Desconto: em reais, no produto inteiro (F7, com a autorização do gerente).</summary>
 public record ItemDaVendaRequest(Guid ProdutoId, decimal Quantidade, decimal Desconto = 0m);
@@ -133,7 +136,9 @@ public record NovaVendaRequest(
     List<PagamentoRequest> Pagamentos,
     string? AutorizacaoDeDesconto = null,
     decimal DescontoNaVenda = 0m,
-    Guid? ChaveDeIdempotencia = null);
+    Guid? ChaveDeIdempotencia = null,
+    // Fiado acima do limite (RN-3.5): o token do gerente, emitido por /pdv/autorizacao-de-fiado.
+    string? AutorizacaoDeFiado = null);
 
 /// <summary>Subtotal: antes de qualquer desconto. Desconto: os dos itens (F7) mais o do cliente.</summary>
 public record VendaFinalizadaDto(
@@ -272,7 +277,7 @@ public interface IPdvRepositorio
     /// outra). Com o turno travado, fechar o caixa, sangria e suprimento esperam a operação terminar.
     /// </summary>
     Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos, Func<Task<T>> acao,
-        CancellationToken ct);
+        CancellationToken ct, Guid? clienteId = null);
 
     /// <summary>Grava; se o banco recusar por regra (trigger), lança RegraDoBancoException.</summary>
     Task SalvarAsync(CancellationToken ct);

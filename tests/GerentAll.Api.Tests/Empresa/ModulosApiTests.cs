@@ -59,7 +59,7 @@ public class ModulosApiTests : IDisposable
         var lista = await Listar();
 
         Assert.Equal(RamoDoNegocio.Mercado, lista.Ramo);
-        Assert.Equal(Enum.GetValues<Modulo>().Length - 1, lista.Modulos.Count);   // o fiado chega na 2.5
+        Assert.Equal(Enum.GetValues<Modulo>().Length, lista.Modulos.Count);
         Assert.All(lista.Modulos, m => Assert.Equal(m.Codigo != Modulo.Servicos, m.Ativo));
         Assert.False(lista.Modulos.Single(m => m.Codigo == Modulo.Servicos).LigadoNoRamo);
     }
@@ -116,22 +116,19 @@ public class ModulosApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Fiado_so_chega_na_2_5_nao_aparece_nem_liga()
+    public async Task Fiado_aparece_liga_e_desligado_fecha_as_contas_a_receber()
     {
         _lojas.Loja = new Loja("Mercearia do Zé");
 
-        Assert.DoesNotContain((await Listar()).Modulos, m => m.Codigo == Modulo.Fiado);
+        Assert.Contains((await Listar()).Modulos, m => m.Codigo == Modulo.Fiado && m.Ativo);
 
-        var r = await Alterar(new ModuloAlterado(Modulo.Fiado, true));
-        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.Equal("Fiado e contas a receber chega na versão 2.5.", await Detalhe(r));
-        Assert.Empty(_modulos.Linhas);
+        Assert.Equal(HttpStatusCode.OK, (await Alterar(new ModuloAlterado(Modulo.Fiado, false))).StatusCode);
+        var fechada = await _admin.GetAsync("/api/contas-a-receber/resumo");
+        Assert.Equal(HttpStatusCode.Forbidden, fechada.StatusCode);
+        Assert.Equal("O módulo Fiado e contas a receber está desligado nas configurações da empresa.", await Detalhe(fechada));
 
-        // Aplicar os padrões do ramo (Mercado traz o fiado na tabela do plano) também não liga.
-        var aplicando = (await (await _admin.PutAsJsonAsync("/api/modulos/ramo",
-            new AlterarRamoRequest(RamoDoNegocio.Mercado, true))).Content.ReadFromJsonAsync<ModulosDto>())!;
-        Assert.DoesNotContain(aplicando.Modulos, m => m.Codigo == Modulo.Fiado);
-        Assert.DoesNotContain(_modulos.Linhas, l => l.Codigo == Modulo.Fiado);
+        Assert.Equal(HttpStatusCode.OK, (await Alterar(new ModuloAlterado(Modulo.Fiado, true))).StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await _admin.GetAsync("/api/contas-a-receber/resumo")).StatusCode);
     }
 
     [Fact]

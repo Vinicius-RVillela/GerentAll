@@ -1,0 +1,35 @@
+using GerentAll.Application.Financeiro;
+using GerentAll.Domain.Financeiro;
+
+namespace GerentAll.Api.Tests.Financeiro;
+
+/// <summary>Contas a receber de mentira. Sem turno aberto por padrão; os testes de dinheiro abrem um.</summary>
+public class ContaAReceberRepositorioEmMemoria : IContaAReceberRepositorio
+{
+    public readonly List<ContaAReceber> Dados = [];
+    public Guid? Sessao { get; set; }
+
+    private static bool Devendo(ContaAReceber c) =>
+        c.Situacao is SituacaoDaContaAReceber.Aberta or SituacaoDaContaAReceber.Parcial;
+
+    public Task<ContaAReceber?> BuscarAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Dados.FirstOrDefault(c => c.Id == id));
+
+    public Task<List<ContaAReceber>> EmAbertoDoClienteAsync(Guid clienteId, CancellationToken ct) =>
+        Task.FromResult(Dados.Where(c => c.ClienteId == clienteId && Devendo(c)).ToList());
+
+    public Task<List<ContaAReceber>> ListarAsync(Guid? clienteId, CancellationToken ct) =>
+        Task.FromResult(Dados.Where(c => clienteId is null || c.ClienteId == clienteId).OrderBy(c => c.Vencimento).ToList());
+
+    public Task<List<ContaAReceber>> EmAbertoAsync(CancellationToken ct) =>
+        Task.FromResult(Dados.Where(Devendo).ToList());
+
+    public Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct) =>
+        Task.FromResult(Dados.FirstOrDefault(c => c.VendaId == vendaId));
+
+    public Task<Guid?> SessaoAbertaAsync(CancellationToken ct) => Task.FromResult(Sessao);
+
+    public void Adicionar(ContaAReceber conta) => Dados.Add(conta);
+
+    public Task SalvarAsync(CancellationToken ct) => Task.CompletedTask;
+}

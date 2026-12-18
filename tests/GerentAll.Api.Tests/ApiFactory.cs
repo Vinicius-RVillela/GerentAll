@@ -38,6 +38,8 @@ public class ApiFactory : WebApplicationFactory<Program>
             s.AddSingleton<IUsuarioRepositorio, UsuarioRepositorioEmMemoria>();
             // Módulos: sem banco nos testes; vazio = tudo ligado.
             s.AddSingleton<IModuloRepositorio, ModuloRepositorioEmMemoria>();
+            // Contas a receber (fiado): sem banco nos testes; cada teste que precisa troca pela sua.
+            s.AddSingleton<Application.Financeiro.IContaAReceberRepositorio, Financeiro.ContaAReceberRepositorioEmMemoria>();
             // Auditoria: sem banco nos testes; cada fábrica tem a sua.
             s.AddSingleton<Application.Auditoria.IAuditoriaRepositorio, Auditoria.AuditoriaRepositorioEmMemoria>();
             s.AddSingleton<Application.Terminais.ITerminalRepositorio, Terminais.TerminalRepositorioEmMemoria>();

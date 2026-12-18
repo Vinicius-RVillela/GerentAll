@@ -55,10 +55,7 @@ public static class PadroesDoRamo
     /// Módulos que já têm lugar no banco e na tabela dos ramos, mas só chegam
     /// numa versão futura: não aparecem, não ligam e ficam sempre desligados.
     /// </summary>
-    private static readonly Dictionary<Modulo, string> ChegamDepois = new()
-    {
-        [Modulo.Fiado] = "2.5",
-    };
+    private static readonly Dictionary<Modulo, string> ChegamDepois = new();
 
     /// <summary>Se o módulo já existe nesta versão do programa.</summary>
     public static bool Disponivel(Modulo modulo) => !ChegamDepois.ContainsKey(modulo);

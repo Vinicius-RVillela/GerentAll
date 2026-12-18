@@ -1,0 +1,42 @@
+using GerentAll.Application.Financeiro;
+using GerentAll.Domain.Financeiro;
+using Microsoft.EntityFrameworkCore;
+
+namespace GerentAll.Infrastructure.Persistence.Repositorios;
+
+public class ContaAReceberRepositorio(AppDbContext db) : IContaAReceberRepositorio
+{
+    private IQueryable<ContaAReceber> Contas => db.ContasAReceber.Include(c => c.Recebimentos);
+
+    public Task<ContaAReceber?> BuscarAsync(Guid id, CancellationToken ct) =>
+        Contas.FirstOrDefaultAsync(c => c.Id == id, ct);
+
+    public Task<List<ContaAReceber>> EmAbertoDoClienteAsync(Guid clienteId, CancellationToken ct) =>
+        Contas.Where(c => c.ClienteId == clienteId
+                          && (c.Situacao == SituacaoDaContaAReceber.Aberta || c.Situacao == SituacaoDaContaAReceber.Parcial))
+            .ToListAsync(ct);
+
+    public async Task<List<ContaAReceber>> ListarAsync(Guid? clienteId, CancellationToken ct)
+    {
+        var consulta = Contas.AsNoTracking();
+        if (clienteId is { } id)
+            consulta = consulta.Where(c => c.ClienteId == id);
+        return await consulta.OrderBy(c => c.Vencimento).ThenBy(c => c.Numero).ToListAsync(ct);
+    }
+
+    public Task<List<ContaAReceber>> EmAbertoAsync(CancellationToken ct) =>
+        Contas.AsNoTracking()
+            .Where(c => c.Situacao == SituacaoDaContaAReceber.Aberta || c.Situacao == SituacaoDaContaAReceber.Parcial)
+            .ToListAsync(ct);
+
+    public Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct) =>
+        Contas.FirstOrDefaultAsync(c => c.VendaId == vendaId, ct);
+
+    public async Task<Guid?> SessaoAbertaAsync(CancellationToken ct) =>
+        await db.SessoesDeCaixa.Where(s => s.FechadaEm == null).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
+
+    public void Adicionar(ContaAReceber conta) => db.ContasAReceber.Add(conta);
+
+    // Os erros do banco (trigger, índice único) o AppDbContext já traduz.
+    public Task SalvarAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+}

@@ -29,13 +29,15 @@ public class RamoEModulosTests
     }
 
     [Fact]
-    public void Fiado_fica_para_a_2_5_e_nenhum_ramo_liga()
+    public void Fiado_chegou_na_2_5_e_os_ramos_do_plano_ligam()
     {
-        Assert.False(PadroesDoRamo.Disponivel(Modulo.Fiado));
-        Assert.Equal("2.5", PadroesDoRamo.VersaoEmQueChega(Modulo.Fiado));
-        Assert.DoesNotContain(Modulo.Fiado, PadroesDoRamo.DestaVersao);
-        Assert.Null(PadroesDoRamo.VersaoEmQueChega(Modulo.Pdv));
-        foreach (var ramo in Enum.GetValues<RamoDoNegocio>())
+        Assert.True(PadroesDoRamo.Disponivel(Modulo.Fiado));
+        Assert.Null(PadroesDoRamo.VersaoEmQueChega(Modulo.Fiado));
+        Assert.Contains(Modulo.Fiado, PadroesDoRamo.DestaVersao);
+        foreach (var ramo in new[] { RamoDoNegocio.Mercado, RamoDoNegocio.Varejo, RamoDoNegocio.MaterialDeConstrucao,
+                     RamoDoNegocio.Servicos, RamoDoNegocio.Distribuidora })
+            Assert.True(PadroesDoRamo.Liga(ramo, Modulo.Fiado));
+        foreach (var ramo in new[] { RamoDoNegocio.Farmacia, RamoDoNegocio.Restaurante, RamoDoNegocio.Outro })
             Assert.False(PadroesDoRamo.Liga(ramo, Modulo.Fiado));
     }
 

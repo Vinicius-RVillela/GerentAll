@@ -36,14 +36,19 @@ public record ClienteDto(
     bool Bloqueado,
     string? MotivoBloqueio,
     decimal DescontoPercentual,
-    DateTime CriadoEm)
+    DateTime CriadoEm,
+    bool FiadoLiberado = false,
+    decimal LimiteDeCredito = 0m,
+    int PrazoDias = Cliente.PrazoPadraoDoFiado,
+    bool FiadoSuspenso = false)
 {
     public static ClienteDto De(Cliente c) => new(
         c.Id, c.Codigo.Valor, c.Nome, c.Cpf?.Formatado, $"{c.Endereco.Municipio}/{c.Endereco.Uf}",
-        EnderecoDto.De(c.Endereco), c.Bloqueado, c.MotivoBloqueio, c.DescontoPercentual, c.CriadoEm);
+        EnderecoDto.De(c.Endereco), c.Bloqueado, c.MotivoBloqueio, c.DescontoPercentual, c.CriadoEm,
+        c.FiadoLiberado, c.LimiteDeCredito, c.PrazoDias, c.FiadoSuspensoEm is not null);
 
     public ClienteDto ParaConsulta() =>
-        this with { Cpf = Mascarar(Cpf), Endereco = null, MotivoBloqueio = null };
+        this with { Cpf = Mascarar(Cpf), Endereco = null, MotivoBloqueio = null, LimiteDeCredito = 0m };
 
     // 123.456.789-09 → ***.456.789-**: dá para conferir com o documento sem expor o número todo.
     private static string? Mascarar(string? cpf) => cpf is { Length: 14 } ? $"***{cpf[3..11]}-**" : cpf;
@@ -56,7 +61,11 @@ public record SalvarClienteRequest(
     EnderecoDto Endereco,
     bool Bloqueado = false,
     string? MotivoBloqueio = null,
-    decimal DescontoPercentual = 0);
+    decimal DescontoPercentual = 0,
+    // Null mantém o que está guardado (clientes que ainda não mandam o fiado).
+    bool? FiadoLiberado = null,
+    decimal? LimiteDeCredito = null,
+    int? PrazoDias = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<FiltroDeCliente>))]
 public enum FiltroDeCliente { Todos, Bloqueados, ComDesconto }

@@ -72,6 +72,13 @@ public class PdvController(PdvService servico, TerminaisService terminais, ITerm
     public Task<AutorizacaoDeDescontoDto> AutorizarDesconto(AutorizarDescontoRequest dados, CancellationToken ct) =>
         servico.AutorizarDescontoAsync(dados, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
 
+    /// <summary>Senha do gerente para o fiado passar do limite do cliente (RN-3.5). Mesmo limite de tentativas do login.</summary>
+    [HttpPost("autorizacao-de-fiado")]
+    [EnableRateLimiting(LimiteDeTentativas.Politica)]
+    [ExigeModulo(Modulo.Fiado)]
+    public Task<AutorizacaoDeDescontoDto> AutorizarFiado(AutorizarDescontoRequest dados, CancellationToken ct) =>
+        servico.AutorizarFiadoAsync(dados, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+
     /// <summary>Relatório de vendas, sangrias e suprimentos do turno aberto, ao sair do caixa.</summary>
     [HttpGet("caixa/relatorio")]
     public Task<RelatorioDoTurnoDto> Relatorio(CancellationToken ct) => servico.RelatorioDoTurnoAsync(ct);
