@@ -1,8 +1,8 @@
 # GerentAll 2.0: plano técnico e de negócio
 
-> **Situação:** pronta na branch `feat/versao-2`, falta publicar. A versão estável é a
-> [1.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
-> A 2.0 só será publicada (tag `v2.0.0`) depois da confirmação do autor.
+> **Situação:** publicada em 17/12/2026 ([v2.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v2.0.0)).
+> A versão anterior é a [1.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
+> O que ficou para depois está no [plano da 2.5](PLANO_VERSAO_2_5.md).
 > Ordem de trabalho: **backend primeiro, frontend por último**.
 
 ## Sumário
