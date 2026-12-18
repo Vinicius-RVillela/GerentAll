@@ -87,6 +87,16 @@ PDV pede uma justificativa. No fim sai o relatório de fechamento (40 colunas,
 para impressora térmica). Quem fechou ou abriu o turno e a gestão podem pedir a
 2ª via depois, na tela Fechamentos do programa de gestão.
 
+### Fiado (a prazo)
+
+Identifique o cliente (F4), vá ao pagamento (F10) e escolha **Fiado (F)**. O
+caixa mostra "Fiado disponível" do cliente; o valor vira conta a receber com o
+vencimento do prazo dele. Dá para dividir: parte em dinheiro, parte no fiado. Se
+o valor passa do limite, o gerente digita login e senha (Enter autoriza, Esc
+volta). Cliente sem fiado liberado, bloqueado ou suspenso por conta vencida não
+compra no fiado. Na API reserva (contingência) o fiado não funciona. Receber o
+fiado é na tela **Contas a receber** da gestão.
+
 ## 4. Quando a API principal cai
 
 O PDV olha a saúde da API a cada 5 segundos. Se ela falhar 2 vezes seguidas e

@@ -3,6 +3,38 @@
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 as versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [2.5.0-rc.1] - em teste
+
+Pré-lançamento: vira a 2.5.0 depois que o roteiro de teste no Windows
+([docs/ROTEIRO_DE_TESTE_WINDOWS.md](docs/ROTEIRO_DE_TESTE_WINDOWS.md)) passar.
+
+### Novo
+
+- **Windows 10 e 11:** os programas de gestão e do PDV rodam no Windows, e o zip
+  `gerentall-<versão>-windows-x64.zip` instala tudo (MariaDB, banco, a API como
+  serviço do Windows, menu Iniciar) com o `INSTALAR.bat`. Rodar de novo
+  atualiza no lugar: o banco ganha backup antes e, se a versão nova não subir, a
+  anterior volta sozinha. Segredos ficam em `C:\ProgramData\GerentAll\config`,
+  só para administradores e para a conta do serviço.
+- **Fiado e contas a receber (módulo Fiado):** o cliente ganha liberação,
+  limite de crédito e prazo. No caixa, "Fiado" (tecla F) vira conta a receber do
+  cliente, junto com a venda na mesma transação; passar do limite pede a senha
+  do gerente. Recebimento parcial ou total com multa (até 2%, uma vez) e juros
+  (até 1% ao mês, proporcionais aos dias); o gerente pode dispensar os encargos
+  e estornar um recebimento no mesmo dia, com motivo. Cliente com conta vencida
+  além da tolerância fica suspenso. Fiado recebido em dinheiro entra no
+  dinheiro esperado do caixa. Tela nova: **Contas a receber**.
+
+### Limites desta versão
+
+- **O servidor e a API do GerentAll foram pensados para um servidor Linux.**
+  No Windows eles funcionam (serviço do Windows), mas a **API reserva, a
+  contingência e a réplica do banco são só para Linux**.
+- O fiado não funciona na API reserva (contingência): o caixa precisa do saldo
+  do cliente na API principal.
+- A atualização pelo botão do programa continua sendo do Linux; no Windows,
+  rode o `INSTALAR.bat` do zip novo.
+
 ## [2.0.0] - 2026-12-17
 
 A 2.0 deixa o GerentAll de ser só "de mercadinho" e separa o caixa do resto.

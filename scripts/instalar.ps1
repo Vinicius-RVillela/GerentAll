@@ -346,6 +346,7 @@ if (Test-Path (Join-Path $Aqui 'certificados-icp-brasil')) {
     Copy-Item (Join-Path $Aqui 'certificados-icp-brasil') (Join-Path $Base 'certificados-icp-brasil') -Recurse
 }
 Copy-Item (Join-Path $Aqui 'desinstalar.ps1') $Base -Force
+if (Test-Path (Join-Path $Base 'VERSAO')) { Copy-Item (Join-Path $Base 'VERSAO') (Join-Path $Base 'VERSAO.anterior') -Force }
 Set-Content -Path (Join-Path $Base 'VERSAO') -Value $Versao -Encoding ASCII
 # Arquivos baixados da internet vêm marcados; sem isto o Windows pergunta "deseja executar?" a cada abertura.
 Get-ChildItem -Path $Base -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
@@ -418,7 +419,37 @@ if (-not $SemServico) {
         } catch { }
         Start-Sleep -Seconds 1
     }
-    if (-not $pronta) { Falha "a API não respondeu em 90 s. Veja o motivo no Visualizador de Eventos (Aplicativo), fonte GerentAllApi, ou rode: sc.exe query $NomeServico" }
+    if (-not $pronta) {
+        # Atualização que não subiu: volta para a versão anterior (api, app e pdv guardados em *.anterior).
+        if ($servicoExiste -and (Test-Path (Join-Path $Base 'api.anterior'))) {
+            Aviso 'a nova versão não subiu; voltando para a versão anterior.'
+            Stop-Service -Name $NomeServico -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            Get-Process -Name 'gerentall_app', 'gerentall_pdv' -ErrorAction SilentlyContinue | Stop-Process -Force
+            foreach ($pasta in @('api', 'app', 'pdv')) {
+                $atual = Join-Path $Base $pasta
+                $antes = "$atual.anterior"
+                if (Test-Path $antes) {
+                    if (Test-Path $atual) { Remove-Item $atual -Recurse -Force }
+                    Move-Item $antes $atual
+                }
+            }
+            if (Test-Path (Join-Path $Base 'VERSAO.anterior')) { Move-Item (Join-Path $Base 'VERSAO.anterior') (Join-Path $Base 'VERSAO') -Force }
+            Start-Service -Name $NomeServico
+            $voltou = $false
+            for ($i = 0; $i -lt 60; $i++) {
+                try {
+                    $r = Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:$Porta/health/ready" -TimeoutSec 3
+                    if ($r.Content.Trim() -eq 'Healthy') { $voltou = $true; break }
+                } catch { }
+                Start-Sleep -Seconds 1
+            }
+            $banco = if ($backupAntes) { " O backup do banco de antes da atualização está em $backupAntes." } else { '' }
+            if ($voltou) { Falha "a versão $Versao não subiu; a versão anterior voltou a funcionar.$banco Veja o motivo no Visualizador de Eventos (Aplicativo), fonte GerentAllApi." }
+            Falha "a versão $Versao não subiu e a anterior também não respondeu.$banco Veja o Visualizador de Eventos (Aplicativo), fonte GerentAllApi."
+        }
+        Falha "a API não respondeu em 90 s. Veja o motivo no Visualizador de Eventos (Aplicativo), fonte GerentAllApi, ou rode: sc.exe query $NomeServico"
+    }
 
     # A senha do primeiro administrador só serve uma vez: depois de criado, sai da configuração.
     if ($senhaAdmin) {

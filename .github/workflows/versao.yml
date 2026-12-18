@@ -62,8 +62,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # O zip do Windows: monta e testa a instalação num Windows limpo (workflow pacote-windows.yml).
+  windows:
+    uses: ./.github/workflows/pacote-windows.yml
+    permissions:
+      contents: read
+
   assinar-e-publicar:
-    needs: empacotar
+    needs: [empacotar, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -72,6 +78,17 @@ jobs:
         with:
           name: pacotes
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacote-windows
+          path: dist
+      - name: Registrar o zip do Windows no manifesto (antes de assinar)
+        run: |
+          ZIP="$(ls dist/gerentall-*-windows-x64.zip)"
+          HASH="$(sha256sum "$ZIP" | cut -d' ' -f1)"
+          jq --arg arquivo "$(basename "$ZIP")" --arg sha "$HASH" \
+            '.windows = {arquivo: $arquivo, sha256: $sha}' dist/manifesto.json > "$RUNNER_TEMP/manifesto.json"
+          mv "$RUNNER_TEMP/manifesto.json" dist/manifesto.json
       - name: Assinar o manifesto
         env:
           CHAVE: ${{ secrets.CHAVE_ATUALIZACAO }}
@@ -89,5 +106,7 @@ jobs:
           SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)"
           gh api "repos/$GITHUB_REPOSITORY/git/tags/$SHA" --jq .message > "$RUNNER_TEMP/notas.md" \
             || echo "GerentAll $GITHUB_REF_NAME" > "$RUNNER_TEMP/notas.md"
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+          # Tag com "-" (v2.5.0-rc.1) é pré-lançamento: não vira a "última versão" de quem procura atualização.
+          PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" $PRE \
             --title "GerentAll $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notas.md" --verify-tag

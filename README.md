@@ -96,6 +96,19 @@ Ainda não emite NFC-e e o fiado fica para a 2.5 (veja o [Roadmap](#roadmap)).
 - [Autor](#autor)
 - [Licença](#licença)
 
+## Novidades da 2.5
+
+- **Windows 10 e 11:** gestão, PDV e um instalador (`INSTALAR.bat`) que monta o
+  MariaDB, o banco e a API como serviço do Windows. Atualiza no lugar, com
+  backup do banco e volta para a versão anterior se a nova não subir.
+- **Fiado e contas a receber:** limite e prazo por cliente, "Fiado" no
+  pagamento do caixa, recebimento parcial com multa (até 2%) e juros (até 1% ao
+  mês), estorno pelo gerente e suspensão de quem atrasa.
+
+> **Servidor Linux:** o servidor e a API do GerentAll foram pensados para um
+> servidor Linux. No Windows eles funcionam, mas a API reserva, a contingência e
+> a réplica do banco são só para Linux.
+
 ## Novidades da 2.0
 
 - **GerentAll PDV:** programa só do caixa, registrado por um código de 6 números
@@ -829,20 +842,28 @@ A API só atende pelo IP do Tailscale, que já criptografa o tráfego. No app, n
 de login, ligue **Usar servidor de teste**, informe `http://<IP do Tailscale>:8090`
 e use **Testar conexão**. O endereço fica salvo só no seu computador.
 
+### Instalar no Windows
+
+Baixe o `gerentall-<versão>-windows-x64.zip` na página Releases, descompacte e
+dê duplo clique em `INSTALAR.bat` (ele pede permissão de administrador). Para
+atualizar, rode o `INSTALAR.bat` do zip novo; para testar uma versão antes de
+usar na loja, siga o [roteiro de teste no Windows](docs/ROTEIRO_DE_TESTE_WINDOWS.md).
+O servidor e a API foram pensados para Linux: no Windows não há API reserva nem
+contingência.
+
 ## Roadmap
 
 ### Em andamento
 
 - **NFC-e no PDV:** o caixa (GerentAll PDV) já registra as vendas com desconto
   no item e na venda, sangria, suprimento, venda em espera e cupom não fiscal;
-  falta emitir a NFC-e, o fiado (versão 2.5) e a balança (as teclas já estão
+  falta emitir a NFC-e e a balança (as teclas já estão
   reservadas na ajuda F1, em "Em breve").
 - **Atualizar o PDV pelo botão:** hoje o PDV se atualiza rodando o
   `instalar-pdv.sh` do zip novo; a Release já publica o pacote `pdv` assinado.
 
 ### Próximos passos
 
-- Fiado / contas a receber dos clientes, na versão 2.5.
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
 - Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.
 - App para iPhone: o código do coletor serve, mas o projeto iOS ainda não foi criado.

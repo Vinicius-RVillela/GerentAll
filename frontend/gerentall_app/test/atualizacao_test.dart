@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
+import 'package:gerentall_app/versao.dart';
 import 'package:gerentall_app/aparencia.dart';
 import 'package:gerentall_app/app.dart';
 import 'package:gerentall_app/modelos/atualizacao.dart';
@@ -76,7 +77,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Versão 2.1.0 disponível.'), findsOneWidget);
-    expect(find.text('Programa: 2.0.0 para 2.1.0'), findsOneWidget);
+    expect(find.text('Programa: $versaoDoApp para 2.1.0'), findsOneWidget);
     expect(find.text('API: 2.0.0 para 2.1.0'), findsOneWidget);
     expect(find.text('Download: 42,3 MB'), findsOneWidget);
     expect(find.text('Estoque e importação de NF-e.'), findsOneWidget);
