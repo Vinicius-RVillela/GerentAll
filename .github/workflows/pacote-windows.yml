@@ -36,11 +36,12 @@ jobs:
           }
           if ($erros) { exit 1 }
       - name: Certificados das ACs da ICP-Brasil (públicos, do ITI)
-        shell: bash
+        shell: pwsh
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/ac.zip" \
-            https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip
-          mkdir -p "$RUNNER_TEMP/certificados" && unzip -q -j "$RUNNER_TEMP/ac.zip" -d "$RUNNER_TEMP/certificados"
+          Invoke-WebRequest -Uri https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip -OutFile "$env:RUNNER_TEMP\ac.zip"
+          Expand-Archive "$env:RUNNER_TEMP\ac.zip" -DestinationPath "$env:RUNNER_TEMP\ac"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\certificados" | Out-Null
+          Get-ChildItem "$env:RUNNER_TEMP\ac" -Recurse -File | Copy-Item -Destination "$env:RUNNER_TEMP\certificados"
       - name: Montar o zip
         shell: pwsh
         run: scripts\empacotar-windows.ps1 -Saida dist-windows -Certificados "$env:RUNNER_TEMP\certificados"
