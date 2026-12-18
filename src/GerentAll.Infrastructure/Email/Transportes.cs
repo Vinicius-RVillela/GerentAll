@@ -64,6 +64,10 @@ public class TransporteEmArquivo(ILogger<TransporteEmArquivo> log) : ITransporte
     {
         get
         {
+            // Windows: a API roda como serviço, sem pasta de usuário; os e-mails ficam numa pasta da instalação
+            // que o instalador cria só para ela e para os administradores.
+            if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GERENTALL_BASE") is { Length: > 0 } instalacao)
+                return Path.Combine(instalacao, "emails");
             var dados = Environment.GetFolderPath(
                 Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);
             if (!Path.IsPathRooted(dados))

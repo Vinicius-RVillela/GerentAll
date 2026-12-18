@@ -1,0 +1,76 @@
+﻿GerentAll {VERSAO} para Windows 10 e 11 (64 bits)
+===============================================
+
+Gestão de estoque, vendas e caixa para pequenas e médias empresas.
+
+IMPORTANTE: o servidor e a API do GerentAll foram pensados para um servidor
+Linux (é onde ele roda melhor e onde existem a API reserva, a cópia do banco
+para contingência e a conferência depois de uma queda). No Windows o sistema
+funciona completo para a loja (estoque, compras, vendas, caixa PDV, fiado,
+relatórios, celular coletor, backup), mas SEM a reserva/contingência. Para uma
+loja com vários caixas ou que não pode parar, prefira o servidor Linux e use
+o Windows só nos computadores de gestão e de caixa.
+
+Funciona em
+-----------
+  - Windows 10 (versão 1809 ou mais nova) e Windows 11, 64 bits (x64)
+  - Precisa de internet durante a instalação (baixa o MariaDB, a menos que o
+    arquivo mariadb-11.4.14-winx64.msi esteja na pasta "banco" deste zip)
+  - Não funciona em Windows 32 bits nem em Windows ARM
+
+Como instalar
+-------------
+  1. Descompacte o zip (botão direito > Extrair tudo). Não rode de dentro do zip.
+  2. Dê dois cliques em INSTALAR.bat. O Windows pede permissão de administrador.
+  3. Informe o nome e o e-mail do administrador. No fim, o instalador mostra
+     a senha do primeiro acesso: anote-a, porque ela não fica guardada.
+  4. Abra pelo menu Iniciar: GerentAll (gestão) ou GerentAll PDV (caixa).
+
+Aviso do Windows ("O Windows protegeu seu computador" / SmartScreen):
+este programa ainda não tem assinatura de código paga. Clique em "Mais
+informações" > "Executar mesmo assim". Confira antes o SHA-256 do zip com o que
+está na página da versão (veja "Conferir o download" no README do projeto).
+
+O que o instalador faz
+----------------------
+  - instala o MariaDB 11.4.14 (arquivo oficial, conferido por SHA-256), que
+    atende só este computador;
+  - cria o banco "gerentall" com senhas geradas na hora, guardadas em
+    C:\ProgramData\GerentAll\config (só administradores e o serviço abrem);
+  - copia o sistema para C:\ProgramData\GerentAll;
+  - registra o serviço "GerentAllApi", que sobe junto com o Windows, numa
+    conta própria sem poderes de administrador;
+  - abre a porta do celular coletor no firewall só para redes marcadas como
+    Privadas (use -SemCelular no instalar.ps1 para não abrir);
+  - põe os atalhos GerentAll e GerentAll PDV no menu Iniciar.
+
+Computador só de caixa
+----------------------
+Num computador que só faz o caixa, copie a pasta "pdv" do zip para ele (por
+exemplo C:\GerentAll-PDV) e abra gerentall_app.exe de dentro dela. Na primeira
+vez, o Admin gera um código de 6 números em GerentAll > Terminais e você digita
+no PDV, junto com o endereço da API do computador principal.
+
+Atualizar
+---------
+Descompacte o zip da versão nova e rode o INSTALAR.bat de novo: o banco e a
+configuração ficam, a versão anterior vai para api.anterior, app.anterior e
+pdv.anterior (para voltar, é só trocar os nomes das pastas com o serviço parado)
+e o banco ganha os scripts novos, com backup antes. Nesta versão a atualização
+é manual; o botão "Procurar atualizações" funciona só no Linux.
+
+Backup
+------
+O backup automático diário e o manual (GerentAll > Configurações > Banco de
+dados) ficam em C:\ProgramData\GerentAll\backups. Copie essa pasta para outro
+disco de vez em quando. Restaurar um backup pelo programa ainda não existe no
+Windows: peça ajuda (veja docs/ROTEIRO_DE_TESTE_WINDOWS.md no repositório).
+
+Desinstalar
+-----------
+  powershell -ExecutionPolicy Bypass -File C:\ProgramData\GerentAll\desinstalar.ps1
+
+Remove o serviço, os atalhos e os programas; os dados ficam. Com -ApagarDados
+remove tudo, inclusive o banco (pede confirmação). O MariaDB não é removido.
+
+Licença: LICENSE e NOTICE neste zip.

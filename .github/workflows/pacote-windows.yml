@@ -1,0 +1,91 @@
+# Monta o zip do GerentAll para Windows e TESTA a instalação de verdade num Windows limpo do GitHub:
+# instala (MariaDB, banco, serviço, API), espera a API responder, reinstala por cima e desinstala.
+# Roda nas branches feat/** (para ver o resultado antes de publicar), à mão e, pelo workflow "Versão",
+# quando se cria uma tag (o zip vai para a Release junto com os pacotes do Linux).
+name: Pacote Windows
+
+on:
+  push:
+    branches: ['feat/**']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  zip-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+      - name: Sintaxe dos scripts (Windows PowerShell 5.1, o que vem no Windows 10)
+        shell: powershell
+        run: |
+          $erros = 0
+          foreach ($f in Get-ChildItem scripts\*.ps1) {
+            $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            if ($e) { $e | ForEach-Object { Write-Host "$($f.Name): $_" }; $erros++ } else { Write-Host "ok  $($f.Name)" }
+          }
+          if ($erros) { exit 1 }
+      - name: Certificados das ACs da ICP-Brasil (públicos, do ITI)
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ac.zip" \
+            https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip
+          mkdir -p "$RUNNER_TEMP/certificados" && unzip -q -j "$RUNNER_TEMP/ac.zip" -d "$RUNNER_TEMP/certificados"
+      - name: Montar o zip
+        shell: pwsh
+        run: scripts\empacotar-windows.ps1 -Saida dist-windows -Certificados "$env:RUNNER_TEMP\certificados"
+      - name: Instalar de verdade (como o cliente instalaria)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = (Get-ChildItem dist-windows\*.zip).FullName
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\teste"
+          $pasta = (Get-ChildItem "$env:RUNNER_TEMP\teste" | Select-Object -First 1).FullName
+          & "$pasta\instalar.ps1" -Sim -AdminNome 'Teste CI' -AdminEmail 'ci@teste.local'
+          if ($LASTEXITCODE) { throw "instalar.ps1 saiu com $LASTEXITCODE" }
+      - name: Conferir o que ficou instalado
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-Service GerentAllApi, MariaDB | Format-Table Name, Status, StartType
+          if ((Get-Service GerentAllApi).Status -ne 'Running') { throw 'o serviço não está rodando' }
+          $r = Invoke-WebRequest -UseBasicParsing http://localhost:5280/health/ready
+          if ($r.Content.Trim() -ne 'Healthy') { throw "health: $($r.Content)" }
+          'Contas do serviço e permissões:'
+          (Get-CimInstance Win32_Service -Filter "Name='GerentAllApi'").StartName
+          icacls "$env:ProgramData\GerentAll\config"
+          # Os segredos não podem ficar legíveis para usuários comuns.
+          if ((icacls "$env:ProgramData\GerentAll\config") -match 'BUILTIN\\Users|Todos|Everyone') { throw 'a pasta config está aberta para usuários comuns' }
+          # Sem a senha do primeiro administrador sobrando na configuração.
+          if ((Get-Content "$env:ProgramData\GerentAll\config\api.json" -Raw) -match '"Senha"') { throw 'a senha do administrador ficou na configuração' }
+          Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\GerentAll\GerentAll PDV.lnk"
+      - name: Reinstalar por cima (atualização)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pasta = (Get-ChildItem "$env:RUNNER_TEMP\teste" | Select-Object -First 1).FullName
+          & "$pasta\instalar.ps1" -Sim
+          if ($LASTEXITCODE) { throw "a reinstalação saiu com $LASTEXITCODE" }
+          $r = Invoke-WebRequest -UseBasicParsing http://localhost:5280/health/ready
+          if ($r.Content.Trim() -ne 'Healthy') { throw "health depois de reinstalar: $($r.Content)" }
+      - name: Desinstalar
+        shell: powershell
+        run: |
+          & "$env:ProgramData\GerentAll\desinstalar.ps1"
+          if (Get-Service GerentAllApi -ErrorAction SilentlyContinue) { throw 'o serviço continua depois de desinstalar' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote-windows
+          path: dist-windows/
+          if-no-files-found: error
+          retention-days: 14

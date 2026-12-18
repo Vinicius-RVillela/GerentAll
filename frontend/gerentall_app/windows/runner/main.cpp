@@ -2,6 +2,9 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <cwctype>
+#include <string>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -27,7 +30,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"gerentall_app", origin, size)) {
+  // O programa de gestão e o PDV são o mesmo projeto com duas entradas; o do caixa se chama
+  // gerentall_pdv.exe e abre com o título "GerentAll PDV" (como no Linux).
+  wchar_t caminho[MAX_PATH] = {0};
+  ::GetModuleFileNameW(nullptr, caminho, MAX_PATH);
+  std::wstring nome(caminho);
+  nome = nome.substr(nome.find_last_of(L"\\/") + 1);
+  for (auto &c : nome) c = static_cast<wchar_t>(std::towlower(c));
+  const wchar_t *titulo = nome.find(L"pdv") != std::wstring::npos ? L"GerentAll PDV" : L"GerentAll";
+  if (!window.Create(titulo, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -170,8 +170,11 @@ public partial class ComandosMariaDb(OpcoesDeBackup opcoes, ILogger<ComandosMari
     /// <summary>Caminho do primeiro programa achado no PATH (o nome novo do MariaDB primeiro).</summary>
     private static string? Programa(params string[] nomes)
     {
-        var pastas = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        // GERENTALL_MARIADB_BIN: o instalador do Windows diz onde o MariaDB ficou (o serviço não vê o PATH do usuário).
+        var pastas = new[] { Environment.GetEnvironmentVariable("GERENTALL_MARIADB_BIN") ?? "" }
+            .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToArray();
         foreach (var nome in nomes)
             foreach (var pasta in pastas)
             {

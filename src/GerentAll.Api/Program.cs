@@ -34,6 +34,14 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Windows: a API roda como serviço (no Linux e fora do serviço isto não faz nada) e lê os segredos de
+// <GERENTALL_CONFIG>\api.json, que só o serviço e os administradores abrem. No Linux os segredos vêm do
+// api.env, pelas variáveis de ambiente, e esse arquivo não existe.
+builder.Host.UseWindowsService();
+if (Environment.GetEnvironmentVariable("GERENTALL_CONFIG") is { Length: > 0 } pastaDaConfiguracao
+    && File.Exists(Path.Combine(pastaDaConfiguracao, "api.json")))
+    builder.Configuration.AddJsonFile(Path.Combine(pastaDaConfiguracao, "api.json"), optional: false, reloadOnChange: false);
+
 // A conexão NÃO fica no appsettings.json (teria a senha dentro do Git).
 // Desenvolvimento: dotnet user-secrets (veja o README). Docker: variável ConnectionStrings__Default.
 var connectionString = builder.Configuration.GetConnectionString("Default")
