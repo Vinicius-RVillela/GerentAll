@@ -423,9 +423,10 @@ String dinheiro(double valor) {
 }
 
 /// 12.5 vira "12,5"; 10.0 vira "10".
-String numeroBr(double valor, {int casas = 2}) {
+String numeroBr(double valor, {int casas = 2, bool fixo = false}) {
   var texto = valor.toStringAsFixed(casas);
-  if (texto.contains('.')) texto = texto.replaceFirst(RegExp(r'\.?0+$'), '');
+  // fixo: dinheiro ("6,50"), sem cortar os zeros dos centavos.
+  if (!fixo && texto.contains('.')) texto = texto.replaceFirst(RegExp(r'\.?0+$'), '');
   return texto.replaceAll('.', ',');
 }
 

@@ -17,7 +17,7 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
     AuditoriaService auditoria, OpcoesDoPdv pdv) : ControllerBase
 {
     /// <summary>VersaoMinimaDoPdv (RN-6.4): o PDV mais antigo que ela não abre caixa. null = sem mínimo.</summary>
-    public record VersaoDto(string Versao, string Ambiente, string? VersaoMinimaDoPdv = null);
+    public record VersaoDto(string Versao, string Ambiente, string? VersaoMinimaDoPdv = null, string Sistema = "Linux");
 
     /// <summary>
     /// O que vai no QR code para o celular conectar: endereços https e a
@@ -34,7 +34,9 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
 
     [HttpGet("versao")]
     public VersaoDto Versao() => new(VersaoDaApi(), ambiente.EnvironmentName,
-        string.IsNullOrWhiteSpace(pdv.VersaoMinima) ? null : pdv.VersaoMinima);
+        string.IsNullOrWhiteSpace(pdv.VersaoMinima) ? null : pdv.VersaoMinima,
+        // No Windows não há reserva nem contingência: as telas avisam em vez de oferecer o que não funciona.
+        OperatingSystem.IsWindows() ? "Windows" : "Linux");
 
     /// <summary>
     /// A versão vem do &lt;Version&gt; do .csproj. O "+hash" que o build

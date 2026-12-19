@@ -208,7 +208,7 @@ class _ConfiguracaoDoPdvDialogoState extends State<ConfiguracaoDoPdvDialogo> {
                 if (mounted) setState(() => _resultadoPrincipal = r);
               }),
               const SizedBox(height: 10),
-              endereco('urlReserva', 'API reserva (opcional)', _reserva, _resultadoReserva, () async {
+              endereco('urlReserva', 'API reserva (opcional, só com servidor Linux)', _reserva, _resultadoReserva, () async {
                 if (_reserva.text.trim().isEmpty) return setState(() => _resultadoReserva = 'Sem API reserva.');
                 final r = await _testar(_reserva.text);
                 if (mounted) setState(() => _resultadoReserva = r);

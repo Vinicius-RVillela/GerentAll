@@ -355,7 +355,7 @@ class _Movimentar extends StatefulWidget {
 class _MovimentarState extends State<_Movimentar> {
   final _quantidade = TextEditingController();
   late final _custo = TextEditingController(
-      text: widget.saldo.precoCusto > 0 ? numeroBr(widget.saldo.precoCusto) : '');
+      text: widget.saldo.precoCusto > 0 ? numeroBr(widget.saldo.precoCusto, fixo: true) : '');
   final _lote = TextEditingController();
   final _motivo = TextEditingController();
   DateTime? _validade;

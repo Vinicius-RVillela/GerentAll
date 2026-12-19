@@ -65,6 +65,7 @@ class _ContingenciaTelaState extends State<ContingenciaTela> {
   List<PendenciaDaConferencia> _pendencias = [];
   bool _soAbertas = true;
   bool _carregando = true;
+  bool _apiNoWindows = false;
   String? _erro;
 
   bool _ocupado = false;
@@ -85,6 +86,11 @@ class _ContingenciaTelaState extends State<ContingenciaTela> {
       _erro = null;
     });
     try {
+      try {
+        _apiNoWindows = (await widget.api.versaoDaApi()).sistema == 'Windows';
+      } on Object {
+        // Sem a versão a tela funciona como sempre.
+      }
       final (situacao, pendencias) = await (
         widget.api.situacaoDaContingencia(),
         widget.api.listarPendencias(abertas: _soAbertas),
@@ -218,7 +224,14 @@ class _ContingenciaTelaState extends State<ContingenciaTela> {
               ),
             ),
           ]),
-          if (_admin) ...[
+          if (_apiNoWindows)
+            const Padding(
+              key: Key('contingenciaSoNoLinux'),
+              padding: EdgeInsets.only(top: 10),
+              child: Text('A API deste computador roda no Windows, onde não há API reserva nem contingência. '
+                  'Isso só existe no servidor Linux.'),
+            ),
+          if (_admin && !_apiNoWindows) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 12, runSpacing: 10, children: [
               Tooltip(

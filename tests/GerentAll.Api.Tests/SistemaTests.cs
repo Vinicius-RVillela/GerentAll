@@ -24,5 +24,6 @@ public class SistemaTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal("2.5.0", versao?.Versao);
         Assert.Equal("Testing", versao?.Ambiente);
+        Assert.Equal(OperatingSystem.IsWindows() ? "Windows" : "Linux", versao?.Sistema);
     }
 }

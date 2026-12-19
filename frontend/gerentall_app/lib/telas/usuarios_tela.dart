@@ -340,7 +340,7 @@ class _UsuarioDialogoState extends State<_UsuarioDialogo> {
                   key: const Key('codigoCriado'),
                   style: Theme.of(c).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 8)),
               const SizedBox(height: 10),
-              const Text('Passe este código para o operador. Ele entra pelo botão PDV da tela de login.',
+              const Text('Passe este código para o operador. Ele entra no programa GerentAll PDV, digitando este código.',
                   textAlign: TextAlign.center),
             ]),
             actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi'))],
@@ -394,7 +394,7 @@ class _UsuarioDialogoState extends State<_UsuarioDialogo> {
               Text(
                 _novo
                     ? 'O Operador não tem e-mail nem senha: ganha o próximo código do PDV (0001, 0002...) '
-                        'e entra só no caixa, pelo botão PDV da tela de login.'
+                        'e entra só no caixa, no programa GerentAll PDV, com o código.'
                     : 'Código do PDV: ${widget.usuario!.codigoPdv ?? '-'}',
                 key: const Key('avisoOperador'),
                 style: TextStyle(color: cores.textoSuave, fontSize: 12.5),

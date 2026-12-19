@@ -265,7 +265,7 @@ class _DetalheDaContaAReceberState extends State<_DetalheDaContaAReceber> {
       if (!mounted) return;
       setState(() {
         _conta = c;
-        _valor.text = c.saldo > 0 ? numeroBr(c.saldo) : '';
+        _valor.text = c.saldo > 0 ? numeroBr(c.saldo, fixo: true) : '';
       });
       await _simular();
     } on ApiException catch (e) {

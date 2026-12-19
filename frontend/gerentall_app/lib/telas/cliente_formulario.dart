@@ -297,7 +297,7 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                _Secao('Endereço'),
+                _Secao('Endereço (todos os campos, menos o complemento, são obrigatórios)'),
                 Row(
                   children: [
                     SizedBox(
@@ -505,7 +505,7 @@ class _CodigoCriado extends StatelessWidget {
         children: [
           Icon(Icons.check_circle_outline, size: 44, color: Paleta.destaque),
           const SizedBox(height: 8),
-          Text('${cliente.nome} cadastrado', style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          Text('Cliente cadastrado: ${cliente.nome}', style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text('Código do cliente, para achar no caixa:', style: TextStyle(color: cores.textoSuave)),
           const SizedBox(height: 12),

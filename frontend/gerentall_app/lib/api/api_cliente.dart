@@ -210,12 +210,14 @@ class ApiCliente {
   // -------------------------------------------------------------- sistema
 
   /// Versão e ambiente da API (exige login).
-  Future<({String versao, String ambiente})> versaoDaApi() async {
+  Future<({String versao, String ambiente, String sistema})> versaoDaApi() async {
     final json =
         await _enviar('GET', '/api/sistema/versao') as Map<String, dynamic>;
     return (
       versao: json['versao'] as String,
       ambiente: json['ambiente'] as String,
+      // API antiga não manda: era sempre Linux.
+      sistema: json['sistema'] as String? ?? 'Linux',
     );
   }
 
