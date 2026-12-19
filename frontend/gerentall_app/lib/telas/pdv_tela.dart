@@ -555,7 +555,8 @@ class _PdvTelaState extends State<PdvTela> {
   Future<void> _cancelarVenda() async {
     if (_carrinho.vazio && _carrinho.cliente == null) return _avisar('Não há venda em andamento.', _Aviso.info);
     final sim = await _confirmar('Cancelar a venda inteira?',
-        'Os ${_carrinho.itens.length} itens saem e o caixa fica livre. Nada sai do estoque.', Icons.delete_sweep_outlined);
+        '${_carrinho.itens.length == 1 ? 'O item sai' : 'Os ${_carrinho.itens.length} itens saem'} e o caixa fica livre. Nada sai do estoque.',
+        Icons.delete_sweep_outlined);
     if (!sim || !mounted) return;
     setState(() {
       _carrinho.limpar();
@@ -608,7 +609,9 @@ class _PdvTelaState extends State<PdvTela> {
       _carrinho.limpar();
       _escolhido = null;
     });
-    _avisar('Venda nº ${venda.numero} concluída · troco ${dinheiro(venda.troco)} · Ctrl+R imprime o cupom',
+    // Sem troco (cartão, Pix, fiado) a frase não fala de troco.
+    _avisar(
+        'Venda nº ${venda.numero} concluída${venda.troco > 0 ? ' · troco ${dinheiro(venda.troco)}' : ''} · Ctrl+R imprime o cupom',
         _Aviso.sucesso);
     _atualizarCaixa();
     await _perguntarCliente();

@@ -689,6 +689,17 @@ class BuscaDeProdutoDialogo extends StatefulWidget {
 
 class _BuscaDeProdutoDialogoState extends State<BuscaDeProdutoDialogo> {
   final _busca = TextEditingController();
+  final _foco = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // No Windows o foco do diálogo às vezes fica na moldura: pede de novo quando a janela termina de aparecer.
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (mounted && !_foco.hasFocus) _foco.requestFocus();
+    });
+  }
+
   Timer? _espera;
   List<ProdutoDoPdv> _achados = const [];
   int _escolhido = 0;
@@ -700,6 +711,7 @@ class _BuscaDeProdutoDialogoState extends State<BuscaDeProdutoDialogo> {
   void dispose() {
     _espera?.cancel();
     _busca.dispose();
+    _foco.dispose();
     super.dispose();
   }
 
@@ -774,6 +786,7 @@ class _BuscaDeProdutoDialogoState extends State<BuscaDeProdutoDialogo> {
             TextField(
               key: const Key('buscaDeProduto'),
               controller: _busca,
+              focusNode: _foco,
               autofocus: true,
               onChanged: _aoDigitar,
               onEditingComplete: () {},
@@ -1501,6 +1514,8 @@ class _FecharCaixaDialogoState extends State<FecharCaixaDialogo> {
               for (final f in FormaDePagamento.values)
                 if (resumo.porForma[f] case final v?) _LinhaDeValor('  ${f.rotulo}', dinheiro(v)),
               const Divider(height: 24),
+              if (resumo.recebimentosEmDinheiro > 0)
+                _LinhaDeValor('Fiado recebido em dinheiro', dinheiro(resumo.recebimentosEmDinheiro)),
               if (resumo.totalSuprimentos > 0) _LinhaDeValor('Suprimentos (entrou)', dinheiro(resumo.totalSuprimentos)),
               if (resumo.totalSangrias > 0) _LinhaDeValor('Sangrias (saiu)', '- ${dinheiro(resumo.totalSangrias)}'),
               _LinhaDeValor('Dinheiro esperado na gaveta', dinheiro(resumo.dinheiroEsperado)),
@@ -1747,6 +1762,9 @@ class _RelatorioDoTurnoDialogoState extends State<RelatorioDoTurnoDialogo> {
                 for (final f in FormaDePagamento.values)
                   if (r.porForma[f] case final v?)
                     Text('${f.rotulo}: ${dinheiro(v)}', style: numeros?.copyWith(color: cores.textoSuave)),
+                if (r.recebimentosEmDinheiro > 0)
+                  Text('Fiado recebido: ${dinheiro(r.recebimentosEmDinheiro)}',
+                      key: const Key('fiadoRecebidoDoTurno'), style: numeros?.copyWith(color: cores.textoSuave)),
                 if (r.totalSuprimentos > 0)
                   Text('Suprimentos: ${dinheiro(r.totalSuprimentos)}',
                       key: const Key('suprimentosDoTurno'), style: numeros?.copyWith(color: cores.textoSuave)),

@@ -572,7 +572,7 @@ class _FormularioDeContaState extends State<FormularioDeConta> {
     text: _c?.descricao ?? (_pedido == null ? '' : 'Pedido nº ${_pedido.numero} – ${_pedido.fornecedorNome}'),
   );
   late final _valor = TextEditingController(
-    text: _c != null ? numeroBr(_c!.valor) : (_pedido == null ? '' : numeroBr(_pedido.valorEstimado)),
+    text: _c != null ? numeroBr(_c!.valor, fixo: true) : (_pedido == null ? '' : numeroBr(_pedido.valorEstimado, fixo: true)),
   );
   late final _parcela = TextEditingController(text: _c?.parcela ?? '');
   late final _codigo = TextEditingController(text: _c?.codigoPagamento ?? '');
@@ -850,7 +850,7 @@ class PagamentoDialogo extends StatefulWidget {
 }
 
 class _PagamentoDialogoState extends State<PagamentoDialogo> {
-  late final _valor = TextEditingController(text: numeroBr(widget.conta.saldo));
+  late final _valor = TextEditingController(text: numeroBr(widget.conta.saldo, fixo: true));
   final _juros = TextEditingController();
   final _observacao = TextEditingController();
   DateTime _dia = _hoje();

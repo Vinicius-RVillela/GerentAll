@@ -157,7 +157,8 @@ void main() {
 
       await tester.tap(find.byKey(const Key('salvarCliente')));
       await tester.pumpAndSettle();
-      expect(_texto(tester, 'erroCliente'), 'Digite o nome do cliente.');
+      expect(_texto(tester, 'erroCliente'),
+          'Falta preencher: o nome, o CEP, a rua, o número (sem número, use S/N), o bairro, a cidade, a UF.');
 
       await tester.enterText(find.byKey(const Key('nomeCliente')), 'Ana Lima');
       await tester.enterText(find.byKey(const Key('cpfCliente')), '529.982.247-25');

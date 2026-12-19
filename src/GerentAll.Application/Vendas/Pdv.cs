@@ -75,7 +75,9 @@ public record FechamentoDeCaixaDto(
     decimal Descontos = 0m,
     string? Justificativa = null,
     // O relatório em 40 colunas, linha a linha, para a impressora do cupom.
-    List<string>? Impressao = null);
+    List<string>? Impressao = null,
+    // Fiado que os clientes pagaram em dinheiro neste turno (entra no esperado).
+    decimal RecebimentosEmDinheiro = 0m);
 
 /// <summary>
 /// A 2ª via do fechamento: a fotografia gravada ao fechar, o hash dela e se ainda
@@ -201,7 +203,8 @@ public record RelatorioDoTurnoDto(
     decimal TotalSangrias = 0m,
     List<SangriaDto>? Sangrias = null,
     decimal TotalSuprimentos = 0m,
-    List<SuprimentoDto>? Suprimentos = null);
+    List<SuprimentoDto>? Suprimentos = null,
+    decimal RecebimentosEmDinheiro = 0m);
 
 /// <summary>O que entrou num turno do caixa (só vendas finalizadas).</summary>
 /// <summary>RecebimentosEmDinheiro: o fiado que os clientes pagaram na gaveta neste turno (entra no dinheiro esperado).</summary>
@@ -287,7 +290,7 @@ public interface IPdvRepositorio
 
 public static class Pdv
 {
-    /// <summary>Dinheiro físico esperado na gaveta: abertura + vendas em dinheiro (sem troco) + suprimentos - sangrias.</summary>
+    /// <summary>Dinheiro físico esperado na gaveta: abertura + vendas em dinheiro (sem troco) + fiado recebido em dinheiro + suprimentos - sangrias.</summary>
     public static decimal DinheiroDisponivel(SessaoDeCaixa sessao, ResumoDaSessao resumo, decimal totalSangrias,
         decimal totalSuprimentos = 0m) =>
         sessao.ValorAbertura + resumo.LiquidoPorForma.GetValueOrDefault(FormaDePagamento.Dinheiro)

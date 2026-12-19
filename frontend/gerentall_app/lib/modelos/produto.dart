@@ -423,10 +423,16 @@ String dinheiro(double valor) {
 }
 
 /// 12.5 vira "12,5"; 10.0 vira "10".
-String numeroBr(double valor, {int casas = 2, bool fixo = false}) {
+String numeroBr(double valor, {int casas = 2, bool fixo = false, int casasMinimas = 0}) {
   var texto = valor.toStringAsFixed(casas);
   // fixo: dinheiro ("6,50"), sem cortar os zeros dos centavos.
   if (!fixo && texto.contains('.')) texto = texto.replaceFirst(RegExp(r'\.?0+$'), '');
+  // casasMinimas: preço com até 4 casas, mas nunca menos que os centavos ("6,50", "6,1234").
+  if (casasMinimas > 0) {
+    final ponto = texto.indexOf('.');
+    final atuais = ponto < 0 ? 0 : texto.length - ponto - 1;
+    if (atuais < casasMinimas) texto = (ponto < 0 ? '$texto.' : texto) + '0' * (casasMinimas - atuais);
+  }
   return texto.replaceAll('.', ',');
 }
 

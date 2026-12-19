@@ -126,15 +126,22 @@ class _BancoDeDadosDialogoState extends State<BancoDeDadosDialogo> {
           _erro = 'Não deu para iniciar o restaurador: ${e.message}';
         });
       }
+    } on Exception catch (e) {
+      // Qualquer outro erro (resposta que o programa não entendeu, rede) também aparece, em vez de a tela ficar calada.
+      if (mounted) setState(() => _erro = 'Não deu para concluir: $e');
     } finally {
       if (mounted) setState(() => _ocupado = null);
     }
   }
 
   Future<void> _fazerBackup() => _fazer('Fazendo o backup. Pode levar alguns segundos…', () async {
-    final b = await widget.api.fazerBackup();
-    await _carregar();
-    return 'Backup feito: ${_quando(b.criadoEm)} (${_tamanho(b.tamanho)}).';
+    try {
+      final b = await widget.api.fazerBackup();
+      return 'Backup feito: ${_quando(b.criadoEm)} (${_tamanho(b.tamanho)}).';
+    } finally {
+      // O backup pode ter saído mesmo quando a resposta deu problema: a lista sempre se atualiza.
+      await _carregar();
+    }
   });
 
   Future<void> _verificar() => _fazer('Conferindo as tabelas e os arquivos de backup…', () async {

@@ -248,7 +248,8 @@ public class PdvService(
                 atual.ValorAbertura, resumo.Vendas, resumo.Total,
                 resumo.LiquidoPorForma.OrderBy(p => p.Key).Select(p => new TotalPorFormaDto(p.Key, p.Value)).ToList(),
                 esperado, dados.ValorContado, dados.ValorContado - esperado, totalSangrias, totalSuprimentos,
-                await pdv.NomeDoUsuarioAsync(atual.AbertaPor, ct), descontos, atual.JustificativaDaDiferenca);
+                await pdv.NomeDoUsuarioAsync(atual.AbertaPor, ct), descontos, atual.JustificativaDaDiferenca,
+                RecebimentosEmDinheiro: resumo.RecebimentosEmDinheiro);
             fechamento = fechamento with { Impressao = ImpressaoDoFechamento.Linhas(fechamento, relogio.LocalTimeZone) };
 
             // A fotografia grava junto com o fechamento: ou os dois ficam, ou nenhum (RN-4.8): é a mesma
@@ -308,7 +309,7 @@ public class PdvService(
             vendas.Sum(v => v.Desconto),
             resumo.LiquidoPorForma.OrderBy(p => p.Key).Select(p => new TotalPorFormaDto(p.Key, p.Value)).ToList(),
             Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias, totalSuprimentos), vendas, totalSangrias, sangrias,
-            totalSuprimentos, suprimentos);
+            totalSuprimentos, suprimentos, resumo.RecebimentosEmDinheiro);
     }
 
     /// <summary>Pelo código de barras (EAN-13) ou pelo código interno do produto (1, 2, 3...).</summary>

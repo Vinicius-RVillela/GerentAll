@@ -40,7 +40,15 @@ public record SessaoLida(
     decimal TotalSangrias,
     int Suprimentos,
     decimal TotalSuprimentos,
-    bool TemFotografia = false);
+    bool TemFotografia = false,
+    // Fiado que os clientes pagaram em dinheiro durante o turno (entra na gaveta; sem os estornados).
+    decimal RecebimentosEmDinheiro = 0m);
+
+/// <summary>Um recebimento de fiado que não foi estornado: dinheiro que entrou de verdade.</summary>
+public record RecebimentoLido(DateTime QuandoUtc, FormaDePagamento Forma, decimal Valor, long ContaNumero, string Cliente);
+
+/// <summary>Conta a receber com saldo, para a projeção.</summary>
+public record ContaAReceberEmAbertoLida(long Numero, string Cliente, DateOnly Vencimento, decimal Saldo);
 
 /// <summary>Leituras do banco para o resultado, o fluxo de caixa e o relatório dos operadores.</summary>
 public interface IResultadoRepositorio
@@ -60,6 +68,12 @@ public interface IResultadoRepositorio
     Task<List<PagamentoDeContaLido>> PagamentosDeContasAsync(DateOnly de, DateOnly ate, CancellationToken ct);
 
     Task<List<ContaEmAbertoLida>> ContasEmAbertoAsync(CancellationToken ct);
+
+    /// <summary>Fiado recebido entre as duas horas (UTC, fim exclusivo), sem os recebimentos estornados.</summary>
+    Task<List<RecebimentoLido>> RecebimentosAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct);
+
+    /// <summary>Contas a receber com saldo (abertas ou parciais).</summary>
+    Task<List<ContaAReceberEmAbertoLida>> ContasAReceberEmAbertoAsync(CancellationToken ct);
 
     /// <summary>Turnos abertos entre as duas horas (UTC, fim exclusivo).</summary>
     Task<List<SessaoLida>> SessoesAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct);
@@ -123,6 +137,10 @@ public enum TipoDoLancamento
     ContaPaga,
     ContaAPagar,
     ContaAtrasada,
+    /// <summary>Fiado recebido de cliente (dinheiro que entrou de verdade).</summary>
+    Recebimento,
+    /// <summary>Conta a receber ainda em aberto, pelo vencimento.</summary>
+    ContaAReceber,
 }
 
 public record LancamentoDoFluxoDto(DateOnly Dia, TipoDoLancamento Tipo, string Descricao, decimal Valor);

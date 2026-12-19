@@ -14,6 +14,9 @@ public class ResultadoRepositorioEmMemoria(PdvRepositorioEmMemoria pdv) : IResul
     public readonly List<DevolucaoLida> Devolucoes = [];
     public readonly List<PagamentoDeContaLido> Pagamentos = [];
     public readonly List<ContaEmAbertoLida> ContasEmAberto = [];
+    public readonly List<RecebimentoLido> Recebimentos = [];
+    public readonly List<ContaAReceberEmAbertoLida> ContasAReceberEmAberto = [];
+    public readonly Dictionary<Guid, decimal> RecebidoEmDinheiroPorTurno = [];
     public readonly Dictionary<Guid, string> Nomes = [];
 
     private IEnumerable<Venda> Finalizadas => pdv.Vendas.Where(v => v.Status == StatusDaVenda.Finalizada);
@@ -35,6 +38,12 @@ public class ResultadoRepositorioEmMemoria(PdvRepositorioEmMemoria pdv) : IResul
 
     public Task<List<ContaEmAbertoLida>> ContasEmAbertoAsync(CancellationToken ct) => Task.FromResult(ContasEmAberto.ToList());
 
+    public Task<List<RecebimentoLido>> RecebimentosAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct) =>
+        Task.FromResult(Recebimentos.Where(r => r.QuandoUtc >= deUtc && r.QuandoUtc < ateUtc).ToList());
+
+    public Task<List<ContaAReceberEmAbertoLida>> ContasAReceberEmAbertoAsync(CancellationToken ct) =>
+        Task.FromResult(ContasAReceberEmAberto.ToList());
+
     public Task<List<SessaoLida>> SessoesAsync(DateTime deUtc, DateTime ateUtc, CancellationToken ct) =>
         Task.FromResult(pdv.Sessoes.Where(s => s.AbertaEm >= deUtc && s.AbertaEm < ateUtc).Select(s =>
         {
@@ -42,7 +51,8 @@ public class ResultadoRepositorioEmMemoria(PdvRepositorioEmMemoria pdv) : IResul
             var suprimentos = pdv.Suprimentos.Where(x => x.SessaoDeCaixaId == s.Id).ToList();
             return new SessaoLida(s.Id, "Caixa 1", s.AbertaPor, s.AbertaEm, s.FechadaEm, s.ValorAbertura,
                 s.ValorFechamentoInformado, s.JustificativaDaDiferenca, sangrias.Count, sangrias.Sum(x => x.Valor),
-                suprimentos.Count, suprimentos.Sum(x => x.Valor), pdv.Fotografias.Any(f => f.SessaoDeCaixaId == s.Id));
+                suprimentos.Count, suprimentos.Sum(x => x.Valor), pdv.Fotografias.Any(f => f.SessaoDeCaixaId == s.Id),
+                RecebidoEmDinheiroPorTurno.GetValueOrDefault(s.Id));
         }).ToList());
 
     public Task<Dictionary<Guid, string>> NomesDosUsuariosAsync(IReadOnlyCollection<Guid> usuarios, CancellationToken ct) =>

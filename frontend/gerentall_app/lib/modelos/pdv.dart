@@ -100,6 +100,7 @@ class FechamentoDeCaixa {
     required this.diferenca,
     this.totalSangrias = 0,
     this.totalSuprimentos = 0,
+    this.recebimentosEmDinheiro = 0,
     this.impressao = const [],
   });
 
@@ -112,6 +113,9 @@ class FechamentoDeCaixa {
   final double diferenca;
   final double totalSangrias;
   final double totalSuprimentos;
+
+  /// O fiado que os clientes pagaram em dinheiro neste turno (entra no esperado).
+  final double recebimentosEmDinheiro;
 
   /// O relatório em 40 colunas, linha a linha, para a impressora do cupom (RN-4.8).
   final List<String> impressao;
@@ -129,6 +133,7 @@ class FechamentoDeCaixa {
     diferenca: (j['diferenca'] as num).toDouble(),
     totalSangrias: (j['totalSangrias'] as num?)?.toDouble() ?? 0,
     totalSuprimentos: (j['totalSuprimentos'] as num?)?.toDouble() ?? 0,
+    recebimentosEmDinheiro: (j['recebimentosEmDinheiro'] as num?)?.toDouble() ?? 0,
     impressao: (j['impressao'] as List<dynamic>? ?? const []).cast<String>(),
   );
 }
@@ -183,6 +188,7 @@ class RelatorioDoTurno {
     this.sangrias = const [],
     this.totalSuprimentos = 0,
     this.suprimentos = const [],
+    this.recebimentosEmDinheiro = 0,
   });
 
   final String caixa;
@@ -198,6 +204,7 @@ class RelatorioDoTurno {
   final List<SangriaDoCaixa> sangrias;
   final double totalSuprimentos;
   final List<SuprimentoDoCaixa> suprimentos;
+  final double recebimentosEmDinheiro;
 
   factory RelatorioDoTurno.fromJson(Map<String, dynamic> j) => RelatorioDoTurno(
     caixa: j['caixa'] as String,
@@ -222,6 +229,7 @@ class RelatorioDoTurno {
       for (final s in (j['suprimentos'] as List<dynamic>? ?? const []))
         MovimentoDaGaveta.fromJson(s as Map<String, dynamic>),
     ],
+    recebimentosEmDinheiro: (j['recebimentosEmDinheiro'] as num?)?.toDouble() ?? 0,
   );
 
   /// As linhas da planilha (CSV): o resumo, cada venda e o dinheiro que entrou e saiu da gaveta.

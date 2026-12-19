@@ -944,6 +944,10 @@ class ApiCliente {
       ContaAReceber.fromJson(await _enviar('POST', '/api/contas-a-receber/$id/recebimentos/$recebimentoId/estorno',
           corpo: {'motivo': motivo}) as Map<String, dynamic>);
 
+  /// Como está o fiado do cliente: limite, o que já deve e quanto ainda cabe.
+  Future<Map<String, dynamic>> creditoDoCliente(String clienteId) async =>
+      await _enviar('GET', '/api/contas-a-receber/credito/$clienteId') as Map<String, dynamic>;
+
   Future<ContaAReceber> lancarContaAReceber(
           {required String clienteId, required String descricao, required double valor, required DateTime vencimento}) async =>
       ContaAReceber.fromJson(await _enviar('POST', '/api/contas-a-receber',

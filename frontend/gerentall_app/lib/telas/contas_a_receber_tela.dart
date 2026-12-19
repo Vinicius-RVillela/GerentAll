@@ -315,30 +315,42 @@ class _DetalheDaContaAReceberState extends State<_DetalheDaContaAReceber> {
 
   Future<void> _estornar(Recebimento r) async {
     final motivo = TextEditingController();
-    final confirmou = await showDialog<bool>(
+    String? semMotivo;
+    // O motivo é conferido dentro da janela: vazio não fecha nada, só avisa ali mesmo.
+    final texto = await showDialog<String>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Estornar o recebimento'),
-        content: TextField(
-          key: const Key('motivoDoEstorno'),
-          controller: motivo,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Motivo (obrigatório)'),
-          onSubmitted: (_) => Navigator.pop(c, true),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Estornar')),
-        ],
-      ),
+      builder: (c) => StatefulBuilder(builder: (c, atualizar) {
+        void confirmar() {
+          final t = motivo.text.trim();
+          if (t.isEmpty) {
+            atualizar(() => semMotivo = 'Diga o motivo do estorno.');
+            return;
+          }
+          Navigator.pop(c, t);
+        }
+
+        return AlertDialog(
+          title: const Text('Estornar o recebimento'),
+          content: TextField(
+            key: const Key('motivoDoEstorno'),
+            controller: motivo,
+            autofocus: true,
+            decoration: InputDecoration(labelText: 'Motivo (obrigatório)', errorText: semMotivo),
+            onChanged: (_) {
+              if (semMotivo != null) atualizar(() => semMotivo = null);
+            },
+            onSubmitted: (_) => confirmar(),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Voltar')),
+            FilledButton(onPressed: confirmar, child: const Text('Estornar')),
+          ],
+        );
+      }),
     );
-    final texto = motivo.text.trim();
-    motivo.dispose();
-    if (confirmou != true || !mounted) return;
-    if (texto.isEmpty) {
-      setState(() => _erro = 'Diga o motivo do estorno.');
-      return;
-    }
+    // Sem dispose aqui: a janela ainda está saindo da tela e o campo usaria o controle já descartado.
+    if (texto == null || !mounted) return;
+    setState(() => _erro = null);
     try {
       await widget.api.estornarRecebimento(widget.id, r.id, texto);
       _mudou = true;
@@ -459,6 +471,9 @@ class _LancarContaAReceberState extends State<_LancarContaAReceber> {
   final _valor = TextEditingController();
   final _dias = TextEditingController(text: '30');
   String? _erro;
+  String? _aviso;
+  // O que o gerente já viu e confirmou passar do limite (cliente + valor).
+  String? _excessoConfirmado;
   bool _enviando = false;
 
   @override
@@ -480,9 +495,27 @@ class _LancarContaAReceberState extends State<_LancarContaAReceber> {
     setState(() {
       _enviando = true;
       _erro = null;
+      _aviso = null;
     });
     try {
       final Cliente cliente = await widget.api.buscarClientePorCodigo(_codigo.text.trim());
+      // O gerente pode passar do limite, mas tem que saber que está passando (no PDV o operador precisaria da senha dele).
+      final credito = await widget.api.creditoDoCliente(cliente.id);
+      final limite = (credito['limite'] as num?)?.toDouble() ?? 0;
+      final emAberto = (credito['emAberto'] as num?)?.toDouble() ?? 0;
+      final excesso = emAberto + valor - limite;
+      final chave = '${cliente.id}|$valor';
+      if (excesso > 0.004 && _excessoConfirmado != chave) {
+        if (mounted) {
+          setState(() {
+            _excessoConfirmado = chave;
+            _aviso = 'Isso passa o limite de ${cliente.nome} em ${dinheiro(excesso)} '
+                '(limite ${dinheiro(limite)}, já em aberto ${dinheiro(emAberto)}). '
+                'Aperte Lançar de novo para confirmar.';
+          });
+        }
+        return;
+      }
       final hoje = DateTime.now();
       final conta = await widget.api.lancarContaAReceber(
         clienteId: cliente.id,
@@ -524,6 +557,11 @@ class _LancarContaAReceberState extends State<_LancarContaAReceber> {
             decoration: const InputDecoration(labelText: 'Valor', prefixText: 'R\$ '),
           ),
           TextField(controller: _dias, decoration: const InputDecoration(labelText: 'Vence em quantos dias')),
+          if (_aviso != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_aviso!, key: const Key('avisoDeLimiteDaConta'), style: const TextStyle(color: Color(0xFFB45309))),
+            ),
           if (_erro != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -534,7 +572,7 @@ class _LancarContaAReceberState extends State<_LancarContaAReceber> {
     ),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
-      FilledButton(onPressed: _enviando ? null : _lancar, child: const Text('Lançar')),
+      FilledButton(key: const Key('lancarContaConfirmar'), onPressed: _enviando ? null : _lancar, child: const Text('Lançar')),
     ],
   );
 }

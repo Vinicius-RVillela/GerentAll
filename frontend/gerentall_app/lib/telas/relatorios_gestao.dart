@@ -627,8 +627,8 @@ class _CartaoDoOperador extends StatelessWidget {
                     child: Text(t.fechadaEm == null ? 'Aberto' : 'Fechou ${dataHoraBr(t.fechadaEm!)}',
                         style: TextStyle(color: cores.textoSuave))),
                 SizedBox(
-                  width: 130,
-                  child: Text(t.diferenca == null ? '' : 'Dif. ${dinheiro(t.diferenca!)}',
+                  width: 150,
+                  child: Text(t.diferenca == null ? '' : _faltouOuSobrou(t.diferenca!),
                       style: TextStyle(color: (t.diferenca ?? 0) < 0 ? erro : null, fontFeatures: _numeros)),
                 ),
                 if (t.acimaDaTolerancia) etiquetaDeRelatorio('Acima da tolerância', erro),
@@ -755,7 +755,7 @@ class _AbaFechamentosState extends State<AbaFechamentos>
           celulaDeRelatorio('OPERADOR', null, estilo: cab),
           celulaDeRelatorio('ABERTURA', 130, estilo: cab),
           celulaDeRelatorio('FECHAMENTO', 130, estilo: cab),
-          celulaDeRelatorio('DIFERENÇA', 110, direita: true, estilo: cab),
+          celulaDeRelatorio('DIFERENÇA', 150, direita: true, estilo: cab),
           const SizedBox(width: 150),
         ],
         linhas: [
@@ -765,7 +765,7 @@ class _AbaFechamentosState extends State<AbaFechamentos>
               celulaDeRelatorio(f.operador, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
               celulaDeRelatorio(dataHoraBr(f.abertaEm), 130),
               celulaDeRelatorio(dataHoraBr(f.fechadaEm), 130),
-              celulaDeRelatorio(dinheiro(f.diferenca), 110,
+              celulaDeRelatorio(_faltouOuSobrou(f.diferenca), 150,
                   direita: true,
                   estilo: TextStyle(
                       fontFeatures: _numeros,
@@ -869,4 +869,10 @@ class _SegundaViaDialogoState extends State<_SegundaViaDialogo> {
       ],
     );
   }
+}
+
+/// "Faltou R$ 1,00" / "Sobrou R$ 1,00": a diferença do caixa com o sentido dela (contado − esperado).
+String _faltouOuSobrou(double diferenca) {
+  if (diferenca == 0) return 'Bateu certinho';
+  return '${diferenca < 0 ? 'Faltou' : 'Sobrou'} ${dinheiro(diferenca.abs())}';
 }

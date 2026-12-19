@@ -48,6 +48,14 @@ class _ApiFalsa {
         return _json(conta);
       case ('GET', '/api/contas-a-receber/r1/simulacao'):
         return _json({'valorPrincipal': 200.0, 'diasDeAtraso': 15, 'multa': 4.0, 'juros': 1.0, 'total': 205.0});
+      case ('GET', '/api/clientes/codigo/K7QM'):
+        return _json({'id': 'k1', 'codigo': 'K7QM', 'nome': 'Maria'});
+      case ('GET', '/api/contas-a-receber/credito/k1'):
+        return _json({'limite': 500.0, 'emAberto': 450.0, 'disponivel': 50.0});
+      case ('POST', '/api/contas-a-receber'):
+        return _json(_conta());
+      case ('POST', '/api/contas-a-receber/r1/recebimentos/b1/estorno'):
+        return _json(_conta());
       case ('POST', '/api/contas-a-receber/r1/recebimentos'):
         conta = _conta(pago: (corpo!['valor'] as num).toDouble(), recebimentos: [
           {
@@ -130,5 +138,62 @@ void main() {
     });
     expect(sem.fiadoDisponivel, isNull);
     expect(sem.motivoSemFiado, contains('fiado liberado'));
+  });
+
+  testWidgets('conta manual acima do limite avisa o excesso e só lança na segunda vez', (tester) async {
+    final falsa = _ApiFalsa();
+    await _montar(tester, ContasAReceberTela(api: falsa.api));
+
+    await tester.tap(find.byKey(const Key('lancarContaAReceber')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('codigoDoClienteConta')), 'K7QM');
+    await tester.enterText(find.byKey(const Key('descricaoDaContaAReceber')), 'Entrega a prazo');
+    await tester.enterText(find.byKey(const Key('valorDaContaAReceber')), '100');
+
+    await tester.tap(find.byKey(const Key('lancarContaConfirmar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('avisoDeLimiteDaConta')), findsOneWidget);
+    expect(find.textContaining('passa o limite de Maria em R\$ 50,00'), findsOneWidget);
+    expect(falsa.pedidos.where((p) => p.metodo == 'POST'), isEmpty);
+
+    await tester.tap(find.byKey(const Key('lancarContaConfirmar')));
+    await tester.pumpAndSettle();
+    expect(falsa.pedidos.where((p) => p.metodo == 'POST' && p.url.path == '/api/contas-a-receber'), hasLength(1));
+  });
+
+  testWidgets('estorno sem motivo avisa dentro da janela do estorno e não envia nada', (tester) async {
+    final falsa = _ApiFalsa()
+      ..conta = _conta(pago: 100, recebimentos: [
+        {
+          'id': 'b1',
+          'valorPrincipal': 100.0,
+          'multa': 0.0,
+          'juros': 0.0,
+          'desconto': 0.0,
+          'totalCobrado': 100.0,
+          'forma': 'Pix',
+          'recebidoEm': '2026-12-16T12:00:00Z',
+          'estornado': false,
+          'estornadoEm': null,
+          'motivoDoEstorno': null,
+        },
+      ]);
+    await _montar(tester, ContasAReceberTela(api: falsa.api));
+    await tester.tap(find.byKey(const Key('contaAReceber-7')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, 'Estornar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Estornar'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('motivoDoEstorno')), findsOneWidget);
+    expect(find.text('Diga o motivo do estorno.'), findsOneWidget);
+    expect(falsa.pedidos.where((p) => p.url.path.endsWith('/estorno')), isEmpty);
+
+    await tester.enterText(find.byKey(const Key('motivoDoEstorno')), 'Valor errado');
+    await tester.tap(find.widgetWithText(FilledButton, 'Estornar'));
+    await tester.pumpAndSettle();
+    expect(falsa.pedidos.where((p) => p.url.path.endsWith('/estorno')), hasLength(1));
   });
 }

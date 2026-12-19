@@ -331,7 +331,7 @@ void main() {
       tester.widget<TextField>(find.byKey(const Key('descricaoConta'))).controller!.text,
       'Pedido nº 12 – Distribuidora',
     );
-    expect(tester.widget<TextField>(find.byKey(const Key('valorConta'))).controller!.text, '83,4');
+    expect(tester.widget<TextField>(find.byKey(const Key('valorConta'))).controller!.text, '83,40');
     // Conta de pedido não escolhe nota: ela vem na importação.
     expect(find.byWidgetPredicate((w) => '${w.key}'.contains('notaConta-')), findsNothing);
 

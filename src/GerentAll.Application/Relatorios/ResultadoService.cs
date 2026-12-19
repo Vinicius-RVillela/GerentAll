@@ -149,12 +149,24 @@ public class ResultadoService(
             var diaDaVenda = relogio.DiaDaLoja(venda.FinalizadaEm ?? venda.IniciadaEm);
             foreach (var p in venda.Pagamentos)
             {
+                // Fiado não é dinheiro que entrou: só entra no fluxo quando o cliente paga (abaixo).
+                if (p.Forma == FormaDePagamento.Fiado)
+                    continue;
                 var condicao = tabela[p.Forma];
                 var recebido = p.Valor - p.Troco;
                 entradas.Add(new LancamentoDoFluxoDto(diaDaVenda.AddDays(condicao.PrazoDias),
                     condicao.PrazoDias == 0 ? TipoDoLancamento.Venda : TipoDoLancamento.Repasse,
                     $"{Pdv.NomeDaForma(p.Forma)} da venda nº {venda.Numero}", recebido - condicao.Taxa(recebido)));
             }
+        }
+
+        // O fiado que os clientes pagaram: entra pela forma de recebimento, com a taxa e o prazo dela.
+        foreach (var r in await repositorio.RecebimentosAsync(relogio.InicioEmUtc(desde), relogio.InicioEmUtc(hoje.AddDays(1)), ct))
+        {
+            var condicao = tabela[r.Forma];
+            entradas.Add(new LancamentoDoFluxoDto(relogio.DiaDaLoja(r.QuandoUtc).AddDays(condicao.PrazoDias),
+                condicao.PrazoDias == 0 ? TipoDoLancamento.Recebimento : TipoDoLancamento.Repasse,
+                $"Fiado de {r.Cliente} (conta nº {r.ContaNumero}) em {Pdv.NomeDaForma(r.Forma)}", r.Valor - condicao.Taxa(r.Valor)));
         }
 
         // Realizado ------------------------------------------------------
@@ -173,6 +185,12 @@ public class ResultadoService(
         var amanha = hoje.AddDays(1);
         var ultimo = hoje.AddDays(dias);
         var futuras = entradas.Where(e => e.Dia >= amanha && e.Dia <= ultimo).ToList();
+        // O fiado em aberto entra pelo vencimento. O que já venceu fica de fora: cobrar atrasado é incerto e
+        // contar tudo no primeiro dia esconderia um dia negativo (ele aparece no resumo de Contas a receber).
+        foreach (var c in (await repositorio.ContasAReceberEmAbertoAsync(ct)).OrderBy(c => c.Vencimento))
+            if (c.Vencimento >= hoje && c.Vencimento <= ultimo)
+                futuras.Add(new LancamentoDoFluxoDto(c.Vencimento < amanha ? amanha : c.Vencimento,
+                    TipoDoLancamento.ContaAReceber, $"Fiado de {c.Cliente} (conta nº {c.Numero})", c.Saldo));
         var atrasadas = new List<LancamentoDoFluxoDto>();
         var aPagar = new List<LancamentoDoFluxoDto>();
         foreach (var c in (await repositorio.ContasEmAbertoAsync(ct)).OrderBy(c => c.Vencimento))
@@ -303,7 +321,8 @@ public class ResultadoService(
         {
             var dinheiro = vendas.SelectMany(v => v.Pagamentos).Where(p => p.Forma == FormaDePagamento.Dinheiro)
                 .Sum(p => p.Valor - p.Troco);
-            esperado = s.ValorAbertura + dinheiro + s.TotalSuprimentos - s.TotalSangrias;
+            // A mesma conta do PDV (Pdv.DinheiroDisponivel): inclui o fiado recebido em dinheiro no turno.
+            esperado = s.ValorAbertura + dinheiro + s.RecebimentosEmDinheiro + s.TotalSuprimentos - s.TotalSangrias;
             diferenca = contado - esperado;
         }
         return new SessaoDoOperadorDto(s.Id, s.Caixa, s.AbertaEmUtc, s.FechadaEmUtc, esperado, s.ValorContado, diferenca,

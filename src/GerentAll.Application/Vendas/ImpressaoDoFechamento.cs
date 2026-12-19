@@ -34,6 +34,8 @@ public static class ImpressaoDoFechamento
         linhas.Add(Valor("  Abertura", f.ValorAbertura));
         linhas.Add(Valor("  Vendas em dinheiro",
             f.PorForma.Where(p => p.Forma == Domain.Vendas.FormaDePagamento.Dinheiro).Sum(p => p.Valor)));
+        if (f.RecebimentosEmDinheiro != 0)
+            linhas.Add(Valor("  Fiado recebido", f.RecebimentosEmDinheiro));
         if (f.TotalSuprimentos != 0)
             linhas.Add(Valor("  Suprimentos", f.TotalSuprimentos));
         if (f.TotalSangrias != 0)

@@ -507,7 +507,7 @@ class _EditorDePedidoState extends State<EditorDePedido> {
     for (final l in _linhas) {
       final item = noPedido[l.produtoId];
       _quantidades[l.produtoId] = TextEditingController(text: item == null ? '' : numeroBr(item.quantidade, casas: 3));
-      _precos[l.produtoId] = TextEditingController(text: numeroBr(item?.precoEstimado ?? l.precoReferencia, casas: 4));
+      _precos[l.produtoId] = TextEditingController(text: numeroBr(item?.precoEstimado ?? l.precoReferencia, casas: 4, casasMinimas: 2));
     }
   }
 

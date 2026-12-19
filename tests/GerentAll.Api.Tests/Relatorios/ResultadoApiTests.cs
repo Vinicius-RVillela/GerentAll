@@ -217,6 +217,54 @@ public class ResultadoApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Fluxo_conta_o_fiado_recebido_e_projeta_o_fiado_em_aberto()
+    {
+        await DiaDeVendas();
+        var dia = new DateTime(2026, 12, 3, 16, 0, 0, DateTimeKind.Utc);
+        _leituras.Recebimentos.Add(new RecebimentoLido(dia, FormaDePagamento.Dinheiro, 6m, 3, "Maria"));
+        _leituras.Recebimentos.Add(new RecebimentoLido(dia, FormaDePagamento.Pix, 10m, 3, "Maria"));
+        _leituras.ContasAReceberEmAberto.Add(new ContaAReceberEmAbertoLida(4, "Maria", new DateOnly(2026, 12, 20), 80m));
+        _leituras.ContasAReceberEmAberto.Add(new ContaAReceberEmAbertoLida(5, "Maria", new DateOnly(2027, 6, 1), 999m));
+        _leituras.ContasAReceberEmAberto.Add(new ContaAReceberEmAbertoLida(6, "Maria", new DateOnly(2026, 11, 1), 2000m));
+
+        var f = await Ok<FluxoDeCaixaDto>(_gestao.GetAsync(
+            "/api/relatorios/fluxo-de-caixa?de=2026-12-01&ate=2026-12-03&horizonte=30"));
+
+        // Entrou: o dinheiro da venda 1 (60) mais o fiado que a Maria pagou (6 + 10).
+        Assert.Equal(76m, f.Realizado.Entradas);
+        var conta = Assert.Single(f.Projetado.Lancamentos, l => l.Tipo == TipoDoLancamento.ContaAReceber);
+        Assert.Equal((new DateOnly(2026, 12, 20), 80m), (conta.Dia, conta.Valor));   // a de junho fica fora do horizonte e a vencida em novembro não entra
+    }
+
+    [Fact]
+    public void Impressao_do_fechamento_mostra_o_fiado_recebido_em_dinheiro()
+    {
+        var f = new FechamentoDeCaixaDto(Guid.NewGuid(), "Caixa 1", DateTime.UtcNow, DateTime.UtcNow, 100m, 1, 10m,
+            [new TotalPorFormaDto(FormaDePagamento.Dinheiro, 10m)], 106m, 105m, -1m, 30m, 20m, "Joana",
+            RecebimentosEmDinheiro: 6m);
+
+        var linhas = ImpressaoDoFechamento.Linhas(f, TimeZoneInfo.Utc);
+
+        Assert.Contains(linhas, l => l.Contains("Fiado recebido") && l.Contains("6,00"));
+    }
+
+    [Fact]
+    public async Task Relatorio_de_turnos_inclui_o_fiado_recebido_em_dinheiro_no_esperado()
+    {
+        await DiaDeVendas();
+        await Ok<FechamentoDeCaixaDto>(_caixa.PostAsJsonAsync("/api/pdv/caixa/fechar",
+            new FecharCaixaRequest(166m, "Fiado recebido")));
+        _leituras.RecebidoEmDinheiroPorTurno[_pdv.Sessoes.Single().Id] = 6m;
+
+        var r = await Ok<RelatorioDosOperadoresDto>(_gestao.GetAsync("/api/relatorios/operadores?periodo=Dia&data=2026-12-03"));
+
+        var turno = Assert.Single(Assert.Single(r.Operadores).Turnos);
+        Assert.Equal((166m, 0m), (turno.Esperado, turno.Diferenca));
+        var lista = await Ok<List<FechamentoDaListaDto>>(_gestao.GetAsync("/api/relatorios/fechamentos?de=2026-12-03&ate=2026-12-03"));
+        Assert.Equal(0m, Assert.Single(lista).Diferenca);
+    }
+
+    [Fact]
     public async Task Fluxo_recusa_realizado_no_futuro_e_horizonte_fora_da_lista()
     {
         Assert.Equal(HttpStatusCode.BadRequest,

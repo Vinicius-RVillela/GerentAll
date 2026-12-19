@@ -105,18 +105,19 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
   /// O que vai para a API, ou a mensagem do primeiro problema.
   ({Map<String, Object?>? dados, String? erro}) _montar() {
     String? vazio(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
-    if (vazio(_nome) == null) return (dados: null, erro: 'Digite o nome do cliente.');
+    // Diz de uma vez tudo o que falta, em vez de um erro por tentativa.
     final cep = _cep.text.replaceAll(RegExp(r'\D'), '');
+    final faltam = [
+      if (vazio(_nome) == null) 'o nome',
+      if (cep.isEmpty) 'o CEP',
+      if (vazio(_logradouro) == null) 'a rua',
+      if (vazio(_numero) == null) 'o número (sem número, use S/N)',
+      if (vazio(_bairro) == null) 'o bairro',
+      if (vazio(_municipio) == null) 'a cidade',
+      if (_uf == null) 'a UF',
+    ];
+    if (faltam.isNotEmpty) return (dados: null, erro: 'Falta preencher: ${faltam.join(', ')}.');
     if (cep.length != 8) return (dados: null, erro: 'O CEP precisa ter 8 números.');
-    for (final (campo, erro) in [
-      (_logradouro, 'Digite a rua do endereço.'),
-      (_numero, 'Digite o número do endereço (sem número, use S/N).'),
-      (_bairro, 'Digite o bairro.'),
-      (_municipio, 'Digite a cidade.'),
-    ]) {
-      if (vazio(campo) == null) return (dados: null, erro: erro);
-    }
-    if (_uf == null) return (dados: null, erro: 'Escolha a UF.');
     if (_bloqueado && vazio(_motivo) == null) return (dados: null, erro: 'Diga o motivo do bloqueio.');
     final desconto = _desconto ?? lerNumeroBr(_outroDesconto.text.trim().replaceAll('%', ''));
     if (desconto == null || desconto < 0 || desconto >= 100 || (_desconto == null && desconto == 0)) {
