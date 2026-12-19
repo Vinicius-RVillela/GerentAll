@@ -71,6 +71,36 @@ public class ContaAReceberService(
             abertas.Select(c => c.ClienteId).Distinct().Count());
     }
 
+    /// <summary>
+    /// Quem está devendo com a conta vencida, do que deve mais para o que deve menos, com o texto de cobrança pronto.
+    /// Só lê: o sistema não envia nada, a pessoa copia a mensagem e manda pelo meio que preferir.
+    /// </summary>
+    public async Task<CobrancaDoFiadoDto> CobrancaAsync(CancellationToken ct)
+    {
+        var hoje = relogio.Hoje();
+        var loja = await lojas.BuscarAsync(ct) ?? new Loja("Loja");
+        var vencidas = (await contas.EmAbertoAsync(ct)).Where(c => c.Vencida(hoje)).ToList();
+        var lista = new List<ClienteParaCobrancaDto>();
+        foreach (var grupo in vencidas.GroupBy(c => c.ClienteId))
+        {
+            var cliente = await clientes.BuscarAsync(grupo.Key, ct);
+            var itens = grupo.OrderBy(c => c.Vencimento).Select(c =>
+            {
+                var e = ContaAReceber.CalcularEncargos(c.Saldo, c.Vencimento, hoje, loja.MultaDeAtrasoPercentual,
+                    loja.JurosAoMesPercentual);
+                return new ContaParaCobrancaDto(c.Numero, c.Descricao, c.Vencimento, e.DiasDeAtraso, c.Saldo, e.Multa, e.Juros);
+            }).ToList();
+            var saldo = itens.Sum(i => i.Saldo);
+            var encargos = itens.Sum(i => i.Multa + i.Juros);
+            var nome = cliente?.Nome ?? "(cliente apagado)";
+            lista.Add(new ClienteParaCobrancaDto(grupo.Key, cliente?.Codigo.ToString() ?? "", nome, itens.Count,
+                itens.Max(i => i.DiasDeAtraso), saldo, encargos, saldo + encargos,
+                MensagemDeCobranca.Montar(loja.Nome, nome, itens, saldo + encargos), itens));
+        }
+        lista = lista.OrderByDescending(c => c.Total).ThenBy(c => c.Cliente, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return new CobrancaDoFiadoDto(lista.Count, lista.Sum(c => c.Total), lista);
+    }
+
     /// <summary>RN-3.17: lançamento manual, só do Gerente (a rota já exige).</summary>
     public async Task<ContaAReceberDto> LancarAsync(LancarContaAReceberRequest dados, Guid usuarioId, CancellationToken ct)
     {

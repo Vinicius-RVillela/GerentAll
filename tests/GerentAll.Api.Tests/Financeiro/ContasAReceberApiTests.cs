@@ -69,6 +69,35 @@ public class ContasAReceberApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Cobranca_lista_so_quem_esta_vencido_com_o_total_de_hoje_e_a_mensagem()
+    {
+        Fiado(diasDeAtraso: 15);          // 200 + multa 4,00 + juros 1,00
+        Fiado(diasDeAtraso: -5);          // ainda não venceu: fica de fora
+
+        var cobranca = (await _gestao.GetFromJsonAsync<CobrancaDoFiadoDto>("/api/contas-a-receber/cobranca"))!;
+
+        Assert.Equal((1, 205m), (cobranca.Clientes, cobranca.Total));
+        var maria = Assert.Single(cobranca.Lista);
+        Assert.Equal(("Maria", 1, 15, 200m, 5m), (maria.Cliente, maria.Contas, maria.MaiorAtraso, maria.Saldo, maria.Encargos));
+        Assert.StartsWith("Olá, Maria!", maria.Mensagem);
+        Assert.Contains("Conta nº", maria.Mensagem);
+        Assert.Contains("R$", maria.Mensagem);
+        Assert.Contains("205,00", maria.Mensagem);
+    }
+
+    [Fact]
+    public async Task Cobranca_sem_ninguem_vencido_vem_vazia_e_o_caixa_nao_ve()
+    {
+        Fiado(diasDeAtraso: -5);
+
+        var vazia = (await _gestao.GetFromJsonAsync<CobrancaDoFiadoDto>("/api/contas-a-receber/cobranca"))!;
+        Assert.Equal((0, 0m), (vazia.Clientes, vazia.Total));
+        Assert.Empty(vazia.Lista);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _caixa.GetAsync("/api/contas-a-receber/cobranca")).StatusCode);
+    }
+
+    [Fact]
     public async Task Credito_mostra_o_que_deve_e_o_que_ainda_cabe()
     {
         Fiado(diasDeAtraso: -10);   // ainda não venceu

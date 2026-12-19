@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../modelos/cliente.dart';
+import '../modelos/cobranca.dart';
 import '../modelos/atualizacao.dart';
 import '../modelos/conexao_celular.dart';
 import '../modelos/banco.dart';
@@ -930,6 +931,10 @@ class ApiCliente {
 
   Future<ResumoDeContasAReceber> resumoDeContasAReceber() async => ResumoDeContasAReceber.fromJson(
       await _enviar('GET', '/api/contas-a-receber/resumo') as Map<String, dynamic>);
+
+  /// Quem está com o fiado vencido, com o total de hoje e a mensagem de cobrança de cada um.
+  Future<CobrancaDoFiado> cobrancaDoFiado() async =>
+      CobrancaDoFiado.fromJson(await _enviar('GET', '/api/contas-a-receber/cobranca') as Map<String, dynamic>);
 
   Future<SimulacaoDeRecebimento> simularRecebimento(String id, double valor) async =>
       SimulacaoDeRecebimento.fromJson(await _enviar('GET', '/api/contas-a-receber/$id/simulacao',

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
 import 'package:gerentall_app/aparencia.dart';
@@ -48,6 +49,27 @@ class _ApiFalsa {
         return _json(conta);
       case ('GET', '/api/contas-a-receber/r1/simulacao'):
         return _json({'valorPrincipal': 200.0, 'diasDeAtraso': 15, 'multa': 4.0, 'juros': 1.0, 'total': 205.0});
+      case ('GET', '/api/contas-a-receber/cobranca'):
+        return _json({
+          'clientes': 1,
+          'total': 205.0,
+          'lista': [
+            {
+              'clienteId': 'k1',
+              'codigo': 'K7QM',
+              'cliente': 'Maria',
+              'contas': 1,
+              'maiorAtraso': 15,
+              'saldo': 200.0,
+              'encargos': 5.0,
+              'total': 205.0,
+              'mensagem': 'Olá, Maria! Aqui é da Loja do Zé.',
+              'itens': [
+                {'numero': 7, 'descricao': 'Venda nº 42', 'vencimento': '2026-12-01', 'diasDeAtraso': 15, 'saldo': 200.0, 'multa': 4.0, 'juros': 1.0},
+              ],
+            },
+          ],
+        });
       case ('GET', '/api/clientes/codigo/K7QM'):
         return _json({'id': 'k1', 'codigo': 'K7QM', 'nome': 'Maria'});
       case ('GET', '/api/contas-a-receber/credito/k1'):
@@ -195,5 +217,26 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Estornar'));
     await tester.pumpAndSettle();
     expect(falsa.pedidos.where((p) => p.url.path.endsWith('/estorno')), hasLength(1));
+  });
+
+  testWidgets('cobrança lista quem está vencido e copia a mensagem pronta', (tester) async {
+    final falsa = _ApiFalsa();
+    String? copiado;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copiado = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await _montar(tester, ContasAReceberTela(api: falsa.api));
+
+    await tester.tap(find.byKey(const Key('cobrarFiado')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 cliente(s) com fiado vencido'), findsOneWidget);
+    expect(find.text('Maria'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('copiarCobranca-k1')));
+    await tester.pumpAndSettle();
+    expect(copiado, 'Olá, Maria! Aqui é da Loja do Zé.');
+    expect(find.text('Copiada'), findsOneWidget);
   });
 }

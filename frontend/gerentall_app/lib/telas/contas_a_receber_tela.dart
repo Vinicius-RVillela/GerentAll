@@ -9,6 +9,7 @@ import '../modelos/fiscal.dart';
 import '../modelos/produto.dart';
 import '../tema.dart';
 import 'cabecalho_de_tela.dart';
+import 'cobranca_do_fiado.dart';
 
 /// Contas a receber: o fiado que os clientes devem. Recebe em partes, cobra multa e juros do atraso
 /// (o gerente pode dispensar) e estorna um recebimento errado no mesmo dia.
@@ -105,6 +106,13 @@ class _ContasAReceberTelaState extends State<ContasAReceberTela> {
             subtitulo: 'O fiado dos clientes: o que vence, o que já passou e o que foi pago.',
             acoes: [
               IconButton(tooltip: 'Atualizar', onPressed: _carregando ? null : _carregar, icon: const Icon(Icons.refresh)),
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                key: const Key('cobrarFiado'),
+                onPressed: () => showDialog<void>(context: context, builder: (_) => CobrancaDoFiadoDialogo(api: widget.api)),
+                icon: const Icon(Icons.campaign_outlined),
+                label: const Text('Cobrar vencidos'),
+              ),
               const SizedBox(width: 6),
               FilledButton.icon(
                 key: const Key('lancarContaAReceber'),

@@ -26,6 +26,10 @@ public class ContasAReceberController(ContaAReceberService servico, IUsuarioAtua
     [HttpGet("resumo")]
     public Task<ResumoDeContasAReceberDto> Resumo(CancellationToken ct) => servico.ResumoAsync(ct);
 
+    /// <summary>Quem está com fiado vencido, o total de hoje e o texto de cobrança de cada um (só leitura).</summary>
+    [HttpGet("cobranca")]
+    public Task<CobrancaDoFiadoDto> Cobranca(CancellationToken ct) => servico.CobrancaAsync(ct);
+
     /// <summary>O limite, o que o cliente deve e o que ainda cabe no fiado dele.</summary>
     [HttpGet("credito/{clienteId:guid}")]
     public Task<CreditoDoClienteDto> Credito(Guid clienteId, CancellationToken ct) => servico.CreditoAsync(clienteId, ct);
