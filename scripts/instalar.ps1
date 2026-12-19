@@ -403,7 +403,33 @@ if (-not $SemServico) {
             -LocalPort $PortaCelular -Profile Private -Program $exeApi | Out-Null
     }
 
-    Start-Service -Name $NomeServico
+    # O Windows às vezes recusa o Start-Service logo depois de parar o serviço e trocar o tipo de início
+    # (testado: Start-Service falhou e o sc.exe start logo depois funcionou). Tenta de novo, com espera.
+    function Ligar-Servico {
+        $script:erroAoLigar = ''
+        for ($t = 1; $t -le 4; $t++) {
+            try {
+                $svc = Get-Service -Name $NomeServico
+                if ($svc.Status -eq 'StopPending') { $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) }
+                if ((Get-Service -Name $NomeServico).Status -eq 'Stopped') { Start-Service -Name $NomeServico }
+            } catch { $script:erroAoLigar = $_.Exception.Message }
+            Start-Sleep -Seconds 3
+            if ((Get-Service -Name $NomeServico).Status -notin 'Running', 'StartPending') {
+                & sc.exe start $NomeServico | Out-Null
+                Start-Sleep -Seconds 3
+            }
+            if ((Get-Service -Name $NomeServico).Status -in 'Running', 'StartPending') { return $true }
+            Start-Sleep -Seconds (4 * $t)
+        }
+        return $false
+    }
+    $erroAoLigar = ''
+    $ligou = Ligar-Servico
+    if (-not $ligou) {
+        $texto = "O serviço $NomeServico não ligou depois de 4 tentativas. $erroAoLigar"
+        Aviso $texto
+        try { Write-EventLog -LogName Application -Source $NomeServico -EventId 1 -EntryType Error -Message $texto } catch { }
+    }
 
     # Menu Iniciar
     $menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\GerentAll'
@@ -421,7 +447,8 @@ if (-not $SemServico) {
 
     Passo 'Esperando a API responder'
     $pronta = $false
-    for ($i = 0; $i -lt 90; $i++) {
+    # Serviço que nem ligou não vai responder: vai direto para a volta da versão anterior.
+    for ($i = 0; $ligou -and $i -lt 90; $i++) {
         try {
             $r = Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:$Porta/health/ready" -TimeoutSec 3
             if ($r.Content.Trim() -eq 'Healthy') { $pronta = $true; break }
@@ -444,9 +471,9 @@ if (-not $SemServico) {
                 }
             }
             if (Test-Path (Join-Path $Base 'VERSAO.anterior')) { Move-Item (Join-Path $Base 'VERSAO.anterior') (Join-Path $Base 'VERSAO') -Force }
-            Start-Service -Name $NomeServico
             $voltou = $false
-            for ($i = 0; $i -lt 60; $i++) {
+            $religou = Ligar-Servico
+            for ($i = 0; $religou -and $i -lt 60; $i++) {
                 try {
                     $r = Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:$Porta/health/ready" -TimeoutSec 3
                     if ($r.Content.Trim() -eq 'Healthy') { $voltou = $true; break }
@@ -457,6 +484,7 @@ if (-not $SemServico) {
             if ($voltou) { Falha "a versão $Versao não subiu; a versão anterior voltou a funcionar.$banco Veja o motivo no Visualizador de Eventos (Aplicativo), fonte GerentAllApi." }
             Falha "a versão $Versao não subiu e a anterior também não respondeu.$banco Veja o Visualizador de Eventos (Aplicativo), fonte GerentAllApi."
         }
+        if (-not $ligou) { Falha "o serviço $NomeServico não ligou ($erroAoLigar). Num PowerShell de administrador, rode: sc.exe start $NomeServico  (e veja o Visualizador de Eventos, fonte GerentAllApi). Os arquivos e o banco já foram gravados." }
         Falha "a API não respondeu em 90 s. Veja o motivo no Visualizador de Eventos (Aplicativo), fonte GerentAllApi, ou rode: sc.exe query $NomeServico"
     }
 
