@@ -69,8 +69,7 @@ Backup
 O backup automático diário e o manual (GerentAll > Configurações > Banco de
 dados) ficam em C:\ProgramData\GerentAll\backups. Copie essa pasta para outro
 disco de vez em quando. Restaurar um backup pelo programa ainda não existe no
-Windows: peça ajuda (veja o ROTEIRO_DE_TESTE_WINDOWS.md, que vem junto com o zip na
-página da versão).
+Windows: peça ajuda (veja o ROTEIRO_DE_TESTE_WINDOWS.md, que vem dentro deste zip).
 
 Desinstalar
 -----------

@@ -30,6 +30,8 @@ Write-Host "== API $versaoApi"
 & dotnet publish (Join-Path $Raiz 'src\GerentAll.Api') -c Release -r win-x64 --self-contained true "-p:Version=$versaoApi" -o (Join-Path $z 'api') --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish falhou.' }
 Remove-Item (Join-Path $z 'api\certificados-icp-brasil') -Recurse -Force -ErrorAction SilentlyContinue
+# Só servem no Linux ou no IIS: restaurador.sh (bash) e web.config.
+foreach ($f in 'restaurador.sh', 'web.config') { Remove-Item (Join-Path $z "api\$f") -Force -ErrorAction SilentlyContinue }
 
 Push-Location (Join-Path $Raiz 'frontend\gerentall_app')
 try {
@@ -54,6 +56,7 @@ if (Test-Path $Certificados) { Copy-Item $Certificados (Join-Path $z 'certificad
 else { Write-Host "Aviso: sem os certificados da ICP-Brasil em $Certificados; o zip sai sem eles." }
 foreach ($f in 'instalar.ps1', 'desinstalar.ps1', 'INSTALAR.bat') { Copy-Item (Join-Path $Ferramentas $f) $z }
 Copy-Item (Join-Path $Raiz 'LICENSE'), (Join-Path $Raiz 'NOTICE') $z
+Copy-Item (Join-Path $Raiz 'docs\ROTEIRO_DE_TESTE_WINDOWS.md') $z
 (Get-Content (Join-Path $Ferramentas 'LEIA-ME-windows.txt') -Raw -Encoding UTF8).Replace('{VERSAO}', $rotulo) |
     Set-Content -Path (Join-Path $z 'LEIA-ME.txt') -Encoding UTF8
 Set-Content -Path (Join-Path $z 'VERSAO') -Value $rotulo -Encoding ASCII
