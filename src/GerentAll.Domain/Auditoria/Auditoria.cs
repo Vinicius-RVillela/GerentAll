@@ -75,6 +75,7 @@ public static class AcaoDaAuditoria
     public const string EncargosDispensados = "ENCARGOS_DISPENSADOS";
     public const string RecebimentoEstornado = "RECEBIMENTO_ESTORNADO";
     public const string CaixaCriado = "CAIXA_CRIADO";
+    public const string NfceTransmissao = "NFCE_TRANSMISSAO";
     public const string CaixaAlterado = "CAIXA_ALTERADO";
 
     /// <summary>Ação → (grupo, como aparece na tela).</summary>
@@ -120,6 +121,7 @@ public static class AcaoDaAuditoria
             [EncargosDispensados] = (GrupoDaAuditoria.Descontos, "Multa e juros do fiado dispensados"),
             [RecebimentoEstornado] = (GrupoDaAuditoria.Caixa, "Recebimento de fiado estornado"),
             [CaixaCriado] = (GrupoDaAuditoria.Sistema, "Caixa criado"),
+            [NfceTransmissao] = (GrupoDaAuditoria.Sistema, "NFC-e: tentativa de transmissão"),
             [CaixaAlterado] = (GrupoDaAuditoria.Sistema, "Caixa renomeado, ativado ou desativado"),
         };
 

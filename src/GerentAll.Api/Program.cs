@@ -87,6 +87,12 @@ builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<InventarioService>();
 builder.Services.AddScoped<CaixasService>();
+// NFC-e: a fila e a prévia existem; a transmissão para a SEFAZ (paga) não. O certificado A1 só é lido
+// do arquivo de configuração do servidor: Nfce:Certificado:Caminho e Nfce:Certificado:Senha.
+builder.Services.AddScoped<GerentAll.Application.Nfce.NfceService>();
+builder.Services.AddSingleton<GerentAll.Application.Nfce.ITransmissorFiscal, GerentAll.Application.Nfce.TransmissorNaoConfigurado>();
+builder.Services.AddSingleton<GerentAll.Application.Nfce.ICertificadoFiscal>(s => new GerentAll.Infrastructure.Nfce.CertificadoFiscalDoServidor(
+    builder.Configuration["Nfce:Certificado:Caminho"], builder.Configuration["Nfce:Certificado:Senha"], s.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<PdvService>();
 builder.Services.AddSingleton<LeitorDoCelular>();
 // A chave é a do JWT: a API reserva usa a mesma, então a autorização do gerente vale nas duas.

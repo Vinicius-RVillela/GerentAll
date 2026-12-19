@@ -18,6 +18,7 @@ import '../modelos/inventario.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../modelos/gestao.dart';
+import '../modelos/nfce.dart';
 import '../modelos/nota.dart';
 import '../modelos/pdv.dart';
 import '../modelos/pedidos.dart';
@@ -632,6 +633,25 @@ class ApiCliente {
     final lista = await _enviar('GET', '/api/contas-a-receber/caixas-abertos') as List<dynamic>;
     return lista.map((c) => CaixaAberto.fromJson(c as Map<String, dynamic>)).toList();
   }
+
+  // ---------------------------------------------------- NFC-e (módulo "Nfce", só a gestão)
+
+  Future<SituacaoDaNfce> situacaoDaNfce() async =>
+      SituacaoDaNfce.fromJson(await _enviar('GET', '/api/nfce/situacao') as Map<String, dynamic>);
+
+  Future<PaginaDeNfce> listarNfce({SituacaoDaNota? situacao, int pagina = 1, int tamanho = 30}) async =>
+      PaginaDeNfce.fromJson(await _enviar('GET', '/api/nfce/documentos', consulta: {
+        if (situacao != null) 'situacao': situacao.api,
+        'pagina': '$pagina',
+        'tamanho': '$tamanho',
+      }) as Map<String, dynamic>);
+
+  Future<PreviaDaNfce> previaDaNfce(int numeroDaVenda) async =>
+      PreviaDaNfce.fromJson(await _enviar('GET', '/api/nfce/vendas/$numeroDaVenda/previa') as Map<String, dynamic>);
+
+  /// Hoje a API responde 409 explicando que a transmissão ainda não existe: a mensagem vem pronta.
+  Future<DocumentoFiscal> emitirNfce(String id) async =>
+      DocumentoFiscal.fromJson(await _enviar('POST', '/api/nfce/documentos/$id/emitir') as Map<String, dynamic>);
 
   // ---------------------------------------------------- auditoria (só o Admin)
 

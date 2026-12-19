@@ -88,9 +88,9 @@ void main() {
 
     expect(find.text('Boas-vindas, Administrador'), findsOneWidget);
     expect(find.text('Fornecedores'), findsWidgets);
-    // A primeira tela depois do login é o Início, que já pede o painel com o token.
-    final pedidoDoPainel = api.pedidos.last;
-    expect(pedidoDoPainel.url.path, '/api/painel');
+    // A primeira tela depois do login é o Início, que já pede o painel com o token
+    // (o menu pede a lista de módulos logo depois, para saber se mostra a NFC-e).
+    final pedidoDoPainel = api.pedidos.lastWhere((p) => p.url.path == '/api/painel');
     expect(pedidoDoPainel.headers['Authorization'], 'Bearer token-villela');
   });
 

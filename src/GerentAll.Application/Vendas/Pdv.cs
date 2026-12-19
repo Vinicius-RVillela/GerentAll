@@ -140,7 +140,9 @@ public record NovaVendaRequest(
     decimal DescontoNaVenda = 0m,
     Guid? ChaveDeIdempotencia = null,
     // Fiado acima do limite (RN-3.5): o token do gerente, emitido por /pdv/autorizacao-de-fiado.
-    string? AutorizacaoDeFiado = null);
+    string? AutorizacaoDeFiado = null,
+    // CPF do consumidor na NFC-e, se ele pediu. Só vale com o módulo NFC-e ligado; senão é ignorado.
+    string? CpfNaNota = null);
 
 /// <summary>Subtotal: antes de qualquer desconto. Desconto: os dos itens (F7) mais o do cliente.</summary>
 public record VendaFinalizadaDto(
@@ -175,7 +177,9 @@ public record CupomDaVendaDto(
     decimal Desconto,
     decimal Total,
     List<PagamentoDoCupomDto> Pagamentos,
-    decimal Troco);
+    decimal Troco,
+    // Só com o módulo NFC-e ligado: o que se sabe da nota desta venda.
+    global::GerentAll.Application.Nfce.NfceDoCupomDto? Nfce = null);
 
 /// <summary>Uma venda do turno, para o relatório de vendas do caixa.</summary>
 public record VendaDoTurnoDto(

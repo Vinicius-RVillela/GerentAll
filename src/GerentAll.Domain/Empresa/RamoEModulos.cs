@@ -34,6 +34,11 @@ public enum Modulo
     Fiado = 6,
     /// <summary>Itens do tipo serviço, vendidos sem estoque.</summary>
     Servicos = 7,
+    /// <summary>
+    /// NFC-e (nota fiscal do consumidor): a fila de notas das vendas e a prévia do que vai em cada uma.
+    /// Nenhum ramo liga por padrão e a transmissão para a SEFAZ ainda não existe.
+    /// </summary>
+    Nfce = 8,
 }
 
 /// <summary>Nomes para mostrar e os módulos que cada ramo liga por padrão.</summary>
@@ -94,6 +99,7 @@ public static class PadroesDoRamo
         Modulo.Pdv => "PDV (frente de caixa)",
         Modulo.Fiado => "Fiado e contas a receber",
         Modulo.Servicos => "Serviços",
+        Modulo.Nfce => "NFC-e (nota do consumidor)",
         _ => throw new ArgumentException("Módulo inválido.", nameof(modulo)),
     };
 
@@ -106,6 +112,7 @@ public static class PadroesDoRamo
         Modulo.Pdv => "Frente de caixa com login do operador por código.",
         Modulo.Fiado => "Venda a prazo para cliente com limite de crédito.",
         Modulo.Servicos => "Itens de serviço (mão de obra, entrega), vendidos sem estoque.",
+        Modulo.Nfce => "Fila de NFC-e das vendas e prévia do que vai em cada nota. Ainda não transmite para a SEFAZ.",
         _ => throw new ArgumentException("Módulo inválido.", nameof(modulo)),
     };
 }

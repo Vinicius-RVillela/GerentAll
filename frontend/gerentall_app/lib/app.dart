@@ -19,6 +19,7 @@ import 'telas/fornecedores_tela.dart';
 import 'telas/login_tela.dart';
 import 'telas/contas_a_receber_tela.dart';
 import 'telas/modulos_tela.dart';
+import 'telas/nfce_tela.dart';
 import 'telas/estoque_tela.dart';
 import 'telas/notas_tela.dart';
 import 'telas/painel_tela.dart';
@@ -246,14 +247,19 @@ enum _Acesso { todos, gestao, admin }
 /// Uma entrada do menu lateral.
 class _Destino {
   const _Destino(this.titulo, this.icone, this.iconeSelecionado,
-      {this.area = 'Cadastros', this.acesso = _Acesso.todos});
+      {this.area = 'Cadastros', this.acesso = _Acesso.todos, this.modulo});
 
   final String titulo;
 
   /// Quem vê no menu (a API também recusa quem não pode).
   final _Acesso acesso;
 
-  bool liberadoPara(Sessao s) => switch (acesso) {
+  /// O módulo que precisa estar ligado para o item aparecer (null: sempre aparece).
+  final String? modulo;
+
+  bool liberadoPara(Sessao s, Set<String> modulosLigados) =>
+      (modulo == null || modulosLigados.contains(modulo)) &&
+      switch (acesso) {
         _Acesso.todos => true,
         _Acesso.gestao => s.ehGestao,
         _Acesso.admin => s.ehAdministrador,
@@ -287,6 +293,8 @@ const _destinos = [
   _Destino('Auditoria', Icons.fact_check_outlined, Icons.fact_check, area: 'Sistema', acesso: _Acesso.admin),
   // Gestão vê e resolve as pendências; só o Admin leva o pacote da reserva para a principal.
   _Destino('Contingência', Icons.sync_problem_outlined, Icons.sync_problem, area: 'Sistema', acesso: _Acesso.gestao),
+  // Só aparece com o módulo ligado (desligado de fábrica em todo ramo): a fila e a preparação da NFC-e.
+  _Destino('NFC-e', Icons.receipt_outlined, Icons.receipt, area: 'Sistema', acesso: _Acesso.gestao, modulo: 'Nfce'),
 ];
 
 /// Posição da tela de Estoque no menu (os alertas do Início levam para lá).
@@ -308,6 +316,7 @@ const _unidades = 13;
 const _terminais = 14;
 const _auditoria = 15;
 const _contingencia = 16;
+const _nfce = 17;
 
 /// A moldura do app, no estilo do quadro do Jira: menu lateral à
 /// esquerda, barra superior com os controles e o relógio, e o conteúdo.
@@ -335,6 +344,43 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
   /// Item do menu aberto; -1 é a tela de Configurações (fora do menu).
   static const _configuracoes = -1;
   int _selecionado = 0;
+
+  /// Os módulos ligados, para o menu mostrar só o que a empresa usa. Sem resposta da API: nenhum.
+  Set<String> _modulosLigados = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    // Depois do primeiro quadro: o Início pede os dados dele primeiro, o menu completa em seguida.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _carregarModulos();
+    });
+  }
+
+  Future<void> _carregarModulos() async {
+    // O menu só tem um item que depende de módulo (a NFC-e, da gestão).
+    if (!widget.sessao.ehGestao) return;
+    try {
+      final modulos = await widget.api.listarModulos();
+      if (!mounted) return;
+      setState(() {
+        _modulosLigados = {for (final m in modulos.modulos) if (m.ativo) m.codigo};
+        // Desligou o módulo da tela que está aberta: volta para o início.
+        if (_selecionado != _configuracoes && !_destinos[_selecionado].liberadoPara(widget.sessao, _modulosLigados)) {
+          _selecionado = 0;
+        }
+      });
+    } on Object {
+      // Sem a lista, o menu fica como estava (sem os itens de módulo).
+    }
+  }
+
+  void _selecionar(int i) {
+    final saiuDosModulos = _selecionado == _modulos;
+    setState(() => _selecionado = i);
+    // Ligar ou desligar um módulo muda o menu: relê ao sair da tela de módulos.
+    if (saiuDosModulos && i != _modulos) _carregarModulos();
+  }
 
   Widget _tela() => switch (_selecionado) {
     _configuracoes => ConfiguracoesTela(
@@ -369,6 +415,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
     _terminais => TerminaisTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _auditoria => AuditoriaTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _contingencia => ContingenciaTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
+    _nfce => NfceTela(api: widget.api, aoSessaoExpirar: widget.aoSair),
     _ => EmConstrucaoTela(titulo: _destinos[_selecionado].titulo),
   };
 
@@ -379,7 +426,7 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
           titulo: titulo,
           descricao: descricao,
           icone: _destinos[destino].icone,
-          aoTocar: () => setState(() => _selecionado = destino),
+          aoTocar: () => _selecionar(destino),
         );
     final gestao = widget.sessao.ehGestao;
     return [
@@ -413,8 +460,9 @@ class _ShellPrincipalState extends State<ShellPrincipal> {
       children: [
         _MenuLateral(
           selecionado: _selecionado,
-          aoSelecionar: (i) => setState(() => _selecionado = i),
+          aoSelecionar: _selecionar,
           sessao: widget.sessao,
+          modulosLigados: _modulosLigados,
           aoSair: widget.aoSair,
           aoAbrirConfiguracoes: () =>
               setState(() => _selecionado = _configuracoes),
@@ -448,6 +496,7 @@ class _MenuLateral extends StatelessWidget {
     required this.selecionado,
     required this.aoSelecionar,
     required this.sessao,
+    required this.modulosLigados,
     required this.aoSair,
     required this.aoAbrirConfiguracoes,
   });
@@ -455,13 +504,14 @@ class _MenuLateral extends StatelessWidget {
   final int selecionado;
   final ValueChanged<int> aoSelecionar;
   final Sessao sessao;
+  final Set<String> modulosLigados;
   final VoidCallback aoSair;
   final VoidCallback aoAbrirConfiguracoes;
 
   /// O item abre um grupo novo se o último item visível antes dele é de outro grupo.
   bool _primeiroDoGrupo(int i) {
     for (var j = i - 1; j >= 0; j--) {
-      if (_destinos[j].liberadoPara(sessao)) return _destinos[j].area != _destinos[i].area;
+      if (_destinos[j].liberadoPara(sessao, modulosLigados)) return _destinos[j].area != _destinos[i].area;
     }
     return true;
   }
@@ -529,7 +579,7 @@ class _MenuLateral extends StatelessWidget {
               child: ListView(
                 children: [
                   for (var i = 0; i < _destinos.length; i++)
-                    if (_destinos[i].liberadoPara(sessao)) ...[
+                    if (_destinos[i].liberadoPara(sessao, modulosLigados)) ...[
                       // Título do grupo quando ele começa (o anterior visível pode ser de outro grupo).
                       if (_primeiroDoGrupo(i))
                         Padding(

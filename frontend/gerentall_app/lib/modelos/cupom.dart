@@ -1,4 +1,5 @@
 import 'fiscal.dart';
+import 'nfce.dart';
 import 'pdv.dart';
 import 'produto.dart';
 
@@ -48,6 +49,7 @@ class CupomDaVenda {
     required this.total,
     required this.pagamentos,
     required this.troco,
+    this.nfce,
   });
 
   final int numero;
@@ -62,6 +64,9 @@ class CupomDaVenda {
   final double total;
   final Map<FormaDePagamento, double> pagamentos;
   final double troco;
+
+  /// A situação da NFC-e da venda, quando o módulo está ligado (senão null).
+  final NfceDoCupom? nfce;
 
   static const largura = 40;
 
@@ -81,6 +86,7 @@ class CupomDaVenda {
         ?deApi(FormaDePagamento.values, p['forma']): (p['valor'] as num).toDouble(),
     },
     troco: (j['troco'] as num).toDouble(),
+    nfce: j['nfce'] == null ? null : NfceDoCupom.fromJson(j['nfce'] as Map<String, dynamic>),
   );
 
   /// O texto pronto para imprimir.
@@ -121,7 +127,30 @@ class CupomDaVenda {
     linha(traco);
     centro('Obrigado pela preferencia!');
     centro('Sem valor fiscal');
+    if (nfce case final n?) {
+      // O cupom continua sem valor fiscal: só avisa em que pé está a nota da venda.
+      for (final l in _quebrar(n.texto)) {
+        centro(l);
+      }
+      if (n.protocolo != null) centro('Protocolo ${n.protocolo}');
+    }
     return _semAcentos(b.toString());
+  }
+
+  /// Quebra o texto em linhas que cabem na largura do cupom, sem cortar palavra.
+  static List<String> _quebrar(String texto) {
+    final linhas = <String>[];
+    var atual = '';
+    for (final p in texto.split(RegExp(r'\s+')).where((p) => p.isNotEmpty)) {
+      if (atual.isNotEmpty && atual.length + 1 + p.length > largura) {
+        linhas.add(atual);
+        atual = p;
+      } else {
+        atual = atual.isEmpty ? p : '$atual $p';
+      }
+    }
+    if (atual.isNotEmpty) linhas.add(atual);
+    return linhas;
   }
 
   static String _valor(double v) => dinheiro(v).replaceFirst('R\$', '').trim();

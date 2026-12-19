@@ -88,9 +88,10 @@ public class ModulosAtivos(IModuloRepositorio repositorio, CacheDeModulos cache)
 
     /// <summary>
     /// Sem linha no banco, o módulo fica como era na 1.0: tudo ligado, menos
-    /// Serviços, que não existia. Quem atualiza vê o sistema igual a antes.
+    /// Serviços e NFC-e, que não existiam. Quem atualiza vê o sistema igual a antes.
     /// </summary>
-    public static bool LigadoSemLinha(Modulo modulo) => modulo != Modulo.Servicos && PadroesDoRamo.Disponivel(modulo);
+    public static bool LigadoSemLinha(Modulo modulo) =>
+        modulo is not (Modulo.Servicos or Modulo.Nfce) && PadroesDoRamo.Disponivel(modulo);
 }
 
 /// <summary>Ramo do negócio e módulos ligados (tela Configurações › Empresa e módulos).</summary>

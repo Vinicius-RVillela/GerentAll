@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<MovimentacaoDeEstoque> Movimentacoes => Set<MovimentacaoDeEstoque>();
     public DbSet<DevolucaoDeCliente> DevolucoesDeCliente => Set<DevolucaoDeCliente>();
     public DbSet<Inventario> Inventarios => Set<Inventario>();
+    public DbSet<Domain.Fiscal.DocumentoFiscal> DocumentosFiscais => Set<Domain.Fiscal.DocumentoFiscal>();
     public DbSet<Loja> Lojas => Set<Loja>();
     public DbSet<Domain.Empresa.ModuloDaEmpresa> Modulos => Set<Domain.Empresa.ModuloDaEmpresa>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
@@ -119,6 +120,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
         ["uq_sessao_um_caixa_aberto"] = "O caixa acabou de ser aberto em outro computador.",
         ["uq_caixa_nome"] = "Já existe um caixa com este nome.",
         ["uq_inventario_um_aberto"] = "Outro inventário acabou de ser aberto. Aplique ou cancele esse antes.",
+        ["uq_documento_fiscal_venda"] = "Esta venda já está na fila da NFC-e.",
+        ["uq_documento_fiscal_numero"] = "Este número de NFC-e já foi usado nesta série. Tente de novo.",
+        ["uq_documento_fiscal_chave"] = "Já existe uma NFC-e com esta chave de acesso.",
     };
 
     /// <summary>

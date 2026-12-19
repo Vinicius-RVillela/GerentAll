@@ -48,6 +48,8 @@ public class ApiFactory : WebApplicationFactory<Program>
             s.AddSingleton<Application.Estoque.IInventarioRepositorio, Estoque.InventarioRepositorioEmMemoria>();
             // Caixas: sem banco nos testes; começa com o Caixa 1.
             s.AddSingleton<Application.Terminais.ICaixaRepositorio, Terminais.CaixaRepositorioEmMemoria>();
+            // NFC-e: sem banco nos testes.
+            s.AddSingleton<Application.Nfce.INfceRepositorio, Nfce.NfceRepositorioEmMemoria>();
         });
     }
 

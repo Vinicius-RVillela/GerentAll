@@ -1,6 +1,7 @@
 using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Comum;
+using GerentAll.Application.Nfce;
 using GerentAll.Application.Terminais;
 using GerentAll.Application.Vendas;
 using Microsoft.AspNetCore.Mvc;
@@ -15,7 +16,8 @@ namespace GerentAll.Api.Controllers;
 [ApiController]
 [Route("api/pdv")]
 [ExigeModulo(Modulo.Pdv)]
-public class PdvController(PdvService servico, TerminaisService terminais, ITerminalAtual terminal, IUsuarioAtual usuario)
+public class PdvController(PdvService servico, TerminaisService terminais, ITerminalAtual terminal, IUsuarioAtual usuario,
+    NfceService nfce, ILogger<PdvController> log)
     : ControllerBase
 {
     /// <summary>O turno aberto do caixa. Sem turno aberto: 204, sem corpo.</summary>
@@ -111,12 +113,40 @@ public class PdvController(PdvService servico, TerminaisService terminais, ITerm
 
     /// <summary>O cupom (não fiscal) de uma venda já fechada, para reimprimir.</summary>
     [HttpGet("vendas/{numero:long}/cupom")]
-    public Task<CupomDaVendaDto> Cupom(long numero, CancellationToken ct) => servico.CupomAsync(numero, ct);
+    public async Task<CupomDaVendaDto> Cupom(long numero, CancellationToken ct)
+    {
+        var cupom = await servico.CupomAsync(numero, ct);
+        try
+        {
+            return cupom with { Nfce = await nfce.DoCupomAsync(numero, ct) };
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // A nota da venda nunca impede reimprimir o cupom.
+            log.LogWarning(e, "Não deu para ler a situação da NFC-e da venda {Numero} para o cupom.", numero);
+            return cupom;
+        }
+    }
 
     [HttpPost("vendas")]
     [ExigeTerminal]
-    public Task<VendaFinalizadaDto> Finalizar(NovaVendaRequest dados, CancellationToken ct) =>
-        servico.FinalizarAsync(dados, usuario.IdObrigatorio(), ct);
+    public async Task<VendaFinalizadaDto> Finalizar(NovaVendaRequest dados, CancellationToken ct)
+    {
+        // CPF na nota errado volta para o caixa corrigir, antes de a venda fechar.
+        var cpfNaNota = await nfce.ConferirCpfNaNotaAsync(dados.CpfNaNota, ct);
+        var venda = await servico.FinalizarAsync(dados, usuario.IdObrigatorio(), ct);
+        // A venda já está gravada: a fila da NFC-e é por conta e risco dela, nunca derruba a venda.
+        // O reenvio da mesma venda cai aqui de novo, e a fila não duplica.
+        try
+        {
+            await nfce.RegistrarDaVendaAsync(venda.Id, venda.Numero, cpfNaNota, CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            log.LogError(e, "A venda {Numero} foi gravada, mas não entrou na fila da NFC-e.", venda.Numero);
+        }
+        return venda;
+    }
 
     /// <summary>
     /// O PDV avisa que trocou de API, com o motivo (RN-6.9). Quem chama é a API que ele passou a usar

@@ -62,6 +62,7 @@ public partial class ColunasDoBancoTests
     [InlineData(typeof(Venda), "venda")]
     [InlineData(typeof(ItemDaVenda), "venda_item")]
     [InlineData(typeof(PagamentoDaVenda), "pagamento")]
+    [InlineData(typeof(GerentAll.Domain.Fiscal.DocumentoFiscal), "documento_fiscal")]
     public void Toda_coluna_do_ef_existe_na_tabela(Type entidade, string tabela)
     {
         var noSql = ColunasNoSql(tabela);

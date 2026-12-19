@@ -60,8 +60,10 @@ public class ModulosApiTests : IDisposable
 
         Assert.Equal(RamoDoNegocio.Mercado, lista.Ramo);
         Assert.Equal(Enum.GetValues<Modulo>().Length, lista.Modulos.Count);
-        Assert.All(lista.Modulos, m => Assert.Equal(m.Codigo != Modulo.Servicos, m.Ativo));
+        // Serviços e NFC-e não existiam na 1.0: sem linha no banco, ficam desligados.
+        Assert.All(lista.Modulos, m => Assert.Equal(m.Codigo is not (Modulo.Servicos or Modulo.Nfce), m.Ativo));
         Assert.False(lista.Modulos.Single(m => m.Codigo == Modulo.Servicos).LigadoNoRamo);
+        Assert.False(lista.Modulos.Single(m => m.Codigo == Modulo.Nfce).LigadoNoRamo);
     }
 
     [Fact]
@@ -175,7 +177,7 @@ public class ModulosApiTests : IDisposable
             new AlterarRamoRequest(RamoDoNegocio.Varejo, false))).Content.ReadFromJsonAsync<ModulosDto>())!;
         Assert.Equal(RamoDoNegocio.Varejo, semAplicar.Ramo);
         Assert.Equal("Loja de varejo", semAplicar.NomeDoRamo);
-        Assert.All(semAplicar.Modulos, m => Assert.Equal(m.Codigo != Modulo.Servicos, m.Ativo));
+        Assert.All(semAplicar.Modulos, m => Assert.Equal(m.Codigo is not (Modulo.Servicos or Modulo.Nfce), m.Ativo));
 
         var aplicando = (await (await _admin.PutAsJsonAsync("/api/modulos/ramo",
             new AlterarRamoRequest(RamoDoNegocio.Servicos, true))).Content.ReadFromJsonAsync<ModulosDto>())!;

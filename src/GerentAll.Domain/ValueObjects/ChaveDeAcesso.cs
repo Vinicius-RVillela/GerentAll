@@ -18,7 +18,9 @@ public readonly record struct ChaveDeAcesso
     public int Serie => int.Parse(Valor[22..25]);
     public int Numero => int.Parse(Valor[25..34]);
 
-    public static bool TentarCriar(string? texto, out ChaveDeAcesso chave)
+    public static bool TentarCriar(string? texto, out ChaveDeAcesso chave) => TentarCriar(texto, out chave, true);
+
+    private static bool TentarCriar(string? texto, out ChaveDeAcesso chave, bool conferirDigito)
     {
         chave = default;
         var limpo = texto?.Trim().Replace(" ", "").ToUpperInvariant();
@@ -29,16 +31,57 @@ public readonly record struct ChaveDeAcesso
             || !limpo[20..].All(char.IsAsciiDigit))
             return false;
 
-        var soma = 0;
-        for (var i = 0; i < 43; i++)
-            soma += (limpo[42 - i] - '0') * (2 + i % 8);
-        var resto = soma % 11;
-        var digito = resto < 2 ? 0 : 11 - resto;
-        if (digito != limpo[43] - '0')
+        if (conferirDigito && DigitoVerificador(limpo[..43]) != limpo[43] - '0')
             return false;
 
         chave = new ChaveDeAcesso(limpo);
         return true;
+    }
+
+    /// <summary>Módulo 11, pesos de 2 a 9 da direita para a esquerda (resto 0 ou 1 vira dígito 0).</summary>
+    private static int DigitoVerificador(string quarentaETres)
+    {
+        var soma = 0;
+        for (var i = 0; i < 43; i++)
+            soma += (quarentaETres[42 - i] - '0') * (2 + i % 8);
+        var resto = soma % 11;
+        return resto < 2 ? 0 : 11 - resto;
+    }
+
+    /// <summary>Os modelos de documento fiscal eletrônico que o programa conhece.</summary>
+    public const int ModeloNfe = 55;
+    public const int ModeloNfce = 65;
+
+    /// <summary>Tipo de emissão normal (tpEmis 1). A contingência offline da NFC-e é o 9.</summary>
+    public const int EmissaoNormal = 1;
+
+    /// <summary>
+    /// Monta a chave de uma nota nossa a partir das partes, com o dígito verificador.
+    /// <paramref name="codigoNumerico"/> (cNF, 8 números) tem de ser sorteado e diferente do número da nota.
+    /// </summary>
+    public static ChaveDeAcesso Montar(int codigoDaUf, DateOnly emissao, string cnpjDoEmitente, int modelo, int serie,
+        int numero, int tipoDeEmissao, int codigoNumerico)
+    {
+        if (codigoDaUf is < 11 or > 53)
+            throw new ArgumentException("Código da UF inválido.", nameof(codigoDaUf));
+        if (modelo is not (ModeloNfe or ModeloNfce))
+            throw new ArgumentException("Modelo inválido: 55 (NF-e) ou 65 (NFC-e).", nameof(modelo));
+        if (serie is < 0 or > 999)
+            throw new ArgumentException("A série fica entre 0 e 999.", nameof(serie));
+        if (numero is < 1 or > 999_999_999)
+            throw new ArgumentException("O número da nota fica entre 1 e 999.999.999.", nameof(numero));
+        if (tipoDeEmissao is < 1 or > 9)
+            throw new ArgumentException("Tipo de emissão inválido.", nameof(tipoDeEmissao));
+        if (codigoNumerico is < 0 or > 99_999_999)
+            throw new ArgumentException("O código numérico (cNF) tem 8 números.", nameof(codigoNumerico));
+        if (codigoNumerico == numero)
+            throw new ArgumentException("O código numérico (cNF) não pode ser igual ao número da nota.", nameof(codigoNumerico));
+
+        var cnpj = cnpjDoEmitente?.Trim().ToUpperInvariant() ?? "";
+        var semDigito = $"{codigoDaUf:00}{emissao:yyMM}{cnpj}{modelo:00}{serie:000}{numero:000000000}{tipoDeEmissao}{codigoNumerico:00000000}";
+        if (!TentarCriar(semDigito + "0", out _, conferirDigito: false))
+            throw new ArgumentException("O CNPJ do emitente tem 14 posições (números e letras).", nameof(cnpjDoEmitente));
+        return new ChaveDeAcesso(semDigito + DigitoVerificador(semDigito));
     }
 
     public static ChaveDeAcesso Criar(string texto) =>
