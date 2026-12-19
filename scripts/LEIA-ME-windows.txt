@@ -24,7 +24,10 @@ Como instalar
   2. Dê dois cliques em INSTALAR.bat. O Windows pede permissão de administrador.
   3. Informe o nome e o e-mail do administrador. No fim, o instalador mostra
      a senha do primeiro acesso: anote-a, porque ela não fica guardada.
+     A janela espera você apertar Enter: só feche depois de anotar.
   4. Abra pelo menu Iniciar: GerentAll (gestão) ou GerentAll PDV (caixa).
+  Depois de reiniciar o computador, espere uns 2 minutos: a API sobe em início
+  automático atrasado, depois do MariaDB.
 
 Aviso do Windows ("O Windows protegeu seu computador" / SmartScreen):
 este programa ainda não tem assinatura de código paga. Clique em "Mais
@@ -47,9 +50,11 @@ O que o instalador faz
 Computador só de caixa
 ----------------------
 Num computador que só faz o caixa, copie a pasta "pdv" do zip para ele (por
-exemplo C:\GerentAll-PDV) e abra gerentall_app.exe de dentro dela. Na primeira
+exemplo C:\GerentAll-PDV) e abra gerentall_pdv.exe de dentro dela. Na primeira
 vez, o Admin gera um código de 6 números em GerentAll > Terminais e você digita
-no PDV, junto com o endereço da API do computador principal.
+no PDV, junto com o endereço da API do computador principal: https://<IP do
+computador principal>:5281 (a porta 5280 só atende o próprio computador). A rede
+precisa estar marcada como Privada no Windows, senão o firewall bloqueia.
 
 Atualizar
 ---------
@@ -64,13 +69,22 @@ Backup
 O backup automático diário e o manual (GerentAll > Configurações > Banco de
 dados) ficam em C:\ProgramData\GerentAll\backups. Copie essa pasta para outro
 disco de vez em quando. Restaurar um backup pelo programa ainda não existe no
-Windows: peça ajuda (veja docs/ROTEIRO_DE_TESTE_WINDOWS.md no repositório).
+Windows: peça ajuda (veja o ROTEIRO_DE_TESTE_WINDOWS.md, que vem junto com o zip na
+página da versão).
 
 Desinstalar
 -----------
   powershell -ExecutionPolicy Bypass -File C:\ProgramData\GerentAll\desinstalar.ps1
 
 Remove o serviço, os atalhos e os programas; os dados ficam. Com -ApagarDados
-remove tudo, inclusive o banco (pede confirmação). O MariaDB não é removido.
+remove tudo, inclusive o banco (pede confirmação). O MariaDB não é removido: a senha
+do root dele fica guardada em C:\ProgramData\GerentAll-MariaDB (só administradores
+abrem), para a próxima instalação conseguir usá-lo.
+
+Se já houver outro banco (por exemplo um MySQL) na porta 3306, o instalador põe o
+MariaDB do GerentAll na 3307 (ou na próxima livre). Quem for olhar o banco por
+DBeaver ou HeidiSQL usa essa porta.
+
+Problemas: Visualizador de Eventos > Logs do Windows > Aplicativo, fonte GerentAllApi.
 
 Licença: LICENSE e NOTICE neste zip.
