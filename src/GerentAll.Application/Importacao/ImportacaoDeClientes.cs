@@ -163,7 +163,7 @@ public class ImportacaoDeClientesService(
                 }
                 catch (ArgumentException e)
                 {
-                    erros.Add(new ErroDaImportacaoDto(a.Linha, e.Message));
+                    erros.Add(new ErroDaImportacaoDto(a.Linha, e.MensagemSemParametro()));
                 }
                 catch (Exception e) when (e is ConflitoException or RecursoNaoEncontradoException or RegraDoBancoException)
                 {
@@ -232,7 +232,7 @@ public class ImportacaoDeClientesService(
             }
             catch (ArgumentException e)
             {
-                problemaDoPadrao = $"Endereço padrão inválido: {e.Message}";
+                problemaDoPadrao = $"Endereço padrão inválido: {e.MensagemSemParametro()}";
                 padrao = null;
             }
         }
@@ -314,7 +314,7 @@ public class ImportacaoDeClientesService(
                 }
                 catch (ArgumentException e)
                 {
-                    a.Problemas.Add(e.Message);
+                    a.Problemas.Add(e.MensagemSemParametro());
                 }
             }
         }
@@ -378,7 +378,7 @@ public class ImportacaoDeClientesService(
         }
         catch (ArgumentException e)
         {
-            a.Problemas.Add(e.Message);
+            a.Problemas.Add(e.MensagemSemParametro());
             return null;
         }
     }

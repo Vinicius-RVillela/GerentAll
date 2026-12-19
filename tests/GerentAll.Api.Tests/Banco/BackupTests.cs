@@ -278,7 +278,7 @@ public class BackupTests
         Assert.Equal(precisa, BackupAutomatico.Precisa(u, DateTime.Parse(agora), 23));
     }
 
-   [Theory]
+    [Theory]
     [InlineData(TiposDeBackup.Manual)]
     [InlineData(TiposDeBackup.Automatico)]
     [InlineData(TiposDeBackup.AntesDeConferir)]

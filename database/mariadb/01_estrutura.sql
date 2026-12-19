@@ -1108,7 +1108,7 @@ CREATE TABLE auditoria (
     grupo          VARCHAR(10)     NOT NULL,
     acao           VARCHAR(30)     NOT NULL,
     entidade       VARCHAR(20)     NOT NULL,
-    entidade_id    VARCHAR(120)     NULL,
+    entidade_id    VARCHAR(120)    NULL,
     antes          LONGTEXT        NULL COMMENT 'JSON',
     depois         LONGTEXT        NULL COMMENT 'JSON',
     ip             VARCHAR(45)     NULL,

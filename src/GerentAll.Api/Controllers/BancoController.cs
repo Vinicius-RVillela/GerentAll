@@ -24,8 +24,8 @@ public class BancoController(ServicoDeBackup backup, AuditoriaService auditoria,
     [HttpGet]
     public Task<SituacaoDoBancoDto> Situacao(CancellationToken ct) => backup.SituacaoAsync(ct);
 
-    
-       [HttpPost("backups")]
+
+    [HttpPost("backups")]
     public async Task<BackupDto> FazerBackup(CancellationToken ct)
     {
         var feito = await backup.FazerAsync(TiposDeBackup.Manual, ct);
@@ -41,7 +41,6 @@ public class BancoController(ServicoDeBackup backup, AuditoriaService auditoria,
         }
         return feito;
     }
-    
 
     /// <summary>Baixa o arquivo do backup, para guardar uma cópia fora deste computador.</summary>
     [HttpGet("backups/{nome}")]

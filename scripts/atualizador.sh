@@ -133,7 +133,7 @@ migrar_banco() {
     if [ -n "$("${mysql[@]}" -N -e "SELECT 1 FROM atualizacao_banco WHERE arquivo='$nome'")" ]; then continue; fi
     echo "Banco: $nome"
     "${mysql[@]}" <"$s" || return 1
-    "${mysql[@]}" -e "INSERT INTO atualizacao_banco (arquivo) VALUES ('$nome')" || return 1
+    "${mysql[@]}" -e "INSERT IGNORE INTO atualizacao_banco (arquivo) VALUES ('$nome')" || return 1
   done
 }
 

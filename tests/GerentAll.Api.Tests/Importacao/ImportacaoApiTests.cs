@@ -117,6 +117,16 @@ public class ImportacaoApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Erro_de_NCM_aparece_sem_o_sufixo_tecnico_do_dotnet()
+    {
+        var previa = await PreviaDeProdutos(Csv("nome;preco;ncm", "Arroz;24,90;123"));
+
+        Assert.Equal(1, previa.ComErro);
+        Assert.Contains("NCM", previa.Erros[0].Mensagem);
+        Assert.DoesNotContain("Parameter", previa.Erros[0].Mensagem);
+    }
+
+    [Fact]
     public async Task Previa_mostra_o_erro_de_cada_linha_com_o_numero_dela()
     {
         var csv = Csv(

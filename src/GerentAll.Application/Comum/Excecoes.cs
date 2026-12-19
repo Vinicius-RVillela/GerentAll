@@ -51,3 +51,12 @@ public static class UsuarioAtualExtensions
     public static Guid IdObrigatorio(this IUsuarioAtual usuario) =>
         usuario.Id ?? throw new NaoAutorizadoException("Entre de novo para continuar.");
 }
+
+public static class ArgumentExceptionExtensions
+{
+    /// <summary>A mensagem da <see cref="ArgumentException"/> sem o sufixo <c>(Parameter '...')</c>.</summary>
+    public static string MensagemSemParametro(this ArgumentException e) =>
+        string.IsNullOrEmpty(e.ParamName)
+            ? e.Message
+            : e.Message.Replace($" (Parameter '{e.ParamName}')", "");
+}

@@ -41,7 +41,7 @@ public class TratadorDeErros(IProblemDetailsService problemDetails) : IException
                 Title = titulo,
                 // As mensagens do domínio são escritas para o usuário ler.
                 Detail = excecao is ArgumentException arg
-                    ? MensagemSemParametro(arg)
+                    ? arg.MensagemSemParametro()
                     : excecao.Message,
             },
         });
@@ -65,10 +65,4 @@ public class TratadorDeErros(IProblemDetailsService problemDetails) : IException
             { DeclaringType: var tipo } => tipo.Assembly.GetName().Name?
                 .StartsWith("GerentAll.", StringComparison.Ordinal) == true,
         };
-
-    // ArgumentException acrescenta " (Parameter 'x')" na Message; tira isso.
-    private static string MensagemSemParametro(ArgumentException e) =>
-        e.ParamName is null
-            ? e.Message
-            : e.Message.Replace($" (Parameter '{e.ParamName}')", "");
 }

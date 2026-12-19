@@ -18,9 +18,8 @@ public class AuditoriaConfiguration : IEntityTypeConfiguration<RegistroDeAuditor
         builder.Property(a => a.Grupo).HasColumnName("grupo").HasMaxLength(10).IsRequired();
         builder.Property(a => a.Acao).HasColumnName("acao").HasMaxLength(30).IsRequired();
         builder.Property(a => a.Entidade).HasColumnName("entidade").HasMaxLength(20).IsRequired();
-        builder.Property(a => a.EntidadeId)
-        .HasColumnName("entidade_id")
-        .HasMaxLength(RegistroDeAuditoria.TamanhoMaximoEntidadeId);
+        builder.Property(a => a.EntidadeId).HasColumnName("entidade_id")
+            .HasMaxLength(RegistroDeAuditoria.TamanhoMaximoEntidadeId);
         builder.Property(a => a.Antes).HasColumnName("antes");
         builder.Property(a => a.Depois).HasColumnName("depois");
         builder.Property(a => a.Ip).HasColumnName("ip").HasMaxLength(45);
