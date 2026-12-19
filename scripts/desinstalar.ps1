@@ -40,10 +40,20 @@ if ($ApagarDados) {
     # senão reinstalar pediria uma senha que ninguém sabe.
     if (Test-Path $guardada) {
         $fora = Join-Path (Split-Path -Parent $Base) 'GerentAll-MariaDB'
-        New-Item -ItemType Directory -Force -Path $fora | Out-Null
-        & icacls.exe $fora /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
-        Copy-Item $guardada (Join-Path $fora 'mariadb-root.cnf') -Force
-        Write-Host "A senha do root do MariaDB ficou guardada em $fora (só administradores abrem)."
+        # ProgramData deixa qualquer usuário criar pastas: uma pasta que já existia e não é do sistema nem dos
+        # administradores pode ser armadilha para ler a senha do root. Nesse caso não copia (e avisa).
+        $donoOk = $true
+        if (Test-Path $fora) {
+            $dono = (Get-Acl $fora).GetOwner([Security.Principal.SecurityIdentifier]).Value
+            $donoOk = $dono -in @('S-1-5-18', 'S-1-5-32-544')
+        }
+        if ($donoOk) {
+            New-Item -ItemType Directory -Force -Path $fora | Out-Null
+            & icacls.exe $fora /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+            Copy-Item $guardada (Join-Path $fora 'mariadb-root.cnf') -Force
+            Write-Host "A senha do root do MariaDB ficou guardada em $fora (só administradores abrem)."
+        }
+        else { Write-Host "Atenção: $fora já existia e não pertence aos administradores; a senha do root do MariaDB NÃO foi guardada lá. Apague essa pasta e anote a senha de $guardada antes de apagar os dados." -ForegroundColor Yellow; exit 1 }
     }
     Remove-Item $Base -Recurse -Force
     Write-Host 'GerentAll removido, com os dados.'

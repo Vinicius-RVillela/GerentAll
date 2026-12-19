@@ -182,7 +182,9 @@ else {
     $guardada = Join-Path $Config 'mariadb-root.cnf'
     # O desinstalar.ps1 -ApagarDados deixa uma cópia aqui, porque o MariaDB continua instalado com essa senha.
     $guardadaFora = Join-Path (Split-Path -Parent $Base) 'GerentAll-MariaDB\mariadb-root.cnf'
-    if (-not (Test-Path $guardada) -and (Test-Path $guardadaFora)) { $guardada = $guardadaFora }
+    # Só confia na cópia se a pasta for dos administradores/sistema (ProgramData deixa qualquer usuário criar pastas).
+    if (-not (Test-Path $guardada) -and (Test-Path $guardadaFora) -and
+        ((Get-Acl (Split-Path -Parent $guardadaFora)).GetOwner([Security.Principal.SecurityIdentifier]).Value -in @('S-1-5-18', 'S-1-5-32-544'))) { $guardada = $guardadaFora }
     if (-not $senhaRoot -and (Test-Path $guardada)) {
         # Instalação anterior deste instalador: a senha do root ficou guardada na pasta de configuração.
         $linha = Select-String -Path $guardada -Pattern '^password="(.*)"\s*$' | Select-Object -First 1
