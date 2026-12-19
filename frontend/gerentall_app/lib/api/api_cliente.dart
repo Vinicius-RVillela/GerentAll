@@ -13,6 +13,7 @@ import '../modelos/contas_a_receber.dart';
 import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
 import '../modelos/extrato.dart';
+import '../modelos/inventario.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../modelos/gestao.dart';
@@ -775,6 +776,29 @@ class ApiCliente {
   /// tipo: 'entrada', 'avaria' ou 'ajuste'.
   Future<Movimentacao> movimentarEstoque(String produtoId, String tipo, Map<String, Object?> dados) async =>
       Movimentacao.fromJson(await _enviar('POST', '/api/estoque/$produtoId/$tipo', corpo: dados) as Map<String, dynamic>);
+
+  // ---------------------------------------------------------- inventário
+
+  Future<List<Inventario>> listarInventarios() async {
+    final lista = await _enviar('GET', '/api/estoque/inventarios') as List<dynamic>;
+    return lista.map((i) => Inventario.fromJson(i as Map<String, dynamic>)).toList();
+  }
+
+  Future<Inventario> abrirInventario(String? observacao) async => Inventario.fromJson(
+      await _enviar('POST', '/api/estoque/inventarios', corpo: {'observacao': observacao}) as Map<String, dynamic>);
+
+  Future<Inventario> contarNoInventario(String id, String produtoId, double contado) async => Inventario.fromJson(
+      await _enviar('PUT', '/api/estoque/inventarios/$id/itens/$produtoId', corpo: {'contado': contado})
+          as Map<String, dynamic>);
+
+  Future<Inventario> removerDoInventario(String id, String produtoId) async => Inventario.fromJson(
+      await _enviar('DELETE', '/api/estoque/inventarios/$id/itens/$produtoId') as Map<String, dynamic>);
+
+  Future<Inventario> aplicarInventario(String id) async =>
+      Inventario.fromJson(await _enviar('POST', '/api/estoque/inventarios/$id/aplicar') as Map<String, dynamic>);
+
+  Future<Inventario> cancelarInventario(String id) async =>
+      Inventario.fromJson(await _enviar('POST', '/api/estoque/inventarios/$id/cancelar') as Map<String, dynamic>);
 
   // --------------------------------------------------------------- notas
 

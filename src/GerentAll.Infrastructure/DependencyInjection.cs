@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IRelatorioRepositorio, RelatorioRepositorio>();
         services.AddScoped<IResultadoRepositorio, ResultadoRepositorio>();
         services.AddScoped<IExtratoRepositorio, ExtratoRepositorio>();
+        services.AddScoped<IInventarioRepositorio, InventarioRepositorio>();
         services.AddScoped<ICondicaoDaFormaRepositorio, CondicaoDaFormaRepositorio>();
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
         services.AddScoped<Application.Auditoria.IAuditoriaRepositorio, AuditoriaRepositorio>();

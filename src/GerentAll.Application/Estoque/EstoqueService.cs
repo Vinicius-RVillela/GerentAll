@@ -16,6 +16,7 @@ public class EstoqueService(
     IEstoqueRepositorio estoque,
     IProdutoRepositorio produtos,
     ILojaRepositorio lojas,
+    IInventarioRepositorio inventarios,
     TimeProvider relogio)
 {
     public const int LimiteDoExtrato = 300;
@@ -234,6 +235,10 @@ public class EstoqueService(
     public async Task<MovimentacaoDto> AjusteAsync(Guid produtoId, AjusteRequest dados, Guid usuarioId, CancellationToken ct)
     {
         var produto = await Carregar(produtoId, ct);
+        // O ajuste solto entraria em dobro: a contagem aberta ainda vai somar a diferença dela.
+        if (await inventarios.NumeroDoAbertoComProdutoAsync(produtoId, ct) is { } numero)
+            throw new ConflitoException(
+                $"{produto.Nome} está na contagem do inventário nº {numero}: confira por lá ou tire o produto da contagem.");
         // Travado: dois inventários ao mesmo tempo não calculam a diferença sobre o mesmo saldo antigo.
         var mov = await estoque.ComProdutoTravadoAsync(produtoId, async () =>
         {

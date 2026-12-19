@@ -26,6 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
     public DbSet<NotaDeEntrada> Notas => Set<NotaDeEntrada>();
     public DbSet<MovimentacaoDeEstoque> Movimentacoes => Set<MovimentacaoDeEstoque>();
     public DbSet<DevolucaoDeCliente> DevolucoesDeCliente => Set<DevolucaoDeCliente>();
+    public DbSet<Inventario> Inventarios => Set<Inventario>();
     public DbSet<Loja> Lojas => Set<Loja>();
     public DbSet<Domain.Empresa.ModuloDaEmpresa> Modulos => Set<Domain.Empresa.ModuloDaEmpresa>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
@@ -116,6 +117,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
         ["uq_cliente_cpf"] = "Já existe um cliente com este CPF.",
         ["uq_cliente_codigo"] = "Outro cliente acabou de pegar este código. Tente salvar de novo.",
         ["uq_sessao_um_caixa_aberto"] = "O caixa acabou de ser aberto em outro computador.",
+        ["uq_inventario_um_aberto"] = "Outro inventário acabou de ser aberto. Aplique ou cancele esse antes.",
     };
 
     /// <summary>

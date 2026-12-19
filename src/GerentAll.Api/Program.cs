@@ -85,6 +85,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<CarregadorDeUnidades>();
 builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddScoped<EstoqueService>();
+builder.Services.AddScoped<InventarioService>();
 builder.Services.AddScoped<PdvService>();
 builder.Services.AddSingleton<LeitorDoCelular>();
 // A chave é a do JWT: a API reserva usa a mesma, então a autorização do gerente vale nas duas.

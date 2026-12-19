@@ -10,6 +10,7 @@ import '../modelos/produto.dart';
 import '../modelos/sessao.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
+import 'contagem_de_estoque.dart';
 import 'estoque_produto.dart';
 
 /// Saldo de todos os produtos, com os totais no topo, filtros (abaixo do
@@ -284,6 +285,16 @@ class _EstoqueTelaState extends State<EstoqueTela> {
                 selected: {_situacao},
                 onSelectionChanged: (s) => _filtrar(s.first),
               ),
+              if (_gestao)
+                OutlinedButton.icon(
+                  key: const Key('abrirInventario'),
+                  onPressed: () async {
+                    await showDialog<void>(context: context, builder: (_) => ContagemDeEstoqueDialogo(api: widget.api));
+                    if (mounted) _carregar();
+                  },
+                  icon: const Icon(Icons.fact_check_outlined, size: 18),
+                  label: const Text('Inventário'),
+                ),
             ],
           ),
           const SizedBox(height: 14),
