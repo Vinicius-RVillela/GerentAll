@@ -125,7 +125,9 @@ class MolduraDoCaixa extends StatelessWidget {
 }
 
 /// Campo grande de dinheiro ou número: aceita só números, vírgula e ponto.
-class CampoDoCaixa extends StatelessWidget {
+/// Pega o foco ao abrir (o operador digita sem clicar): pede de novo quando a janela
+/// termina de aparecer, porque no Windows o foco do diálogo às vezes fica na moldura e as teclas se perdem.
+class CampoDoCaixa extends StatefulWidget {
   const CampoDoCaixa({
     super.key,
     required this.controller,
@@ -150,26 +152,56 @@ class CampoDoCaixa extends StatelessWidget {
   final bool habilitado;
 
   @override
+  State<CampoDoCaixa> createState() => _CampoDoCaixaState();
+}
+
+class _CampoDoCaixaState extends State<CampoDoCaixa> {
+  FocusNode? _proprio;
+
+  FocusNode get _foco => widget.focusNode ?? (_proprio ??= FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(milliseconds: 350), _pedirFoco);
+  }
+
+  /// Só toma o foco de quem não é um campo de texto (a moldura do diálogo ou ninguém).
+  void _pedirFoco() {
+    if (!mounted || !widget.habilitado) return;
+    final atual = FocusManager.instance.primaryFocus;
+    if (atual == _foco) return;
+    if (atual?.context?.widget is EditableText) return;
+    _foco.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _proprio?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     return TextField(
-      controller: controller,
-      focusNode: focusNode,
+      controller: widget.controller,
+      focusNode: _foco,
       autofocus: true,
-      enabled: habilitado,
-      textCapitalization: maiusculas ? TextCapitalization.characters : TextCapitalization.none,
-      inputFormatters: formatadores ?? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+      enabled: widget.habilitado,
+      textCapitalization: widget.maiusculas ? TextCapitalization.characters : TextCapitalization.none,
+      inputFormatters: widget.formatadores ?? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
       style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, fontFeatures: _numerosTabulares),
       decoration: InputDecoration(
-        labelText: rotulo,
-        prefixText: prefixo,
-        errorText: erro,
+        labelText: widget.rotulo,
+        prefixText: widget.prefixo,
+        errorText: widget.erro,
         errorMaxLines: 3,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       ),
       // Sem isto o Enter tiraria o foco do campo, e as teclas seguintes (D, P...) se perderiam.
       onEditingComplete: () {},
-      onSubmitted: (_) => aoConfirmar(),
+      onSubmitted: (_) => widget.aoConfirmar(),
     );
   }
 }
@@ -962,7 +994,7 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
 
   void _escolher(FormaDePagamento forma) {
     if (forma == FormaDePagamento.fiado && _cliente == null) {
-      setState(() => _erro = 'O fiado precisa do cliente: volte à venda e identifique o cliente (F4).');
+      setState(() => _erro = 'O fiado precisa do cliente: volte à venda e identifique o cliente (F3).');
       return;
     }
     setState(() {
@@ -1011,7 +1043,7 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
   Future<bool> _conferirFiado(int valor) async {
     final cliente = _cliente;
     if (cliente == null) {
-      setState(() => _erro = 'O fiado precisa do cliente: volte à venda e identifique o cliente (F4).');
+      setState(() => _erro = 'O fiado precisa do cliente: volte à venda e identifique o cliente (F3).');
       return false;
     }
     final disponivel = cliente.fiadoDisponivel;
@@ -1101,7 +1133,29 @@ class _PagamentoDialogoState extends State<PagamentoDialogo> {
               _LinhaDeValor('Total', dinheiro(venda.total)),
               if (venda.desconto > 0) _LinhaDeValor('Descontos', '- ${dinheiro(venda.desconto)}'),
               const SizedBox(height: 14),
-              Container(
+              if (_fiadoLancado > 0)
+                Container(
+                  key: const Key('fiadoDaVenda'),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: tema.colorScheme.primary.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      Text('NO FIADO', style: tema.textTheme.labelLarge?.copyWith(letterSpacing: 1.2, fontWeight: FontWeight.w800)),
+                      Text(dinheiro(deCentavos(_fiadoLancado)),
+                          style: tema.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w900, fontFeatures: _numerosTabulares)),
+                      if (_cliente?.fiadoDisponivel case final disponivel?)
+                        Text('Ainda cabe no fiado de ${_cliente!.nome.split(' ').first}: '
+                            '${dinheiro(((disponivel - deCentavos(_fiadoLancado)).clamp(0.0, disponivel)).toDouble())}',
+                            style: tema.textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
+              if (_fiadoLancado == 0 || venda.troco > 0) Container(
                 key: const Key('trocoDaVenda'),
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
