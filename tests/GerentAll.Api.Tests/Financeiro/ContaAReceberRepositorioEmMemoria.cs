@@ -7,7 +7,20 @@ namespace GerentAll.Api.Tests.Financeiro;
 public class ContaAReceberRepositorioEmMemoria : IContaAReceberRepositorio
 {
     public readonly List<ContaAReceber> Dados = [];
-    public Guid? Sessao { get; set; }
+    /// <summary>Os caixas com turno aberto. Sem nenhum por padrão.</summary>
+    public readonly List<CaixaAbertoDto> Abertos = [];
+
+    /// <summary>Atalho dos testes de um caixa só: abre (ou fecha) o "Caixa 1".</summary>
+    public Guid? Sessao
+    {
+        get => Abertos.FirstOrDefault()?.SessaoId;
+        set
+        {
+            Abertos.Clear();
+            if (value is { } sessao)
+                Abertos.Add(new CaixaAbertoDto(1, "Caixa 1", sessao));
+        }
+    }
 
     private static bool Devendo(ContaAReceber c) =>
         c.Situacao is SituacaoDaContaAReceber.Aberta or SituacaoDaContaAReceber.Parcial;
@@ -27,7 +40,7 @@ public class ContaAReceberRepositorioEmMemoria : IContaAReceberRepositorio
     public Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct) =>
         Task.FromResult(Dados.FirstOrDefault(c => c.VendaId == vendaId));
 
-    public Task<Guid?> SessaoAbertaAsync(CancellationToken ct) => Task.FromResult(Sessao);
+    public Task<List<CaixaAbertoDto>> SessoesAbertasAsync(CancellationToken ct) => Task.FromResult(Abertos.ToList());
 
     public void Adicionar(ContaAReceber conta) => Dados.Add(conta);
 

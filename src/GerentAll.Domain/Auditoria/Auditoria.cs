@@ -74,6 +74,8 @@ public static class AcaoDaAuditoria
     public const string ContaReceberManual = "CONTA_RECEBER_MANUAL";
     public const string EncargosDispensados = "ENCARGOS_DISPENSADOS";
     public const string RecebimentoEstornado = "RECEBIMENTO_ESTORNADO";
+    public const string CaixaCriado = "CAIXA_CRIADO";
+    public const string CaixaAlterado = "CAIXA_ALTERADO";
 
     /// <summary>Ação → (grupo, como aparece na tela).</summary>
     public static readonly IReadOnlyDictionary<string, (string Grupo, string Descricao)> Todas =
@@ -117,6 +119,8 @@ public static class AcaoDaAuditoria
             [ContaReceberManual] = (GrupoDaAuditoria.Caixa, "Conta a receber lançada à mão"),
             [EncargosDispensados] = (GrupoDaAuditoria.Descontos, "Multa e juros do fiado dispensados"),
             [RecebimentoEstornado] = (GrupoDaAuditoria.Caixa, "Recebimento de fiado estornado"),
+            [CaixaCriado] = (GrupoDaAuditoria.Sistema, "Caixa criado"),
+            [CaixaAlterado] = (GrupoDaAuditoria.Sistema, "Caixa renomeado, ativado ou desativado"),
         };
 
     public static string Descricao(string acao) => Todas.TryGetValue(acao, out var a) ? a.Descricao : acao;

@@ -148,11 +148,15 @@ class TerminalDoPdv {
     this.codigoExpiraEm,
     this.pareadoEm,
     this.revogadoEm,
+    this.caixa,
   });
 
   final String id;
   final String nome;
   final int caixaId;
+
+  /// O nome do caixa (Caixa 1, Balcão...).
+  final String? caixa;
 
   /// "Ativo", "Aguardando pareamento", "Código vencido" ou "Revogado".
   final String situacao;
@@ -173,6 +177,7 @@ class TerminalDoPdv {
         codigoExpiraEm: _horaOuNula(j['codigoExpiraEm']),
         pareadoEm: _horaOuNula(j['pareadoEm']),
         revogadoEm: _horaOuNula(j['revogadoEm']),
+        caixa: j['caixa'] as String?,
       );
 }
 

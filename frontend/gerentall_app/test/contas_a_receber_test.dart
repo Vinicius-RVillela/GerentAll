@@ -36,6 +36,7 @@ Map<String, Object?> _conta({double pago = 0, List<Map<String, Object?>> recebim
 class _ApiFalsa {
   final pedidos = <({String metodo, Uri url, Map<String, dynamic>? corpo})>[];
   var conta = _conta();
+  var caixasAbertos = <Map<String, Object?>>[];
 
   late final cliente = MockClient((req) async {
     final corpo = req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>;
@@ -49,6 +50,8 @@ class _ApiFalsa {
         return _json(conta);
       case ('GET', '/api/contas-a-receber/r1/simulacao'):
         return _json({'valorPrincipal': 200.0, 'diasDeAtraso': 15, 'multa': 4.0, 'juros': 1.0, 'total': 205.0});
+      case ('GET', '/api/contas-a-receber/caixas-abertos'):
+        return _json(caixasAbertos);
       case ('GET', '/api/contas-a-receber/cobranca'):
         return _json({
           'clientes': 1,
@@ -132,6 +135,65 @@ void main() {
     await tester.pumpAndSettle();
     final envio = falsa.pedidos.firstWhere((p) => p.metodo == 'POST');
     expect(envio.corpo, {'valor': 200.0, 'forma': 'Dinheiro', 'dispensarEncargos': false});
+  });
+
+  testWidgets('com dois caixas abertos o dinheiro pergunta em qual gaveta entrou; pix não pergunta', (tester) async {
+    final falsa = _ApiFalsa()
+      ..caixasAbertos = [
+        {'caixaId': 1, 'caixa': 'Caixa 1', 'sessaoId': 's1'},
+        {'caixaId': 2, 'caixa': 'Balcão', 'sessaoId': 's2'},
+      ];
+    await _montar(tester, ContasAReceberTela(api: falsa.api));
+    await tester.tap(find.byKey(const Key('contaAReceber-7')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('caixaDoDinheiro')), findsOneWidget);
+
+    // Sem escolher, nada é enviado.
+    await tester.tap(find.byKey(const Key('receberConta')));
+    await tester.pumpAndSettle();
+    expect(find.text('Escolha em qual caixa o dinheiro entrou.'), findsOneWidget);
+    expect(falsa.pedidos.where((p) => p.metodo == 'POST'), isEmpty);
+
+    await tester.tap(find.byKey(const Key('caixaDoDinheiro')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Balcão').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('receberConta')));
+    await tester.pumpAndSettle();
+    expect(falsa.pedidos.firstWhere((p) => p.metodo == 'POST').corpo,
+        {'valor': 200.0, 'forma': 'Dinheiro', 'dispensarEncargos': false, 'caixaId': 2});
+  });
+
+  testWidgets('com um caixa aberto (ou pix) não pergunta e não manda o caixa', (tester) async {
+    final falsa = _ApiFalsa()..caixasAbertos = [{'caixaId': 1, 'caixa': 'Caixa 1', 'sessaoId': 's1'}];
+    await _montar(tester, ContasAReceberTela(api: falsa.api));
+    await tester.tap(find.byKey(const Key('contaAReceber-7')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('caixaDoDinheiro')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('receberConta')));
+    await tester.pumpAndSettle();
+    expect(falsa.pedidos.firstWhere((p) => p.metodo == 'POST').corpo,
+        {'valor': 200.0, 'forma': 'Dinheiro', 'dispensarEncargos': false});
+  });
+
+  testWidgets('pix com dois caixas abertos não pede a gaveta', (tester) async {
+    final falsa = _ApiFalsa()
+      ..caixasAbertos = [
+        {'caixaId': 1, 'caixa': 'Caixa 1', 'sessaoId': 's1'},
+        {'caixaId': 2, 'caixa': 'Balcão', 'sessaoId': 's2'},
+      ];
+    await _montar(tester, ContasAReceberTela(api: falsa.api));
+    await tester.tap(find.byKey(const Key('contaAReceber-7')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pix'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('caixaDoDinheiro')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('receberConta')));
+    await tester.pumpAndSettle();
+    expect(falsa.pedidos.firstWhere((p) => p.metodo == 'POST').corpo,
+        {'valor': 200.0, 'forma': 'Pix', 'dispensarEncargos': false});
   });
 
   test('o fiado entra nas formas de pagamento do caixa', () {

@@ -46,6 +46,8 @@ public class ApiFactory : WebApplicationFactory<Program>
             s.AddSingleton<Application.Contingencia.IContingenciaRepositorio, Contingencia.ContingenciaRepositorioEmMemoria>();
             // Inventário: sem banco nos testes.
             s.AddSingleton<Application.Estoque.IInventarioRepositorio, Estoque.InventarioRepositorioEmMemoria>();
+            // Caixas: sem banco nos testes; começa com o Caixa 1.
+            s.AddSingleton<Application.Terminais.ICaixaRepositorio, Terminais.CaixaRepositorioEmMemoria>();
         });
     }
 

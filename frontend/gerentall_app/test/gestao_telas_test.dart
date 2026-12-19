@@ -201,6 +201,114 @@ void main() {
       await _toque(tester, const Key('confirmarAcao'));
       expect(f.de('DELETE', '/api/terminais/t1'), hasLength(1));
     });
+
+    testWidgets('com mais de um caixa, o computador novo nasce no caixa escolhido', (tester) async {
+      final caixas = [
+        {'id': 1, 'nome': 'Caixa 1', 'ativo': true, 'aberto': false, 'terminais': 1},
+        {'id': 2, 'nome': 'Balcão', 'ativo': true, 'aberto': false, 'terminais': 0},
+        {'id': 3, 'nome': 'Antigo', 'ativo': false, 'aberto': false, 'terminais': 0},
+      ];
+      final f = _Api((m, u, c) => switch ((m, u.path)) {
+            ('GET', '/api/terminais') => _json([
+                {'id': 't1', 'nome': 'PC da frente', 'caixaId': 1, 'caixa': 'Caixa 1', 'situacao': 'Ativo',
+                 'criadoEm': '2026-12-10T12:00:00Z', 'codigoExpiraEm': null, 'pareadoEm': '2026-12-10T12:05:00Z', 'revogadoEm': null},
+              ]),
+            ('GET', '/api/caixas') => _json(caixas),
+            ('POST', '/api/terminais/codigos') => _json({
+                'terminalId': 't3', 'nome': 'PC do balcão', 'codigo': '482913', 'expiraEm': '2026-12-17T15:10:00Z'}),
+            _ => null,
+          });
+      await _montar(tester, TerminaisTela(api: f.api));
+      expect(find.text('Caixa 1'), findsOneWidget); // a coluna mostra o nome do caixa, não o número
+
+      await _toque(tester, const Key('novoTerminal'));
+      await tester.enterText(find.byKey(const Key('nomeDoTerminal')), 'PC do balcão');
+      await tester.tap(find.byKey(const Key('caixaDoTerminal')));
+      await tester.pumpAndSettle();
+      expect(find.text('Antigo'), findsNothing); // caixa desativado não é opção
+      await tester.tap(find.text('Balcão').last);
+      await tester.pumpAndSettle();
+      await _toque(tester, const Key('gerarCodigo'));
+
+      expect(f.de('POST', '/api/terminais/codigos').single.corpo, {'nome': 'PC do balcão', 'caixaId': 2});
+    });
+
+    testWidgets('com um caixa só não pergunta qual', (tester) async {
+      final f = _Api((m, u, c) => switch ((m, u.path)) {
+            ('GET', '/api/terminais') => _json([]),
+            ('GET', '/api/caixas') => _json([
+                {'id': 1, 'nome': 'Caixa 1', 'ativo': true, 'aberto': false, 'terminais': 0}]),
+            _ => null,
+          });
+      await _montar(tester, TerminaisTela(api: f.api));
+
+      await _toque(tester, const Key('novoTerminal'));
+      expect(find.byKey(const Key('caixaDoTerminal')), findsNothing);
+    });
+
+    testWidgets('a janela de caixas cria, renomeia e desativa', (tester) async {
+      var caixas = <Map<String, Object?>>[
+        {'id': 1, 'nome': 'Caixa 1', 'ativo': true, 'aberto': true, 'terminais': 1},
+      ];
+      final f = _Api((m, u, c) {
+        switch ((m, u.path)) {
+          case ('GET', '/api/terminais'):
+            return _json([]);
+          case ('GET', '/api/caixas'):
+            return _json(caixas);
+          case ('POST', '/api/caixas'):
+            final nome = (c as Map)['nome'];
+            caixas = [...caixas, {'id': 2, 'nome': nome, 'ativo': true, 'aberto': false, 'terminais': 0}];
+            return _json(caixas.last, status: 201);
+          case ('PUT', '/api/caixas/2'):
+            caixas = [caixas.first, {...caixas.last, 'nome': (c as Map)['nome']}];
+            return _json(caixas.last);
+          case ('POST', '/api/caixas/2/desativar'):
+            caixas = [caixas.first, {...caixas.last, 'ativo': false}];
+            return _json(caixas.last);
+        }
+        return null;
+      });
+      await _montar(tester, TerminaisTela(api: f.api));
+
+      await _toque(tester, const Key('gerenciarCaixas'));
+      expect(find.textContaining('Aberto agora'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('nomeDoNovoCaixa')), 'Balcão');
+      await _toque(tester, const Key('criarCaixa'));
+      expect(f.de('POST', '/api/caixas').single.corpo, {'nome': 'Balcão'});
+      expect(find.byKey(const Key('caixa-2')), findsOneWidget);
+
+      await _toque(tester, const Key('renomearCaixa-2'));
+      await tester.enterText(find.byKey(const Key('novoNomeDoCaixa')), 'Caixa 2');
+      await _toque(tester, const Key('salvarNomeDoCaixa'));
+      expect(f.de('PUT', '/api/caixas/2').single.corpo, {'nome': 'Caixa 2'});
+      expect(find.text('Caixa 2'), findsOneWidget);
+
+      await _toque(tester, const Key('alternarCaixa-2'));
+      expect(f.de('POST', '/api/caixas/2/desativar'), hasLength(1));
+      expect(find.textContaining('Desativado'), findsOneWidget);
+    });
+
+    testWidgets('a janela de caixas mostra o motivo da recusa e nome vazio nem sai', (tester) async {
+      final f = _Api((m, u, c) => switch ((m, u.path)) {
+            ('GET', '/api/terminais') => _json([]),
+            ('GET', '/api/caixas') => _json([
+                {'id': 1, 'nome': 'Caixa 1', 'ativo': true, 'aberto': true, 'terminais': 1}]),
+            ('POST', '/api/caixas/1/desativar') =>
+              _json({'detail': 'Feche o caixa antes de desativar.'}, status: 409),
+            _ => null,
+          });
+      await _montar(tester, TerminaisTela(api: f.api));
+      await _toque(tester, const Key('gerenciarCaixas'));
+
+      await _toque(tester, const Key('criarCaixa'));
+      expect(find.textContaining('Dê um nome ao caixa'), findsOneWidget);
+      expect(f.de('POST', '/api/caixas'), isEmpty);
+
+      await _toque(tester, const Key('alternarCaixa-1'));
+      expect(find.text('Feche o caixa antes de desativar.'), findsOneWidget);
+    });
   });
 
   // ---------------------------------------------------------------- auditoria

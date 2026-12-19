@@ -63,7 +63,11 @@ public record LancarContaAReceberRequest(Guid ClienteId, string Descricao, decim
 /// Receber (parcial ou total) de uma conta. <c>DispensarEncargos</c> só com a senha do gerente
 /// (o Gerente logado já é a autorização; o Operador não chega a esta rota).
 /// </summary>
-public record ReceberRequest(decimal Valor, FormaDeRecebimento Forma, bool DispensarEncargos = false);
+/// <summary>CaixaId: em qual caixa o dinheiro entrou. Só precisa quando há mais de um caixa aberto.</summary>
+public record ReceberRequest(decimal Valor, FormaDeRecebimento Forma, bool DispensarEncargos = false, byte? CaixaId = null);
+
+/// <summary>Um caixa com turno aberto: onde o fiado recebido em dinheiro pode entrar.</summary>
+public record CaixaAbertoDto(byte CaixaId, string Caixa, Guid SessaoId);
 
 public record EstornarRecebimentoRequest(string Motivo);
 
@@ -87,8 +91,8 @@ public interface IContaAReceberRepositorio
 
     Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct);
 
-    /// <summary>O turno aberto do caixa (para o recebimento em dinheiro entrar na gaveta), ou null.</summary>
-    Task<Guid?> SessaoAbertaAsync(CancellationToken ct);
+    /// <summary>Os turnos abertos (um por caixa): o recebimento em dinheiro entra na gaveta de um deles.</summary>
+    Task<List<CaixaAbertoDto>> SessoesAbertasAsync(CancellationToken ct);
 
     void Adicionar(ContaAReceber conta);
     Task SalvarAsync(CancellationToken ct);

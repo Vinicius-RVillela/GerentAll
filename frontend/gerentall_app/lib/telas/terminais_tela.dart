@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
+import '../modelos/caixa.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/gestao.dart';
 import '../tema.dart';
 import 'cabecalho_de_tela.dart';
+import 'caixas_dialogo.dart';
 import 'relatorios_tela.dart' show Carregavel, TabelaDeRelatorio, cabecalhoDeRelatorio, celulaDeRelatorio, etiquetaDeRelatorio;
 
 /// Os computadores registrados como caixa (só o Admin). Cada um tem um token
@@ -41,6 +43,11 @@ class _TerminaisTelaState extends State<TerminaisTela> with Carregavel<Terminais
     if (mounted) carregar();
   }
 
+  Future<void> _caixas() async {
+    await showDialog<bool>(context: context, builder: (_) => CaixasDialogo(api: widget.api));
+    if (mounted) carregar();
+  }
+
   Future<void> _revogar(TerminalDoPdv t) async {
     final sim = await confirmar(context,
         titulo: 'Revogar ${t.nome}?',
@@ -66,6 +73,12 @@ class _TerminaisTelaState extends State<TerminaisTela> with Carregavel<Terminais
           titulo: 'Terminais',
           subtitulo: 'Os computadores que podem ser caixa',
           acoes: [
+            OutlinedButton.icon(
+              key: const Key('gerenciarCaixas'),
+              onPressed: _caixas,
+              icon: const Icon(Icons.point_of_sale_outlined, size: 18),
+              label: const Text('Caixas'),
+            ),
             FilledButton.icon(
               key: const Key('novoTerminal'),
               onPressed: _novo,
@@ -96,7 +109,7 @@ class _TerminaisTelaState extends State<TerminaisTela> with Carregavel<Terminais
         vazio: 'Nenhum computador registrado ainda. Use "Registrar computador" e digite o código no PDV.',
         cabecalho: [
           celulaDeRelatorio('NOME', null, estilo: cab),
-          celulaDeRelatorio('CAIXA', 70, estilo: cab),
+          celulaDeRelatorio('CAIXA', 130, estilo: cab),
           celulaDeRelatorio('SITUAÇÃO', 170, estilo: cab),
           celulaDeRelatorio('QUANDO', 240, estilo: cab),
           const SizedBox(width: 100),
@@ -105,7 +118,7 @@ class _TerminaisTelaState extends State<TerminaisTela> with Carregavel<Terminais
           for (final t in lista)
             Row(key: Key('terminal-${t.id}'), children: [
               celulaDeRelatorio(t.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w700)),
-              celulaDeRelatorio('${t.caixaId}', 70),
+              celulaDeRelatorio(t.caixa ?? '${t.caixaId}', 130),
               SizedBox(width: 170, child: Align(alignment: Alignment.centerLeft, child: etiquetaDeRelatorio(t.situacao, corDa(t)))),
               celulaDeRelatorio(quando(t), 240, estilo: TextStyle(color: cores.textoSuave)),
               SizedBox(
@@ -140,6 +153,24 @@ class _NovoTerminalDialogoState extends State<_NovoTerminalDialogo> {
   CodigoDePareamento? _codigo;
   bool _gerando = false;
   String? _erro;
+  List<Caixa> _caixasAtivos = [];
+  int? _caixaId;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarCaixas();
+  }
+
+  /// Com um caixa só não há o que escolher; com vários, o computador nasce no caixa escolhido.
+  Future<void> _carregarCaixas() async {
+    try {
+      final lista = (await widget.api.listarCaixas()).where((c) => c.ativo).toList();
+      if (mounted) setState(() => _caixasAtivos = lista);
+    } on Object {
+      // sem a lista, o código sai para o caixa padrão
+    }
+  }
 
   @override
   void dispose() {
@@ -155,7 +186,7 @@ class _NovoTerminalDialogoState extends State<_NovoTerminalDialogo> {
       _erro = null;
     });
     try {
-      final c = await widget.api.gerarCodigoDeTerminal(nome);
+      final c = await widget.api.gerarCodigoDeTerminal(nome, caixaId: _caixasAtivos.length > 1 ? _caixaId : null);
       if (mounted) setState(() => _codigo = c);
     } on ApiException catch (e) {
       if (mounted) setState(() => _erro = e.mensagem);
@@ -181,6 +212,16 @@ class _NovoTerminalDialogoState extends State<_NovoTerminalDialogo> {
                   onSubmitted: (_) => _gerar(),
                   decoration: const InputDecoration(labelText: 'Nome do computador', hintText: 'ex.: Caixa 1'),
                 ),
+                if (_caixasAtivos.length > 1) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    key: const Key('caixaDoTerminal'),
+                    initialValue: _caixaId ?? _caixasAtivos.first.id,
+                    decoration: const InputDecoration(labelText: 'Caixa deste computador'),
+                    items: [for (final c in _caixasAtivos) DropdownMenuItem(value: c.id, child: Text(c.nome))],
+                    onChanged: (v) => _caixaId = v,
+                  ),
+                ],
                 if (_erro != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),

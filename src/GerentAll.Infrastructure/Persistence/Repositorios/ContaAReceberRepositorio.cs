@@ -32,8 +32,22 @@ public class ContaAReceberRepositorio(AppDbContext db) : IContaAReceberRepositor
     public Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct) =>
         Contas.FirstOrDefaultAsync(c => c.VendaId == vendaId, ct);
 
-    public async Task<Guid?> SessaoAbertaAsync(CancellationToken ct) =>
-        await db.SessoesDeCaixa.Where(s => s.FechadaEm == null).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
+    public async Task<List<CaixaAbertoDto>> SessoesAbertasAsync(CancellationToken ct)
+    {
+        var abertas = await db.SessoesDeCaixa.AsNoTracking().Where(s => s.FechadaEm == null)
+            .Select(s => new { s.Id, s.CaixaId }).ToListAsync(ct);
+        var nomes = await db.Database.SqlQuery<LinhaDoCaixa>($"SELECT CAST(id AS SIGNED) AS Id, nome AS Nome FROM caixa")
+            .ToListAsync(ct);
+        return abertas.OrderBy(a => a.CaixaId)
+            .Select(a => new CaixaAbertoDto(a.CaixaId, nomes.FirstOrDefault(n => n.Id == a.CaixaId)?.Nome ?? $"Caixa {a.CaixaId}", a.Id))
+            .ToList();
+    }
+
+    private sealed class LinhaDoCaixa
+    {
+        public long Id { get; set; }
+        public string Nome { get; set; } = "";
+    }
 
     public void Adicionar(ContaAReceber conta) => db.ContasAReceber.Add(conta);
 

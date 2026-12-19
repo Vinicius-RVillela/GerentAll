@@ -117,6 +117,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IUsuarioAtual?
         ["uq_cliente_cpf"] = "Já existe um cliente com este CPF.",
         ["uq_cliente_codigo"] = "Outro cliente acabou de pegar este código. Tente salvar de novo.",
         ["uq_sessao_um_caixa_aberto"] = "O caixa acabou de ser aberto em outro computador.",
+        ["uq_caixa_nome"] = "Já existe um caixa com este nome.",
         ["uq_inventario_um_aberto"] = "Outro inventário acabou de ser aberto. Aplique ou cancele esse antes.",
     };
 

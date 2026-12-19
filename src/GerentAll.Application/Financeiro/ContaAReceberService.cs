@@ -127,16 +127,33 @@ public class ContaAReceberService(
         await contas.ComContaTravadaAsync(id, async () =>
         {
             var conta = await Achar(id, ct);
-            var sessao = await contas.SessaoAbertaAsync(ct);
-            // O dinheiro entra na gaveta: sem turno aberto não há onde registrar.
-            if (dados.Forma == FormaDeRecebimento.Dinheiro && sessao is null)
-                throw new ConflitoException("Abra o caixa para receber em dinheiro.");
+            // O dinheiro entra na gaveta de um caixa aberto; as outras formas não passam pela gaveta.
+            Guid? sessao = dados.Forma == FormaDeRecebimento.Dinheiro ? await SessaoDoDinheiroAsync(dados.CaixaId, ct) : null;
             var encargos = await EncargosAsync(conta, dados.Valor, ct);
             conta.Receber(dados.Valor, encargos, dados.DispensarEncargos, dados.Forma, sessao, usuarioId, Agora());
             await contas.SalvarAsync(ct);
             return true;
         }, ct);
         return await BuscarAsync(id, ct);
+    }
+
+    /// <summary>Os caixas com turno aberto, para escolher em qual deles o dinheiro entrou.</summary>
+    public Task<List<CaixaAbertoDto>> CaixasAbertosAsync(CancellationToken ct) => contas.SessoesAbertasAsync(ct);
+
+    /// <summary>Um caixa aberto: o dele; vários: o pedido (sem pedido, o operador precisa dizer qual).</summary>
+    private async Task<Guid> SessaoDoDinheiroAsync(byte? caixaId, CancellationToken ct)
+    {
+        var abertos = await contas.SessoesAbertasAsync(ct);
+        if (abertos.Count == 0)
+            throw new ConflitoException("Abra o caixa para receber em dinheiro.");
+        if (caixaId is { } pedido)
+            return abertos.FirstOrDefault(a => a.CaixaId == pedido)?.SessaoId
+                ?? throw new ConflitoException("O caixa escolhido não está aberto.");
+        if (abertos.Count == 1)
+            return abertos[0].SessaoId;
+        throw new ArgumentException(
+            $"Há {abertos.Count} caixas abertos ({string.Join(", ", abertos.Select(a => a.Caixa))}): diga em qual o dinheiro entrou.",
+            "caixaId");
     }
 
     public async Task<ContaAReceberDto> EstornarAsync(Guid id, Guid recebimentoId, EstornarRecebimentoRequest dados,

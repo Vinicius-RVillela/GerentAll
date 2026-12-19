@@ -9,6 +9,7 @@ import '../modelos/fiscal.dart';
 import '../modelos/produto.dart';
 import '../tema.dart';
 import 'cabecalho_de_tela.dart';
+import '../modelos/caixa.dart';
 import 'cobranca_do_fiado.dart';
 
 /// Contas a receber: o fiado que os clientes devem. Recebe em partes, cobra multa e juros do atraso
@@ -251,6 +252,8 @@ class _DetalheDaContaAReceberState extends State<_DetalheDaContaAReceber> {
   var _forma = FormaDeRecebimento.dinheiro;
   var _dispensar = false;
   SimulacaoDeRecebimento? _simulacao;
+  List<CaixaAberto> _caixasAbertos = [];
+  int? _caixaEscolhido;
   bool _mudou = false;
   bool _enviando = false;
   String? _erro;
@@ -275,9 +278,25 @@ class _DetalheDaContaAReceberState extends State<_DetalheDaContaAReceber> {
         _conta = c;
         _valor.text = c.saldo > 0 ? numeroBr(c.saldo, fixo: true) : '';
       });
+      await _carregarCaixasAbertos();
       await _simular();
     } on ApiException catch (e) {
       if (mounted) setState(() => _erro = e.mensagem);
+    }
+  }
+
+  /// Com mais de um caixa aberto, o dinheiro precisa dizer em qual gaveta entrou.
+  Future<void> _carregarCaixasAbertos() async {
+    try {
+      final abertos = await widget.api.caixasAbertosDoFiado();
+      if (mounted) {
+        setState(() {
+          _caixasAbertos = abertos;
+          if (!abertos.any((a) => a.caixaId == _caixaEscolhido)) _caixaEscolhido = null;
+        });
+      }
+    } on Object {
+      // sem a lista, o servidor escolhe (um caixa aberto) ou avisa
     }
   }
 
@@ -303,12 +322,18 @@ class _DetalheDaContaAReceberState extends State<_DetalheDaContaAReceber> {
       setState(() => _erro = 'Digite o valor recebido.');
       return;
     }
+    final precisaDoCaixa = _forma == FormaDeRecebimento.dinheiro && _caixasAbertos.length > 1;
+    if (precisaDoCaixa && _caixaEscolhido == null) {
+      setState(() => _erro = 'Escolha em qual caixa o dinheiro entrou.');
+      return;
+    }
     setState(() {
       _enviando = true;
       _erro = null;
     });
     try {
-      final nova = await widget.api.receberConta(c.id, v, _forma, dispensarEncargos: _dispensar);
+      final nova = await widget.api.receberConta(c.id, v, _forma,
+          dispensarEncargos: _dispensar, caixaId: precisaDoCaixa ? _caixaEscolhido : null);
       _mudou = true;
       if (mounted) {
         setState(() => _conta = nova);
@@ -428,6 +453,16 @@ class _DetalheDaContaAReceberState extends State<_DetalheDaContaAReceber> {
                             ),
                         ],
                       ),
+                      if (_forma == FormaDeRecebimento.dinheiro && _caixasAbertos.length > 1) ...[
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<int>(
+                          key: const Key('caixaDoDinheiro'),
+                          initialValue: _caixaEscolhido,
+                          decoration: const InputDecoration(labelText: 'Em qual caixa entrou o dinheiro?'),
+                          items: [for (final a in _caixasAbertos) DropdownMenuItem(value: a.caixaId, child: Text(a.caixa))],
+                          onChanged: (v) => setState(() => _caixaEscolhido = v),
+                        ),
+                      ],
                       if (_simulacao case final s? when s.diasDeAtraso > 0) ...[
                         const SizedBox(height: 8),
                         Text(

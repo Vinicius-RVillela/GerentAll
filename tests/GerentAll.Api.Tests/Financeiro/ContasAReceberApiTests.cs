@@ -190,6 +190,54 @@ public class ContasAReceberApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Com_dois_caixas_abertos_o_dinheiro_pede_em_qual_gaveta_entrou()
+    {
+        var conta = Fiado(diasDeAtraso: -5);
+        var frente = Guid.NewGuid();
+        var balcao = Guid.NewGuid();
+        _contas.Abertos.AddRange([new CaixaAbertoDto(1, "Caixa 1", frente), new CaixaAbertoDto(2, "Balcão", balcao)]);
+        var rota = $"/api/contas-a-receber/{conta.Id}/recebimentos";
+
+        var sem = await _gestao.PostAsJsonAsync(rota, new ReceberRequest(50m, FormaDeRecebimento.Dinheiro));
+        Assert.Equal(HttpStatusCode.BadRequest, sem.StatusCode);
+        var detalhe = (await sem.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())!.Detail;
+        Assert.Contains("Caixa 1, Balcão", detalhe);
+        Assert.Empty(conta.Recebimentos);
+
+        var errado = await _gestao.PostAsJsonAsync(rota, new ReceberRequest(50m, FormaDeRecebimento.Dinheiro, CaixaId: 3));
+        Assert.Equal(HttpStatusCode.Conflict, errado.StatusCode);
+
+        await Conta(await _gestao.PostAsJsonAsync(rota, new ReceberRequest(50m, FormaDeRecebimento.Dinheiro, CaixaId: 2)));
+        Assert.Equal(balcao, conta.Recebimentos.Single().SessaoDeCaixaId);
+    }
+
+    [Fact]
+    public async Task Com_um_caixa_aberto_o_dinheiro_entra_nele_e_pix_nao_usa_gaveta()
+    {
+        var conta = Fiado(diasDeAtraso: -5);
+        var sessao = Guid.NewGuid();
+        _contas.Sessao = sessao;
+        var rota = $"/api/contas-a-receber/{conta.Id}/recebimentos";
+
+        await Conta(await _gestao.PostAsJsonAsync(rota, new ReceberRequest(50m, FormaDeRecebimento.Dinheiro)));
+        await Conta(await _gestao.PostAsJsonAsync(rota, new ReceberRequest(30m, FormaDeRecebimento.Pix)));
+
+        Assert.Equal([sessao, null], conta.Recebimentos.Select(r => r.SessaoDeCaixaId));
+    }
+
+    [Fact]
+    public async Task Caixas_abertos_lista_onde_o_dinheiro_pode_entrar()
+    {
+        Assert.Empty((await _gestao.GetFromJsonAsync<List<CaixaAbertoDto>>("/api/contas-a-receber/caixas-abertos"))!);
+
+        _contas.Abertos.AddRange([new CaixaAbertoDto(2, "Balcão", Guid.NewGuid()), new CaixaAbertoDto(1, "Caixa 1", Guid.NewGuid())]);
+
+        var lista = (await _gestao.GetFromJsonAsync<List<CaixaAbertoDto>>("/api/contas-a-receber/caixas-abertos"))!;
+        Assert.Equal(["Balcão", "Caixa 1"], lista.Select(c => c.Caixa));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _caixa.GetAsync("/api/contas-a-receber/caixas-abertos")).StatusCode);
+    }
+
+    [Fact]
     public async Task Receber_e_estornar_travam_a_conta_antes_de_ler_o_saldo()
     {
         var conta = Fiado(diasDeAtraso: -5);

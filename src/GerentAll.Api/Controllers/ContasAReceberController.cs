@@ -27,6 +27,10 @@ public class ContasAReceberController(ContaAReceberService servico, IUsuarioAtua
     public Task<ResumoDeContasAReceberDto> Resumo(CancellationToken ct) => servico.ResumoAsync(ct);
 
     /// <summary>Quem está com fiado vencido, o total de hoje e o texto de cobrança de cada um (só leitura).</summary>
+    /// <summary>Os caixas com turno aberto: onde o dinheiro recebido pode entrar.</summary>
+    [HttpGet("caixas-abertos")]
+    public Task<List<CaixaAbertoDto>> CaixasAbertos(CancellationToken ct) => servico.CaixasAbertosAsync(ct);
+
     [HttpGet("cobranca")]
     public Task<CobrancaDoFiadoDto> Cobranca(CancellationToken ct) => servico.CobrancaAsync(ct);
 

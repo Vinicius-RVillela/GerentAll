@@ -12,6 +12,7 @@ import '../modelos/contas.dart';
 import '../modelos/contas_a_receber.dart';
 import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
+import '../modelos/caixa.dart';
 import '../modelos/extrato.dart';
 import '../modelos/inventario.dart';
 import '../modelos/fiscal.dart';
@@ -605,10 +606,32 @@ class ApiCliente {
   }
 
   /// O código de 6 números aparece só nesta resposta (vale 10 minutos, uma vez).
-  Future<CodigoDePareamento> gerarCodigoDeTerminal(String nome) async => CodigoDePareamento.fromJson(
-      await _enviar('POST', '/api/terminais/codigos', corpo: {'nome': nome}) as Map<String, dynamic>);
+  Future<CodigoDePareamento> gerarCodigoDeTerminal(String nome, {int? caixaId}) async => CodigoDePareamento.fromJson(
+      await _enviar('POST', '/api/terminais/codigos', corpo: {'nome': nome, 'caixaId': ?caixaId}) as Map<String, dynamic>);
 
   Future<void> revogarTerminal(String id) => _enviar('DELETE', '/api/terminais/$id');
+
+  // --------------------------------------------------------------- caixas
+
+  Future<List<Caixa>> listarCaixas() async {
+    final lista = await _enviar('GET', '/api/caixas') as List<dynamic>;
+    return lista.map((c) => Caixa.fromJson(c as Map<String, dynamic>)).toList();
+  }
+
+  Future<Caixa> criarCaixa(String nome) async =>
+      Caixa.fromJson(await _enviar('POST', '/api/caixas', corpo: {'nome': nome}) as Map<String, dynamic>);
+
+  Future<void> renomearCaixa(int id, String nome) => _enviar('PUT', '/api/caixas/$id', corpo: {'nome': nome});
+
+  Future<void> desativarCaixa(int id) => _enviar('POST', '/api/caixas/$id/desativar');
+
+  Future<void> ativarCaixa(int id) => _enviar('POST', '/api/caixas/$id/ativar');
+
+  /// Os caixas com turno aberto: onde o fiado recebido em dinheiro pode entrar.
+  Future<List<CaixaAberto>> caixasAbertosDoFiado() async {
+    final lista = await _enviar('GET', '/api/contas-a-receber/caixas-abertos') as List<dynamic>;
+    return lista.map((c) => CaixaAberto.fromJson(c as Map<String, dynamic>)).toList();
+  }
 
   // ---------------------------------------------------- auditoria (só o Admin)
 
@@ -971,9 +994,10 @@ class ApiCliente {
           consulta: {'valor': valor.toStringAsFixed(2)}) as Map<String, dynamic>);
 
   Future<ContaAReceber> receberConta(String id, double valor, FormaDeRecebimento forma,
-          {bool dispensarEncargos = false}) async =>
+          {bool dispensarEncargos = false, int? caixaId}) async =>
       ContaAReceber.fromJson(await _enviar('POST', '/api/contas-a-receber/$id/recebimentos',
-          corpo: {'valor': valor, 'forma': forma.api, 'dispensarEncargos': dispensarEncargos}) as Map<String, dynamic>);
+          corpo: {'valor': valor, 'forma': forma.api, 'dispensarEncargos': dispensarEncargos, 'caixaId': ?caixaId})
+          as Map<String, dynamic>);
 
   Future<ContaAReceber> estornarRecebimento(String id, String recebimentoId, String motivo) async =>
       ContaAReceber.fromJson(await _enviar('POST', '/api/contas-a-receber/$id/recebimentos/$recebimentoId/estorno',

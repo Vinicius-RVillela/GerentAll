@@ -6,10 +6,12 @@ using GerentAll.Domain.Vendas;
 
 namespace GerentAll.Application.Terminais;
 
-public record GerarCodigoRequest(string? Nome);
+/// <summary>CaixaId vazio: o primeiro caixa ativo (o da loja com um caixa só).</summary>
+public record GerarCodigoRequest(string? Nome, byte? CaixaId = null);
 
 /// <summary>O código aparece só aqui, uma vez: o banco guarda só o hash dele.</summary>
-public record CodigoDePareamentoDto(Guid TerminalId, string Nome, string Codigo, DateTime ExpiraEm);
+public record CodigoDePareamentoDto(Guid TerminalId, string Nome, string Codigo, DateTime ExpiraEm, byte CaixaId = 0,
+    string? Caixa = null);
 
 public record ParearRequest(string? Codigo);
 
@@ -18,7 +20,7 @@ public record TerminalPareadoDto(Guid Id, string Nome, string Token, byte CaixaI
 
 public record TerminalDto(
     Guid Id, string Nome, byte CaixaId, string Situacao, DateTime CriadoEm, DateTime? CodigoExpiraEm,
-    DateTime? PareadoEm, DateTime? RevogadoEm);
+    DateTime? PareadoEm, DateTime? RevogadoEm, string? Caixa = null);
 
 /// <summary>O PDV avisa que trocou de API (RN-6.9). De e Para: "principal" ou "reserva".</summary>
 public record TrocaDeApiRequest(string? De, string? Para, string? Motivo);
@@ -53,15 +55,28 @@ public interface ITerminalAtual
 }
 
 /// <summary>Registro dos computadores que podem abrir caixa (RN-6.1 e RN-6.2).</summary>
-public class TerminaisService(ITerminalRepositorio repositorio, IPdvRepositorio pdv, AuditoriaService auditoria,
-    TimeProvider relogio)
+public class TerminaisService(ITerminalRepositorio repositorio, IPdvRepositorio pdv, ICaixaRepositorio caixas,
+    AuditoriaService auditoria, TimeProvider relogio)
 {
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
 
     /// <summary>O Admin gera o código; o terminal só existe de verdade depois que o PDV o usar.</summary>
     public async Task<CodigoDePareamentoDto> GerarCodigoAsync(GerarCodigoRequest dados, Guid adminId, CancellationToken ct)
     {
-        var caixa = await pdv.CaixaAsync(ct);
+        byte caixaId;
+        string caixaNome;
+        if (dados.CaixaId is { } pedido)
+        {
+            var escolhido = await caixas.BuscarAsync(pedido, ct)
+                ?? throw new ArgumentException("Caixa não encontrado.", "caixaId");
+            if (!escolhido.Ativo)
+                throw new ArgumentException($"{escolhido.Nome} está desativado: ative o caixa antes.", "caixaId");
+            (caixaId, caixaNome) = (escolhido.Id, escolhido.Nome);
+        }
+        else
+        {
+            (caixaId, caixaNome) = await pdv.CaixaAsync(ct);
+        }
         string codigo;
         string hash;
         do
@@ -70,9 +85,9 @@ public class TerminaisService(ITerminalRepositorio repositorio, IPdvRepositorio 
             hash = TerminalDoPdv.Hash(codigo);
         } while (await repositorio.CodigoEmUsoAsync(hash, ct));
 
-        var terminal = new TerminalDoPdv(dados.Nome ?? "", caixa.Id, hash, adminId, Agora);
+        var terminal = new TerminalDoPdv(dados.Nome ?? "", caixaId, hash, adminId, Agora);
         await repositorio.AdicionarAsync(terminal, ct);
-        return new CodigoDePareamentoDto(terminal.Id, terminal.Nome, codigo, terminal.CodigoExpiraEm!.Value);
+        return new CodigoDePareamentoDto(terminal.Id, terminal.Nome, codigo, terminal.CodigoExpiraEm!.Value, caixaId, caixaNome);
     }
 
     /// <summary>O PDV troca o código de 6 dígitos pelo token do terminal.</summary>
@@ -97,10 +112,12 @@ public class TerminaisService(ITerminalRepositorio repositorio, IPdvRepositorio 
     public async Task<List<TerminalDto>> ListarAsync(CancellationToken ct)
     {
         var agora = Agora;
+        var nomes = (await caixas.ListarAsync(ct)).ToDictionary(c => c.Id, c => c.Nome);
         return (await repositorio.ListarAsync(ct)).Select(t => new TerminalDto(
             t.Id, t.Nome, t.CaixaId,
             t.Revogado ? "Revogado" : t.Pareado ? "Ativo" : t.CodigoExpiraEm > agora ? "Aguardando pareamento" : "Código vencido",
-            t.CriadoEm, t.PareadoEm is null && !t.Revogado ? t.CodigoExpiraEm : null, t.PareadoEm, t.RevogadoEm)).ToList();
+            t.CriadoEm, t.PareadoEm is null && !t.Revogado ? t.CodigoExpiraEm : null, t.PareadoEm, t.RevogadoEm,
+            nomes.GetValueOrDefault(t.CaixaId, $"Caixa {t.CaixaId}"))).ToList();
     }
 
     public async Task RevogarAsync(Guid id, Guid adminId, CancellationToken ct)
