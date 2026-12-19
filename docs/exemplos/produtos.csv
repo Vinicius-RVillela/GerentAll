@@ -1,0 +1,9 @@
+Código de barras;Produto;Unidade;Preço de venda;Preço de custo;Estoque;Estoque mínimo;Categoria;NCM
+7891000100103;Arroz tipo 1 5kg;UN;24,90;18,50;40;10;Mercearia;10063000
+7891000053508;Feijão carioca 1kg;UN;8,99;6,20;60;20;Mercearia;07133319
+7891910000197;Café torrado e moído 500g;UN;17,50;12,80;25;8;Mercearia;09012100
+7896000100023;Leite integral 1L;UN;5,49;4,30;120;48;Laticínios;04012010
+7891000200216;Refrigerante cola 2L;UN;9,90;6,90;48;12;Bebidas;22021000
+7892000300333;Queijo mussarela (kg);KG;42,00;31,00;8,5;3;Frios;04061010
+7893000400443;Sabão em pó 1kg;UN;12,90;9,40;30;10;Limpeza;34022000
+;Pão francês (kg);KG;14,90;;;;Padaria;

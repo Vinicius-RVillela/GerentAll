@@ -51,6 +51,7 @@ Restaurante, Serviços, Distribuidora, Outro) define quais já vêm ligados (Adm
 | Estoque | `api/estoque` | logado | saldos, movimentações, lotes, entrada, avaria, venda, ajuste, devoluções de cliente |
 | Inventário | `api/estoque/inventarios` | gestão | abrir, contar item, aplicar como ajustes, cancelar |
 | Notas de entrada | `api/notas` | gestão + NfeEntrada | prévia e importação do XML, receber no estoque |
+| Importação de planilha | `api/importacao/{produtos,clientes}[/previa]` | gestão | CSV: prévia sem gravar, mapeamento de colunas, erro por linha, não altera o que existe; auditoria só com contagens (como exportar de outros bancos: `docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md`) |
 | Devoluções (fornecedor) | `api/devolucoes` | gestão + NfeEntrada | listar, emitir, cancelar |
 | Pedidos de compra | `api/pedidos-de-compra` | gestão | catálogo do fornecedor, criar, editar, enviar, cancelar |
 | Contas a pagar | `api/contas-a-pagar` | gestão | CRUD, resumo, pagamentos e estorno de pagamento |
@@ -134,7 +135,7 @@ Configurações (loja, aparência, banco de dados, atualização, conexão do ce
 | --- | --- |
 | Entrada e moldura | `login_tela`, `redefinir_senha_dialogo`, `painel_tela` (Início), `cabecalho_de_tela`, `configuracoes_tela`, `aparencia_opcoes`, `shell_celular`, `em_construcao_tela` |
 | Cadastros | `produtos_tela`, `produto_formulario`, `categorias_tela`, `fornecedores_tela`, `fornecedor_formulario`, `tabela_fornecedor`, `clientes_tela`, `cliente_formulario`, `unidades_tela`, `usuarios_tela`, `loja_dialogo` |
-| Estoque | `estoque_tela`, `estoque_produto`, `contagem_de_estoque`, `inventario_tela`, `devolucao_cliente`, `devolucoes`, `notas_tela`, `importar_nota`, `pedidos_tela` |
+| Estoque | `estoque_tela`, `estoque_produto`, `contagem_de_estoque`, `inventario_tela`, `devolucao_cliente`, `devolucoes`, `notas_tela`, `importar_nota`, `importar_planilha`, `pedidos_tela` |
 | Dinheiro | `contas_a_pagar_tela`, `contas_a_receber_tela`, `cobranca_do_fiado`, `extrato_do_cliente`, `conferir_recebimento_tela`, `relatorios_tela`, `relatorios_gestao`, `relatorios_desperdicio_tela`, `alerta_de_margem` |
 | Caixa | `pdv_tela`, `pdv_dialogos`, `pdv_teclas`, `leitor_do_caixa_tela`, `caixas_dialogo`, `terminais_tela` |
 | Sistema | `modulos_tela`, `auditoria_tela`, `contingencia_tela`, `banco_de_dados_dialogo`, `atualizacao_dialogo`, `conectar_celular_dialogo` |

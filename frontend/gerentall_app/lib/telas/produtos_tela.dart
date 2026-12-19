@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
 import '../modelos/fornecedor.dart';
+import '../modelos/importacao.dart';
 import '../modelos/produto.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
+import 'importar_planilha.dart';
 import 'produto_formulario.dart';
 
 enum _Ordem { codigo, nome, venda, margem, lucro }
@@ -15,10 +17,18 @@ enum _Ordem { codigo, nome, venda, margem, lucro }
 /// filtro por categoria e fornecedor, ordenação pelas colunas. Clicar na
 /// linha abre a edição.
 class ProdutosTela extends StatefulWidget {
-  const ProdutosTela({super.key, required this.api, this.aoSessaoExpirar});
+  const ProdutosTela({
+    super.key,
+    required this.api,
+    this.aoSessaoExpirar,
+    this.escolherPlanilha = escolherPlanilhaNoComputador,
+  });
 
   final ApiCliente api;
   final VoidCallback? aoSessaoExpirar;
+
+  /// Nos testes, entra uma planilha pronta no lugar do seletor de arquivos.
+  final EscolherPlanilha escolherPlanilha;
 
   @override
   State<ProdutosTela> createState() => _ProdutosTelaState();
@@ -110,6 +120,12 @@ class _ProdutosTelaState extends State<ProdutosTela> {
     }
   }
 
+  Future<void> _importarPlanilha() async {
+    if (await ImportarPlanilha.abrir(context, widget.api, TipoDeImportacao.produtos, widget.escolherPlanilha)) {
+      _carregar();
+    }
+  }
+
   void _ordenarPor(_Ordem ordem) => setState(() {
     _crescente = _ordem == ordem ? !_crescente : true;
     _ordem = ordem;
@@ -153,13 +169,21 @@ class _ProdutosTelaState extends State<ProdutosTela> {
               if (!_carregando && _erro == null)
                 _Contador(quantidade: _produtos.length),
               const Spacer(),
-              if (_gestao)
+              if (_gestao) ...[
+                OutlinedButton.icon(
+                  key: const Key('importarPlanilhaProdutos'),
+                  onPressed: _importarPlanilha,
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: const Text('Importar planilha'),
+                ),
+                const SizedBox(width: 10),
                 FilledButton.icon(
                   key: const Key('novoProduto'),
                   onPressed: () => _abrir(),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Novo produto'),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 2),

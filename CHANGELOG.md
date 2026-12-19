@@ -26,6 +26,16 @@ Já está no código (branch de desenvolvimento), mas ainda sem versão publicad
   - o cupom do caixa passa a dizer "NFC-e pendente" e continua **sem valor fiscal**.
   Veja [docs/NFCE_PREPARACAO.md](docs/NFCE_PREPARACAO.md).
 - Menu: a tela **NFC-e** só aparece para a gestão e só com o módulo ligado.
+- **Importar planilha (CSV) de produtos e de clientes** (Admin e Gerente): a conferência lê e confere o arquivo sem
+  gravar nada, liga as colunas pelos nomes (dá para trocar), mostra o erro de cada linha e só então importa.
+  - Não altera nem duplica o que já existe (produto por código de barras ou nome; cliente por CPF ou nome).
+  - O estoque da planilha entra como entrada de estoque inicial; categorias novas são criadas (ou recusadas).
+  - Cliente sem endereço usa o endereço padrão informado na tela; o saldo antigo do fiado **não** é importado.
+  - Lê o CSV do Excel em português (UTF-8 ou Windows-1252, `;`, vírgula nos centavos). Até 5.000 linhas por arquivo.
+  - Auditoria só com contagens (nunca nomes ou CPF). Veja [docs/IMPORTAR_PLANILHA.md](docs/IMPORTAR_PLANILHA.md).
+  Não há leitura direta do banco de outro sistema: exporta-se para CSV e importa-se aqui. O guia
+  [docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md](docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md) ensina a exportar de Firebird, SQL Server,
+  MySQL/MariaDB, PostgreSQL, SQLite, Oracle, Access, DBF e planilhas (testados: MySQL/MariaDB e SQLite).
 
 ### Documentação
 

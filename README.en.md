@@ -154,6 +154,11 @@ inventory, several tills and the NFC-e groundwork. **It does not issue NFC-e yet
 - **Several tills:** create, rename and deactivate tills; each computer is born in the chosen till.
 - **NFC-e groundwork (no SEFAZ):** module off by default, per-sale invoice queue, optional CPF on the invoice, numbering
   per series, preview of what is missing and a management screen. **No invoice is issued** and the receipt stays non-fiscal.
+- **Spreadsheet import (CSV):** products (with opening stock) and customers, checked before anything is saved, with a
+  per-line error list and no duplicates of what already exists. Reads Brazilian Excel CSV (`;` and decimal comma).
+  [How it works and what it does not do](docs/IMPORTAR_PLANILHA.md) (Portuguese). Coming from another system or database
+  (Firebird, SQL Server, MySQL/MariaDB, PostgreSQL, SQLite, Access, DBF, Excel):
+  [how to export your data, step by step](docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md) (Portuguese).
 
 ## What's new in 2.0
 

@@ -153,6 +153,10 @@ inventário, vários caixas e a base da NFC-e. **Ainda não emite NFC-e** (veja
 - **Base da NFC-e (sem SEFAZ):** módulo desligado de fábrica, fila de notas por venda, CPF na nota opcional, numeração
   por série, prévia do que falta e tela de gestão. **Nenhuma nota é emitida** e o cupom continua sem valor fiscal.
   [Como está e o que falta](docs/NFCE_PREPARACAO.md).
+- **Importar planilha (CSV):** produtos (com o estoque de abertura) e clientes, com conferência antes de gravar, erro
+  por linha e sem duplicar o que já existe. Lê o CSV do Excel em português (`;` e vírgula nos centavos).
+  [Como funciona e o que não faz](docs/IMPORTAR_PLANILHA.md). Vindo de outro sistema ou banco (Firebird, SQL Server,
+  MySQL/MariaDB, PostgreSQL, SQLite, Access, DBF, Excel): [como exportar os dados, passo a passo](docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md).
 
 ## Novidades da 2.5
 

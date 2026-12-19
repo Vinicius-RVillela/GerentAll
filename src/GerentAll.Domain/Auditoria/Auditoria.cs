@@ -77,6 +77,8 @@ public static class AcaoDaAuditoria
     public const string CaixaCriado = "CAIXA_CRIADO";
     public const string NfceTransmissao = "NFCE_TRANSMISSAO";
     public const string CaixaAlterado = "CAIXA_ALTERADO";
+    public const string ImportacaoDeProdutos = "IMPORTACAO_PRODUTOS";
+    public const string ImportacaoDeClientes = "IMPORTACAO_CLIENTES";
 
     /// <summary>Ação → (grupo, como aparece na tela).</summary>
     public static readonly IReadOnlyDictionary<string, (string Grupo, string Descricao)> Todas =
@@ -123,6 +125,8 @@ public static class AcaoDaAuditoria
             [CaixaCriado] = (GrupoDaAuditoria.Sistema, "Caixa criado"),
             [NfceTransmissao] = (GrupoDaAuditoria.Sistema, "NFC-e: tentativa de transmissão"),
             [CaixaAlterado] = (GrupoDaAuditoria.Sistema, "Caixa renomeado, ativado ou desativado"),
+            [ImportacaoDeProdutos] = (GrupoDaAuditoria.Sistema, "Produtos importados de planilha"),
+            [ImportacaoDeClientes] = (GrupoDaAuditoria.Sistema, "Clientes importados de planilha"),
         };
 
     public static string Descricao(string acao) => Todas.TryGetValue(acao, out var a) ? a.Descricao : acao;

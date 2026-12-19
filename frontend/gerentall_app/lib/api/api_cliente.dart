@@ -14,6 +14,7 @@ import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
 import '../modelos/caixa.dart';
 import '../modelos/extrato.dart';
+import '../modelos/importacao.dart';
 import '../modelos/inventario.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
@@ -633,6 +634,40 @@ class ApiCliente {
     final lista = await _enviar('GET', '/api/contas-a-receber/caixas-abertos') as List<dynamic>;
     return lista.map((c) => CaixaAberto.fromJson(c as Map<String, dynamic>)).toList();
   }
+
+  // ---------------------------------------------------- importação de planilha (CSV), só a gestão
+
+  /// Lê e confere a planilha sem gravar nada. [mapeamento] é campo → coluna; sem ele, a API descobre pelos nomes.
+  Future<PreviaDaPlanilha> previaDaPlanilha(
+    TipoDeImportacao tipo,
+    String conteudo, {
+    Map<String, String?>? mapeamento,
+    Map<String, Object?> opcoes = const {},
+  }) async => PreviaDaPlanilha.fromJson(
+    await _enviar(
+          'POST',
+          '/api/importacao/${tipo.api}/previa',
+          corpo: {'conteudo': conteudo, 'mapeamento': mapeamento, ...opcoes},
+          tempo: const Duration(minutes: 2),
+        )
+        as Map<String, dynamic>,
+  );
+
+  Future<ResultadoDaImportacao> importarPlanilha(
+    TipoDeImportacao tipo,
+    String conteudo, {
+    Map<String, String?>? mapeamento,
+    Map<String, Object?> opcoes = const {},
+  }) async => ResultadoDaImportacao.fromJson(
+    await _enviar(
+          'POST',
+          '/api/importacao/${tipo.api}',
+          corpo: {'conteudo': conteudo, 'mapeamento': mapeamento, ...opcoes},
+          // Grava linha por linha (uns 10 ms cada): 5 mil linhas levam quase um minuto.
+          tempo: const Duration(minutes: 10),
+        )
+        as Map<String, dynamic>,
+  );
 
   // ---------------------------------------------------- NFC-e (módulo "Nfce", só a gestão)
 

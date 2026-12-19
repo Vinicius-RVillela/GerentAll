@@ -6,19 +6,29 @@ import '../api/api_cliente.dart';
 import '../modelos/cliente.dart';
 import '../modelos/estoque.dart' show quantidade;
 import '../modelos/fiscal.dart';
+import '../modelos/importacao.dart';
 import '../modelos/produto.dart';
 import '../tema.dart';
 import '../widgets/fundo.dart';
 import 'cliente_formulario.dart';
 import 'devolucao_cliente.dart';
 import 'extrato_do_cliente.dart';
+import 'importar_planilha.dart';
 
 /// Clientes: o cadastro (com o código de 4 letras/números para o caixa) e,
 /// para Gerente e Admin, as devoluções de cliente.
 class ClientesTela extends StatelessWidget {
-  const ClientesTela({super.key, required this.api, this.aoSessaoExpirar});
+  const ClientesTela({
+    super.key,
+    required this.api,
+    this.aoSessaoExpirar,
+    this.escolherPlanilha = escolherPlanilhaNoComputador,
+  });
 
   final ApiCliente api;
+
+  /// Nos testes, entra uma planilha pronta no lugar do seletor de arquivos.
+  final EscolherPlanilha escolherPlanilha;
 
   /// Chamado quando a API recusa o token (401): o app volta para o login.
   final VoidCallback? aoSessaoExpirar;
@@ -37,7 +47,7 @@ class ClientesTela extends StatelessWidget {
         style: tema.textTheme.bodyMedium?.copyWith(color: cores.textoSuave),
       ),
     ];
-    final cadastro = _Cadastro(api: api, aoSessaoExpirar: aoSessaoExpirar);
+    final cadastro = _Cadastro(api: api, aoSessaoExpirar: aoSessaoExpirar, escolherPlanilha: escolherPlanilha);
 
     // O Operador só consulta o cadastro: devolução mexe no estoque e no dinheiro.
     if (!gestao) {
@@ -82,10 +92,11 @@ class ClientesTela extends StatelessWidget {
 // ------------------------------------------------------------------ cadastro
 
 class _Cadastro extends StatefulWidget {
-  const _Cadastro({required this.api, this.aoSessaoExpirar});
+  const _Cadastro({required this.api, this.aoSessaoExpirar, required this.escolherPlanilha});
 
   final ApiCliente api;
   final VoidCallback? aoSessaoExpirar;
+  final EscolherPlanilha escolherPlanilha;
 
   @override
   State<_Cadastro> createState() => _CadastroState();
@@ -142,6 +153,12 @@ class _CadastroState extends State<_Cadastro> with AutomaticKeepAliveClientMixin
     if (await ClienteFormulario.abrir(context, widget.api, cliente)) _carregar();
   }
 
+  Future<void> _importarPlanilha() async {
+    if (await ImportarPlanilha.abrir(context, widget.api, TipoDeImportacao.clientes, widget.escolherPlanilha)) {
+      _carregar();
+    }
+  }
+
   /// Espera a pessoa parar de digitar por 400 ms antes de buscar.
   void _aoDigitar(String _) {
     _espera?.cancel();
@@ -182,6 +199,13 @@ class _CadastroState extends State<_Cadastro> with AutomaticKeepAliveClientMixin
                 },
               ),
             if (!_carregando && _erro == null) _Contador(quantidade: _clientes.length),
+            if (_gestao)
+              OutlinedButton.icon(
+                key: const Key('importarPlanilhaClientes'),
+                onPressed: _importarPlanilha,
+                icon: const Icon(Icons.upload_file, size: 18),
+                label: const Text('Importar planilha'),
+              ),
             if (_gestao)
               FilledButton.icon(
                 key: const Key('novoCliente'),

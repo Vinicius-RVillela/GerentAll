@@ -28,6 +28,10 @@ Marque cada item. Se algo falhar, anote a mensagem exata e o passo.
 - [ ] Dê entrada de estoque no produto de R$ 10,00: Estoque > clique no produto > **+ Entrada**, **100 unidades** (precisa de estoque para o teste do fiado acima do limite).
 - [ ] Cadastre um cliente **Maria** e, em Fiado, marque "Pode comprar no fiado", limite R$ 500,00, prazo 30 dias.
 - [ ] Ramo e módulos: **Fiado e contas a receber** aparece ligado.
+- [ ] **Importar planilha (CSV do Excel):** no Excel em português, abra `docs/exemplos/produtos.csv`, salve como *CSV (separado por
+      vírgulas)* e, em Produtos > **Importar planilha**, escolha o arquivo. A conferência mostra 8 novos e nenhum problema;
+      importe e confira os 8 produtos, o estoque do queijo (8,5) e que "Feijão" e "Pão francês (kg)" estão com acento certo.
+      Importe de novo: tudo "já existe" e nada duplica. Repita com `clientes.csv` (informe um endereço padrão) em Clientes.
 
 ## 3. Caixa (PDV)
 

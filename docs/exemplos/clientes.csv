@@ -1,0 +1,4 @@
+Nome;CPF;CEP;Rua;Número;Bairro;Cidade;UF;Limite do fiado;Prazo em dias
+Maria da Silva;529.982.247-25;01001-000;Praça da Sé;100;Sé;São Paulo;SP;500,00;30
+João Souza;111.444.777-35;30140-071;Avenida Afonso Pena;1500;Centro;Belo Horizonte;MG;200,00;15
+Ana Costa;;;;;;;;;

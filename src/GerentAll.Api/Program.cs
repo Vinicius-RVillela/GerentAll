@@ -86,6 +86,8 @@ if (!builder.Environment.IsEnvironment("Testing"))
 builder.Services.AddScoped<ProdutoService>();
 builder.Services.AddScoped<EstoqueService>();
 builder.Services.AddScoped<InventarioService>();
+builder.Services.AddScoped<GerentAll.Application.Importacao.ImportacaoDeProdutosService>();
+builder.Services.AddScoped<GerentAll.Application.Importacao.ImportacaoDeClientesService>();
 builder.Services.AddScoped<CaixasService>();
 // NFC-e: a fila e a prévia existem; a transmissão para a SEFAZ (paga) não. O certificado A1 só é lido
 // do arquivo de configuração do servidor: Nfce:Certificado:Caminho e Nfce:Certificado:Senha.
