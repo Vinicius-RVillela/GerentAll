@@ -73,6 +73,7 @@ builder.Services.AddSingleton<CodigosDeRedefinicao>();
 builder.Services.AddScoped<AutenticacaoService>();
 builder.Services.AddScoped<FornecedorService>();
 builder.Services.AddScoped<ClienteService>();
+builder.Services.AddScoped<ExtratoDoClienteService>();
 builder.Services.AddScoped<CategoriaService>();
 builder.Services.AddScoped<LojaService>();
 builder.Services.AddSingleton<CacheDeModulos>();

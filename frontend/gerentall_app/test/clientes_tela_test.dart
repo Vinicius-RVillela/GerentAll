@@ -1,10 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
 import 'package:gerentall_app/app.dart';
 import 'package:gerentall_app/modelos/sessao.dart';
+import 'package:gerentall_app/tema.dart';
+import 'package:gerentall_app/telas/extrato_do_cliente.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -79,6 +82,18 @@ class _ApiFalsa {
     }
     if (p.startsWith('/api/clientes/') && req.method == 'PUT') return _json({..._maria(), ...corpo!});
     if (p.startsWith('/api/clientes/') && req.method == 'DELETE') return http.Response('', 204);
+    if (p == '/api/clientes/c1/extrato') {
+      return _json({
+        'clienteId': 'c1', 'codigo': 'K7QM', 'cliente': 'Maria da Silva', 'de': '2025-12-10', 'ate': '2026-12-10',
+        'saldoAnterior': 0.0, 'saldoDevedor': 120.0, 'vencido': 0.0, 'totalComprado': 120.0, 'totalRecebido': 30.0,
+        'linhas': [
+          {'quando': '2026-12-05T15:00:00Z', 'tipo': 'Compra', 'descricao': 'Venda nº 42 · Fiado R\$ 100,00',
+           'valor': 120.0, 'variacaoDoFiado': 100.0, 'saldoDevedor': 100.0},
+          {'quando': '2026-12-08T15:00:00Z', 'tipo': 'Recebimento', 'descricao': 'Recebido da conta nº 3 (Pix)',
+           'valor': 30.0, 'variacaoDoFiado': -30.0, 'saldoDevedor': 70.0},
+        ],
+      });
+    }
     if (p == '/api/estoque/devolucoes' && req.method == 'GET') return _json(devolucoes);
     if (p == '/api/estoque/devolucoes' && req.method == 'POST') {
       if (respostaDaDevolucao case final r?) return r;
@@ -429,6 +444,66 @@ void main() {
       await buscar(tester, '77');
       expect(_texto(tester, 'erroDevolucao'), 'Venda nº 77 não encontrada.');
       expect(find.byKey(const Key('resumoDaVenda')), findsNothing);
+    });
+  });
+
+  group('extrato do cliente', () {
+    testWidgets('a gestão abre o extrato, troca o período e copia o texto', (tester) async {
+      String? copiado;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copiado = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final api = await _abrirClientes(tester);
+
+      await tester.tap(find.byKey(const Key('extratoCliente-K7QM')));
+      await tester.pumpAndSettle();
+      expect(find.text('Extrato de Maria da Silva'), findsOneWidget);
+      expect(find.textContaining('Venda nº 42'), findsOneWidget);
+      expect(find.textContaining('Recebido da conta nº 3'), findsOneWidget);
+      final primeira = api.pedidos.lastWhere((p) => p.url.path == '/api/clientes/c1/extrato');
+      expect(primeira.url.queryParameters.keys, containsAll(['de', 'ate']));
+
+      await tester.tap(find.byKey(const Key('periodoExtrato-30')));
+      await tester.pumpAndSettle();
+      expect(api.pedidos.where((p) => p.url.path == '/api/clientes/c1/extrato').length, 2);
+
+      await tester.tap(find.byKey(const Key('copiarExtrato')));
+      await tester.pumpAndSettle();
+      expect(copiado, contains('EXTRATO DE MARIA DA SILVA (K7QM)'));
+      expect(copiado, contains('Saldo devedor: R\$ 70,00'));
+      expect(copiado, contains('Deve agora: R\$ 120,00'));
+      expect(find.text('Extrato copiado.'), findsOneWidget);
+    });
+
+    testWidgets('o operador não vê o botão do extrato', (tester) async {
+      await _abrirClientes(tester, operador: true);
+      expect(find.byKey(const Key('extratoCliente-K7QM')), findsNothing);
+    });
+
+    testWidgets('imprimir manda o texto do extrato para a impressora', (tester) async {
+      final api = _ApiFalsa();
+      String? impresso;
+      await tester.pumpWidget(MaterialApp(
+        theme: temaEscuro(),
+        home: Scaffold(
+          body: ExtratoDoClienteDialogo(
+            api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste')..sessao = sessaoAdmin,
+            clienteId: 'c1',
+            nome: 'Maria da Silva',
+            imprimir: (t) async {
+              impresso = t;
+              return null;
+            },
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('imprimirExtrato')));
+      await tester.pumpAndSettle();
+      expect(impresso, contains('Comprado no período: R\$ 120,00'));
+      expect(find.text('Extrato enviado para a impressora.'), findsOneWidget);
     });
   });
 }

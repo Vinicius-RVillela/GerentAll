@@ -12,6 +12,7 @@ import '../modelos/contas.dart';
 import '../modelos/contas_a_receber.dart';
 import '../modelos/cupom.dart';
 import '../modelos/estoque.dart';
+import '../modelos/extrato.dart';
 import '../modelos/fiscal.dart';
 import '../modelos/fornecedor.dart';
 import '../modelos/gestao.dart';
@@ -440,6 +441,11 @@ class ApiCliente {
   Future<Cliente> buscarClientePorCodigo(String codigo) async =>
       Cliente.fromJson(await _enviar('GET', '/api/clientes/codigo/${Uri.encodeComponent(codigo.trim())}')
           as Map<String, dynamic>);
+
+  /// O que o cliente comprou, pagou e ainda deve no período, com o saldo devedor correndo.
+  Future<ExtratoDoCliente> extratoDoCliente(String id, {DateTime? de, DateTime? ate}) async =>
+      ExtratoDoCliente.fromJson(await _enviar('GET', '/api/clientes/$id/extrato',
+          consulta: {if (de != null) 'de': dataIso(de), if (ate != null) 'ate': dataIso(ate)}) as Map<String, dynamic>);
 
   Future<Cliente> criarCliente(Map<String, Object?> dados) async =>
       Cliente.fromJson(await _enviar('POST', '/api/clientes', corpo: dados) as Map<String, dynamic>);

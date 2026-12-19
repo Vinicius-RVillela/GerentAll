@@ -11,7 +11,7 @@ namespace GerentAll.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/clientes")]
-public class ClientesController(ClienteService servico) : ControllerBase
+public class ClientesController(ClienteService servico, ExtratoDoClienteService extrato) : ControllerBase
 {
     /// <summary>Lista os clientes, com busca por nome, código (K7QM) ou CPF.</summary>
     [HttpGet]
@@ -30,6 +30,12 @@ public class ClientesController(ClienteService servico) : ControllerBase
     [HttpGet("codigo/{codigo}")]
     public async Task<ClienteDto> BuscarPorCodigo(string codigo, CancellationToken ct) =>
         ParaQuemPediu(await servico.BuscarPorCodigoAsync(codigo, ct));
+
+    /// <summary>O que o cliente comprou, pagou e ainda deve, com o saldo devedor linha a linha. Só gestão.</summary>
+    [HttpGet("{id:guid}/extrato")]
+    [Authorize(Roles = Perfis.Gestao)]
+    public Task<ExtratoDoClienteDto> Extrato(Guid id, [FromQuery] DateOnly? de, [FromQuery] DateOnly? ate, CancellationToken ct) =>
+        extrato.ExtratoAsync(id, de, ate, ct);
 
     [HttpPost]
     [Authorize(Roles = Perfis.Gestao)]

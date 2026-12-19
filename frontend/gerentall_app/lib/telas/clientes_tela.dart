@@ -11,6 +11,7 @@ import '../tema.dart';
 import '../widgets/fundo.dart';
 import 'cliente_formulario.dart';
 import 'devolucao_cliente.dart';
+import 'extrato_do_cliente.dart';
 
 /// Clientes: o cadastro (com o código de 4 letras/números para o caixa) e,
 /// para Gerente e Admin, as devoluções de cliente.
@@ -232,15 +233,23 @@ class _CadastroState extends State<_Cadastro> with AutomaticKeepAliveClientMixin
       itemBuilder: (_, i) => _CartaoCliente(
         cliente: _clientes[i],
         aoClicar: _gestao ? () => _abrir(_clientes[i]) : null,
+        aoExtrato: _gestao
+            ? () => showDialog<void>(
+                context: context,
+                builder: (_) => ExtratoDoClienteDialogo(api: widget.api, clienteId: _clientes[i].id, nome: _clientes[i].nome))
+            : null,
       ),
     );
   }
 }
 
 class _CartaoCliente extends StatelessWidget {
-  const _CartaoCliente({required this.cliente, this.aoClicar});
+  const _CartaoCliente({required this.cliente, this.aoClicar, this.aoExtrato});
 
   final Cliente cliente;
+
+  /// Só a gestão vê o histórico de compras do cliente.
+  final VoidCallback? aoExtrato;
 
   /// null: o Operador só consulta, o cartão não abre o cadastro.
   final VoidCallback? aoClicar;
@@ -271,6 +280,13 @@ class _CartaoCliente extends StatelessWidget {
                     style: tema.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
+                if (aoExtrato != null)
+                  InkResponse(
+                    key: Key('extratoCliente-${c.codigo}'),
+                    onTap: aoExtrato,
+                    radius: 16,
+                    child: Tooltip(message: 'Extrato do cliente', child: Icon(Icons.receipt_long_outlined, size: 18, color: cores.textoSuave)),
+                  ),
                 const SizedBox(width: 8),
                 Semantics(
                   label: 'Código ${c.codigo.split('').join(' ')}',
