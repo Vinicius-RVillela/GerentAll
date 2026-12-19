@@ -1,9 +1,11 @@
 -- =====================================================================
--- GerentAll — banco de dados (MariaDB 10.11+ / MySQL 8 com ajustes)
--- Arquivo 1 de 2: ESTRUTURA (tabelas, regras, triggers, funções e views)
+-- GerentAll — banco de dados (MariaDB 10.11+; usa UUID nativo, SEQUENCE e coluna PERSISTENT,
+-- que o MySQL não tem)
+-- ESTRUTURA: tabelas, regras, triggers, funções e views. O instalador (Linux e Windows) roda este
+-- arquivo sozinho; os dados de exemplo ficam em 02_dados_exemplo.sql, só no repositório.
 --
--- Como rodar (terminal do Linux Mint):
---   mysql -h 127.0.0.1 -u root -p < database/mariadb/01_estrutura.sql
+-- Para rodar à mão:
+--   mariadb -h 127.0.0.1 -u root -p < 01_estrutura.sql      (no Windows: mariadb.exe, na pasta bin do MariaDB)
 -- No DBeaver: abra o arquivo e use "Executar script" (Alt+X).
 --
 -- ATENÇÃO: a primeira linha APAGA o banco gerentall inteiro e cria de novo.
@@ -1929,4 +1931,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-19_resultado_e_fechamento.sql'),
     ('2026-12-20_auditoria.sql'),
     ('2026-12-21_pdv_terminais_e_chaves.sql'),
-    ('2026-12-22_numeracao_das_vendas.sql');
+    ('2026-12-22_numeracao_das_vendas.sql'),
+    ('2026-12-23_fiado_e_contas_a_receber.sql');

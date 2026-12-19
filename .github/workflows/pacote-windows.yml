@@ -82,7 +82,7 @@ jobs:
       - name: Desinstalar
         shell: powershell
         run: |
-          & "$env:ProgramData\GerentAll\desinstalar.ps1"
+          & "$env:ProgramData\GerentAll\desinstalar.ps1" -SemPausa
           if (Get-Service GerentAllApi -ErrorAction SilentlyContinue) { throw 'o serviço continua depois de desinstalar' }
       - uses: actions/upload-artifact@v4
         with:
