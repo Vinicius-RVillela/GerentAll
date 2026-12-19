@@ -38,6 +38,9 @@ var builder = WebApplication.CreateBuilder(args);
 // <GERENTALL_CONFIG>\api.json, que só o serviço e os administradores abrem. No Linux os segredos vêm do
 // api.env, pelas variáveis de ambiente, e esse arquivo não existe.
 builder.Host.UseWindowsService();
+// Fonte do Visualizador de Eventos (o instalador a registra); sem isto o nome seria o do programa.
+if (OperatingSystem.IsWindows())
+    builder.Services.Configure<Microsoft.Extensions.Logging.EventLog.EventLogSettings>(o => o.SourceName = "GerentAllApi");
 if (Environment.GetEnvironmentVariable("GERENTALL_CONFIG") is { Length: > 0 } pastaDaConfiguracao
     && File.Exists(Path.Combine(pastaDaConfiguracao, "api.json")))
     builder.Configuration.AddJsonFile(Path.Combine(pastaDaConfiguracao, "api.json"), optional: false, reloadOnChange: false);

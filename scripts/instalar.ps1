@@ -116,6 +116,12 @@ function Restringir([string]$pasta, [string[]]$extras = @()) {
 }
 
 # ------------------------------------------------------------------ MariaDB
+function Escrever-Cnf([string]$caminho, [string]$usuario, [string]$senha) {
+    $senhaEsc = $senha.Replace('\', '\\').Replace('"', '\"')
+    $texto = "[client]`r`nhost=127.0.0.1`r`nport=$PortaBanco`r`nuser=$usuario`r`npassword=`"$senhaEsc`"`r`n"
+    [IO.File]::WriteAllText($caminho, $texto, (New-Object Text.UTF8Encoding $false))
+}
+
 function Achar-ServicoMariaDb {
     Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'mariadbd?\.exe|mysqld\.exe' -and $_.PathName -notmatch 'MySQL Server' } | Select-Object -First 1
 }
@@ -142,6 +148,10 @@ if ($null -eq $svcDb) {
     while (Get-NetTCPConnection -State Listen -LocalPort $PortaBanco -ErrorAction SilentlyContinue) { $PortaBanco++ }
     if ($PortaBanco -ne 3306) { Aviso "a porta 3306 está ocupada; o MariaDB do GerentAll vai usar a $PortaBanco." }
     $senhaRoot = Nova-Senha 32
+    # A senha do root é guardada ANTES de instalar: se algo falhar no meio, ela não se perde.
+    New-Item -ItemType Directory -Force -Path $Base | Out-Null
+    Restringir $Config
+    Escrever-Cnf (Join-Path $Config 'mariadb-root.cnf') 'root' $senhaRoot
     $log = Join-Path ([IO.Path]::GetTempPath()) 'gerentall-mariadb-msi.log'
     $msiArgs = @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$log`"",
         'SERVICENAME=MariaDB', "PASSWORD=$senhaRoot", "PORT=$PortaBanco", 'UTF8=1')
@@ -170,6 +180,9 @@ else {
     if ($ouvindo) { $PortaBanco = $ouvindo.LocalPort }
     $senhaRoot = $SenhaRootMariaDB
     $guardada = Join-Path $Config 'mariadb-root.cnf'
+    # O desinstalar.ps1 -ApagarDados deixa uma cópia aqui, porque o MariaDB continua instalado com essa senha.
+    $guardadaFora = Join-Path (Split-Path -Parent $Base) 'GerentAll-MariaDB\mariadb-root.cnf'
+    if (-not (Test-Path $guardada) -and (Test-Path $guardadaFora)) { $guardada = $guardadaFora }
     if (-not $senhaRoot -and (Test-Path $guardada)) {
         # Instalação anterior deste instalador: a senha do root ficou guardada na pasta de configuração.
         $linha = Select-String -Path $guardada -Pattern '^password="(.*)"\s*$' | Select-Object -First 1
@@ -204,11 +217,6 @@ Restringir (Join-Path $Base 'logs')
 
 # Arquivo temporário com a senha do root: só administradores, e some no fim.
 $cnfRoot = Join-Path $Config 'root-temporario.cnf'
-function Escrever-Cnf([string]$caminho, [string]$usuario, [string]$senha) {
-    $senhaEsc = $senha.Replace('\', '\\').Replace('"', '\"')
-    $texto = "[client]`r`nhost=127.0.0.1`r`nport=$PortaBanco`r`nuser=$usuario`r`npassword=`"$senhaEsc`"`r`n"
-    [IO.File]::WriteAllText($caminho, $texto, (New-Object Text.UTF8Encoding $false))
-}
 Escrever-Cnf $cnfRoot 'root' $senhaRoot
 # Guarda a senha do root (só administradores abrem) para atualizações futuras e para quem for administrar o banco.
 if (-not (Test-Path (Join-Path $Config 'mariadb-root.cnf'))) { Escrever-Cnf (Join-Path $Config 'mariadb-root.cnf') 'root' $senhaRoot }
@@ -361,6 +369,8 @@ if (-not $SemServico) {
     } else {
         & sc.exe config $NomeServico "binPath=" "`"$exeApi`"" "start=" delayed-auto | Out-Null
     }
+    # Fonte do Visualizador de Eventos: a conta do serviço não tem como criá-la sozinha.
+    if (-not [Diagnostics.EventLog]::SourceExists($NomeServico)) { New-EventLog -LogName Application -Source $NomeServico }
     & sc.exe description $NomeServico 'API do GerentAll (estoque, vendas e caixa).' | Out-Null
     # Conta própria do serviço, sem senha e sem poder nenhum além do que as pastas deixam.
     & sc.exe config $NomeServico "obj=" $ContaServico | Out-Null
@@ -405,9 +415,6 @@ if (-not $SemServico) {
         $a.Save()
     }
     Atalho 'GerentAll' (Join-Path $Base 'app\gerentall_app.exe')
-    if (Test-Path (Join-Path $Base 'pdv\gerentall_app.exe')) {
-        Rename-Item (Join-Path $Base 'pdv\gerentall_app.exe') 'gerentall_pdv.exe' -ErrorAction SilentlyContinue
-    }
     Atalho 'GerentAll PDV' (Join-Path $Base 'pdv\gerentall_pdv.exe')
 
     Passo 'Esperando a API responder'
@@ -458,10 +465,6 @@ if (-not $SemServico) {
         [IO.File]::WriteAllText($arquivoApi, ($cfg | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
     }
 }
-else {
-    # Sem serviço (testes) o PDV também fica com o nome certo.
-    if (Test-Path (Join-Path $Base 'pdv\gerentall_app.exe')) { Rename-Item (Join-Path $Base 'pdv\gerentall_app.exe') 'gerentall_pdv.exe' -ErrorAction SilentlyContinue }
-}
 
 Passo "Pronto: GerentAll $Versao instalado"
 Write-Host 'Abra pelo menu Iniciar: GerentAll (gestão) ou GerentAll PDV (caixa).'
@@ -482,6 +485,8 @@ if (-not $SemCelular) {
 Write-Host ''
 Write-Host "Para desinstalar: $(Join-Path $Base 'desinstalar.ps1')"
 Write-Host 'Lembrete: o servidor e a API do GerentAll foram pensados para um servidor Linux; no Windows não há reserva/contingência.'
+# A janela do administrador é nova e fecha sozinha: sem esta pausa a senha acima some antes de alguém anotar.
+if (-not $Sim) { Write-Host ''; Read-Host 'Anote a senha acima e aperte Enter para fechar' | Out-Null }
 
 }
 catch {

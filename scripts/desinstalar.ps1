@@ -3,22 +3,24 @@
 #   -ApagarDados   remove também C:\ProgramData\GerentAll (backups e configuração) e o banco gerentall
 # O MariaDB em si não é removido (pode ter outros bancos): use "Aplicativos" do Windows.
 [CmdletBinding()]
-param([switch]$ApagarDados, [string]$Base = (Join-Path $env:ProgramData 'GerentAll'))
+param([switch]$ApagarDados, [switch]$SemPausa, [string]$Base = (Join-Path $env:ProgramData 'GerentAll'))
 $ErrorActionPreference = 'Stop'
 
 $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     $novos = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
     if ($ApagarDados) { $novos += '-ApagarDados' }
+    if ($SemPausa) { $novos += '-SemPausa' }
     $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $novos -Verb RunAs -Wait -PassThru
     exit $p.ExitCode
 }
 
 if ($ApagarDados) {
     $r = Read-Host 'Isto apaga o banco, os backups e a configuração, sem volta. Digite APAGAR para confirmar'
-    if ($r -cne 'APAGAR') { Write-Host 'Cancelado.'; exit 1 }
+    if ($r -cne 'APAGAR') { Write-Host 'Cancelado.'; if (-not $SemPausa) { Read-Host 'Aperte Enter para fechar' | Out-Null }; exit 1 }
 }
 
+try {
 Get-Process -Name 'gerentall_app', 'gerentall_pdv' -ErrorAction SilentlyContinue | Stop-Process -Force
 if (Get-Service -Name 'GerentAllApi' -ErrorAction SilentlyContinue) {
     Stop-Service -Name 'GerentAllApi' -Force -ErrorAction SilentlyContinue
@@ -34,6 +36,15 @@ if ($ApagarDados) {
     if ($cliente -and (Test-Path $guardada)) {
         & $cliente.FullName "--defaults-extra-file=$guardada" -e 'DROP DATABASE IF EXISTS gerentall; DROP USER IF EXISTS ''gerentall_app''@''localhost''; DROP USER IF EXISTS ''gerentall_app''@''127.0.0.1''; DROP USER IF EXISTS ''gerentall_migracao''@''localhost''; DROP USER IF EXISTS ''gerentall_migracao''@''127.0.0.1'';'
     } else { Write-Host 'Não achei o MariaDB ou a senha dele: o banco gerentall não foi apagado.' }
+    # O MariaDB fica instalado com a senha do root: guarda uma cópia fora da pasta que vai ser apagada,
+    # senão reinstalar pediria uma senha que ninguém sabe.
+    if (Test-Path $guardada) {
+        $fora = Join-Path (Split-Path -Parent $Base) 'GerentAll-MariaDB'
+        New-Item -ItemType Directory -Force -Path $fora | Out-Null
+        & icacls.exe $fora /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+        Copy-Item $guardada (Join-Path $fora 'mariadb-root.cnf') -Force
+        Write-Host "A senha do root do MariaDB ficou guardada em $fora (só administradores abrem)."
+    }
     Remove-Item $Base -Recurse -Force
     Write-Host 'GerentAll removido, com os dados.'
 }
@@ -43,3 +54,7 @@ else {
     }
     Write-Host "GerentAll removido. Os dados ficaram em $Base (backups, configuração) e no banco gerentall."
 }
+}
+catch { Write-Host "A desinstalação parou: $($_.Exception.Message)" -ForegroundColor Red; $falhou = $true }
+if (-not $SemPausa) { Write-Host ''; Read-Host 'Aperte Enter para fechar' | Out-Null }
+if ($falhou) { exit 1 }
