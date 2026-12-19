@@ -67,6 +67,8 @@ public class AuditoriaService(IAuditoriaRepositorio repositorio, IUsuarioAtual u
     {
         if (!AcaoDaAuditoria.Todas.TryGetValue(acao, out var conhecida))
             throw new InvalidOperationException($"Ação de auditoria desconhecida: {acao}.");
+        if (entidadeId is { Length: > RegistroDeAuditoria.TamanhoMaximoEntidadeId })
+            entidadeId = entidadeId[..(RegistroDeAuditoria.TamanhoMaximoEntidadeId - 1)] + "…";  
         return repositorio.RegistrarAsync(new NovoRegistroDeAuditoria(
             usuario.Id, usuario.Origem, conhecida.Grupo, acao, entidade, entidadeId,
             antes is null ? null : JsonSerializer.Serialize(antes, Json),

@@ -1108,7 +1108,7 @@ CREATE TABLE auditoria (
     grupo          VARCHAR(10)     NOT NULL,
     acao           VARCHAR(30)     NOT NULL,
     entidade       VARCHAR(20)     NOT NULL,
-    entidade_id    VARCHAR(40)     NULL,
+    entidade_id    VARCHAR(120)     NULL,
     antes          LONGTEXT        NULL COMMENT 'JSON',
     depois         LONGTEXT        NULL COMMENT 'JSON',
     ip             VARCHAR(45)     NULL,
@@ -1513,7 +1513,7 @@ END$$
 -- define junto com @usuario_id antes de gravar.
 -- ---------------------------------------------------------------------
 CREATE PROCEDURE sp_auditar(p_grupo VARCHAR(10), p_acao VARCHAR(30), p_entidade VARCHAR(20),
-                            p_entidade_id VARCHAR(40), p_antes LONGTEXT, p_depois LONGTEXT, p_usuario UUID)
+                            p_entidade_id VARCHAR(120), p_antes LONGTEXT, p_depois LONGTEXT, p_usuario UUID)
     MODIFIES SQL DATA
 BEGIN
     INSERT INTO auditoria (quando, usuario_id, origem, grupo, acao, entidade, entidade_id, antes, depois, ip,
@@ -2018,4 +2018,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-22_numeracao_das_vendas.sql'),
     ('2026-12-23_fiado_e_contas_a_receber.sql'),
     ('2026-12-24_inventario.sql'),
-    ('2026-12-25_nfce_base.sql');
+    ('2026-12-25_nfce_base.sql'),
+    ('2026-12-26_auditoria_entidade_id.sql');

@@ -144,6 +144,8 @@ public class RegistroDeAuditoria
     public const int AnosGuardados = 5;
     /// <summary>O "hash anterior" da primeira linha de todas.</summary>
     public static readonly string HashInicial = new('0', 64);
+    /// <summary>Tamanho máximo da coluna <c>auditoria.entidade_id</c>.</summary>
+    public const int TamanhoMaximoEntidadeId = 120;
 
     public long Id { get; private set; }
     public DateTime Quando { get; private set; }

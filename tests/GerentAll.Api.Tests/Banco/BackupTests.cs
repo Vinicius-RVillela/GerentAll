@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using GerentAll.Domain.Auditoria;
 
 namespace GerentAll.Api.Tests.Banco;
 
@@ -275,6 +276,23 @@ public class BackupTests
     {
         DateTime? u = ultimo is null ? null : DateTime.Parse(ultimo);
         Assert.Equal(precisa, BackupAutomatico.Precisa(u, DateTime.Parse(agora), 23));
+    }
+
+   [Theory]
+    [InlineData(TiposDeBackup.Manual)]
+    [InlineData(TiposDeBackup.Automatico)]
+    [InlineData(TiposDeBackup.AntesDeConferir)]
+    [InlineData(TiposDeBackup.AntesDeRestaurar)]
+    public async Task Nome_do_backup_cabe_em_entidade_id_da_auditoria(string tipo)
+    {
+        using var inst = new InstalacaoDeTeste();
+
+        var b = await inst.Servico().FazerAsync(tipo, CancellationToken.None);
+
+        Assert.True(
+            b.Nome.Length <= RegistroDeAuditoria.TamanhoMaximoEntidadeId,
+            $"{b.Nome} tem {b.Nome.Length} caracteres; o limite é {RegistroDeAuditoria.TamanhoMaximoEntidadeId}.");
+        Assert.DoesNotContain('|', b.Nome);
     }
 }
 

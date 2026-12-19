@@ -24,15 +24,24 @@ public class BancoController(ServicoDeBackup backup, AuditoriaService auditoria,
     [HttpGet]
     public Task<SituacaoDoBancoDto> Situacao(CancellationToken ct) => backup.SituacaoAsync(ct);
 
-    [HttpPost("backups")]
+    
+       [HttpPost("backups")]
     public async Task<BackupDto> FazerBackup(CancellationToken ct)
     {
         var feito = await backup.FazerAsync(TiposDeBackup.Manual, ct);
         log.LogInformation("Usuário {Usuario} fez o backup manual {Nome}.", usuario.Id, feito.Nome);
-        await auditoria.RegistrarAsync(AcaoDaAuditoria.Backup, "backup", feito.Nome, null,
-            new { tipo = TiposDeBackup.Manual, feito.Tamanho }, ct);
+        try
+        {
+            await auditoria.RegistrarAsync(AcaoDaAuditoria.Backup, "backup", feito.Nome, null,
+                new { tipo = TiposDeBackup.Manual, feito.Tamanho }, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "O backup {Nome} foi feito, mas não entrou na auditoria.", feito.Nome);
+        }
         return feito;
     }
+    
 
     /// <summary>Baixa o arquivo do backup, para guardar uma cópia fora deste computador.</summary>
     [HttpGet("backups/{nome}")]
