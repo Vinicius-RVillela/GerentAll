@@ -20,10 +20,59 @@ para Linux e Windows, mais um coletor para Android.
 > As imagens usam dados de demonstração. Elas são geradas pelos testes do próprio
 > projeto (`frontend/gerentall_app/test/capturas_test.dart`), com as telas reais.
 
-## O que o projeto mostra
+## Para o dono do comércio
 
-Para quem avalia o trabalho (empresa, mentor ou recrutador), estes são os pontos de
-engenharia que dá para conferir no código:
+Se você toca uma loja pequena e hoje controla estoque e caixa em planilha, caderno ou num sistema caro, o GerentAll
+foi feito para estas dores:
+
+| A dor do dia a dia | O que o GerentAll faz |
+|---|---|
+| "Não sei o que tenho no estoque nem o que vai vencer" | O saldo é a soma das movimentações, com lote, validade e alertas. O **inventário** conta produto por produto, mostra as diferenças e aplica como ajuste |
+| "O caixa trava quando o servidor cai" | O caixa troca sozinho para uma API reserva, e a venda não duplica |
+| "Cliente do fiado atrasa e eu esqueço de cobrar" | A tela de **cobrança** lista os vencidos, mostra o total de hoje e deixa a mensagem pronta para copiar. O **extrato** do cliente (compras, fiado, recebimentos, estornos) sai para copiar e imprimir. Multa e juros calculados |
+| "Tenho mais de um caixa e o dinheiro não bate" | **Vários caixas**, cada um com turno, sangria, suprimento e fechamento com 2ª via. O fiado recebido em dinheiro entra no caixa aberto escolhido |
+| "Não sei se estou lucrando" | Resultado do mês (DRE), fluxo de caixa com projeção, margens, curva ABC e alerta de margem baixa |
+| "Quem mexeu nisso?" | Auditoria com cadeia de hash, conferida na tela |
+
+### Estado e limites (sem rodeio)
+
+| O quê | Estado hoje |
+|---|---|
+| Estoque, compras, contas a pagar, PDV, fiado, relatórios, auditoria | **Pronto e testado** |
+| Servidor e programas no **Linux** | **Pronto** (é o servidor recomendado) |
+| **Windows 10 e 11** (gestão, PDV e instalador) | **Em teste** (2.5.0-rc.1): falta passar o [roteiro de teste no Windows](docs/ROTEIRO_DE_TESTE_WINDOWS.md) |
+| Cobrança do fiado, extrato do cliente, inventário e vários caixas | **Prontos no código**, ainda sem versão publicada (veja o [CHANGELOG](CHANGELOG.md)) |
+| **NFC-e (nota do consumidor)** | **Preparada, mas não emite.** Já existem a fila de notas por venda, a numeração, o CPF na nota, a prévia do que falta no cadastro e a tela. Falta a transmissão para a SEFAZ (XML, assinatura com certificado A1, envio). Detalhes em [docs/NFCE_PREPARACAO.md](docs/NFCE_PREPARACAO.md) |
+| API reserva e contingência | Só no **Linux**, e precisa de um segundo computador |
+| Caixa **sem nenhuma API** no ar (modo offline) | **Planejado**; hoje o caixa para se nem a principal nem a reserva responderem |
+| Instalador do Windows | Sem assinatura de código: o Windows mostra o aviso do SmartScreen na primeira vez |
+
+> **Leia o [Aviso de responsabilidade e suporte](#aviso-de-responsabilidade-e-suporte)** antes de instalar por conta própria.
+
+**Para quem serve hoje:** quem quer controlar estoque, compras, fiado e caixa e **já tem outro emissor de nota fiscal**
+ou não é obrigado a emitir (confirme com o seu contador). Se a sua loja precisa emitir NFC-e pelo próprio caixa,
+**ainda não use o GerentAll como único sistema de caixa**.
+
+### Quer testar na sua loja?
+
+Procuro de 1 a 3 comércios-piloto (mercadinho, loja de bairro, distribuidora pequena). Eu acompanho a instalação; você
+usa por duas semanas, de preferência ao lado do sistema que já tem, e me conta o que atrapalhou. Para participar, abra
+uma [Issue](https://github.com/Vinicius-RVillela/GerentAll/issues) com o título **"Piloto: <seu ramo>"**, dizendo o
+tamanho da loja e o sistema operacional do computador do caixa. Não coloque dados pessoais nem da sua clientela na Issue.
+
+## Telas
+
+| | |
+|---|---|
+| ![Resultado do mês (DRE)](docs/imagens/resultado.png) | ![Fluxo de caixa com projeção](docs/imagens/fluxo-de-caixa.png) |
+| **Resultado do mês:** da receita bruta ao resultado, com taxas de cartão e despesas | **Fluxo de caixa:** realizado e projeção, com aviso do primeiro dia no vermelho |
+| ![Auditoria](docs/imagens/auditoria.png) | ![Terminais do PDV](docs/imagens/terminais.png) |
+| **Auditoria:** quem fez o quê e quando, com a cadeia de hash conferida | **Terminais:** cada computador de caixa é registrado e pode ser revogado |
+
+## Para quem avalia o trabalho (engenharia)
+
+Se você é empresa, mentor ou recrutador, estes são os pontos de engenharia que dá para
+conferir no código:
 
 | Tema | O que foi feito | Onde ver |
 |---|---|---|
@@ -34,18 +83,10 @@ engenharia que dá para conferir no código:
 | **Segurança** | JWT, perfis (Admin, Gerente, Operador), terminal de caixa registrado por código de uso único, token no chaveiro do sistema, atualização com manifesto assinado | [Defesa em camadas](docs/ESTUDO_DE_CASO.md) |
 | **Entrega** | Instalador para Linux (Mint, Ubuntu, Debian, Fedora, openSUSE, Arch), atualização pelo botão com volta automática, Release assinada pelo GitHub Actions | [Instalação e atualização](#instalação-e-atualização) |
 | **Arquitetura** | Domain, Application, Infrastructure e Api separados; regras de negócio sem dependência de banco nem de framework | [Arquitetura](#arquitetura) |
-| **Testes** | Mais de 770 testes automatizados (C# e Flutter), CI no GitHub Actions e testes de aceite com bancos de verdade | [Testes](#testes) |
+| **Concorrência medida** | A numeração da NFC-e foi testada com 8 emissões simultâneas no MariaDB de verdade: números de 1 a 8, sem repetir. O teste achou um deadlock que os testes em memória não pegavam, e ele foi corrigido | [NFC-e](docs/NFCE_PREPARACAO.md), `NfceRepositorio.cs` |
+| **Testes** | Mais de 1.150 testes automatizados (cerca de 900 em C# e 274 em Flutter), CI no GitHub Actions e testes de aceite com bancos de verdade | [Testes](#testes) |
 
-Em números: cerca de 20 mil linhas de C#, 34 mil de Dart, 40 tabelas e 42 gatilhos no banco.
-
-## Telas
-
-| | |
-|---|---|
-| ![Resultado do mês (DRE)](docs/imagens/resultado.png) | ![Fluxo de caixa com projeção](docs/imagens/fluxo-de-caixa.png) |
-| **Resultado do mês:** da receita bruta ao resultado, com taxas de cartão e despesas | **Fluxo de caixa:** realizado e projeção, com aviso do primeiro dia no vermelho |
-| ![Auditoria](docs/imagens/auditoria.png) | ![Terminais do PDV](docs/imagens/terminais.png) |
-| **Auditoria:** quem fez o quê e quando, com a cadeia de hash conferida | **Terminais:** cada computador de caixa é registrado e pode ser revogado |
+Em números: cerca de 23 mil linhas de C# (mais 14 mil de testes), 38 mil de Dart, 46 tabelas e 45 gatilhos no banco.
 
 ## Para quem é
 
@@ -68,16 +109,21 @@ arquitetura e as decisões do projeto.
 - **Ler primeiro:** [CHANGELOG](CHANGELOG.md), [plano da 2.0](docs/PLANO_VERSAO_2.md),
   [manual do PDV](docs/MANUAL_DO_PDV.md) e [guia da API reserva](docs/API_RESERVA.md).
 
-**Situação:** a 2.0 é a versão atual; a 1.0 continua na
+**Situação:** a 2.0 é a versão publicada; a 1.0 continua na
 [Release v1.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0).
-Ainda não emite NFC-e e o fiado fica para a 2.5 (veja o [Roadmap](#roadmap)).
+A 2.5 (Windows e fiado) está em teste, e a próxima versão já tem cobrança do fiado, extrato,
+inventário, vários caixas e a base da NFC-e. **Ainda não emite NFC-e** (veja
+[Estado e limites](#estado-e-limites-sem-rodeio) e o [Roadmap](#roadmap)).
 
 ## Sumário
 
-- [O que o projeto mostra](#o-que-o-projeto-mostra)
+- [Para o dono do comércio](#para-o-dono-do-comércio)
+- [Estado e limites](#estado-e-limites-sem-rodeio)
 - [Telas](#telas)
+- [Para quem avalia o trabalho](#para-quem-avalia-o-trabalho-engenharia)
 - [Para quem é](#para-quem-é)
 - [Experimente](#experimente)
+- [Novidades da próxima versão](#novidades-da-próxima-versão-em-desenvolvimento)
 - [Novidades da 2.0](#novidades-da-20)
 - [Módulos](#módulos)
 - [Decisões técnicas](#decisões-técnicas)
@@ -94,7 +140,19 @@ Ainda não emite NFC-e e o fiado fica para a 2.5 (veja o [Roadmap](#roadmap)).
 - [Estrutura](#estrutura)
 - [Desenvolvimento com IA](#desenvolvimento-com-ia)
 - [Autor](#autor)
+- [Aviso de responsabilidade e suporte](#aviso-de-responsabilidade-e-suporte)
 - [Licença](#licença)
+
+## Novidades da próxima versão (em desenvolvimento)
+
+- **Cobrança do fiado:** tela dos vencidos, com o total de hoje e a mensagem pronta para copiar.
+- **Extrato do cliente:** compras, fiado, recebimentos e estornos com o saldo devedor correndo, para copiar e imprimir.
+- **Inventário:** abre a contagem, conta produto por produto, confere as diferenças e aplica como ajustes de estoque.
+- **Vários caixas:** criar, renomear e desativar caixas; cada computador nasce no caixa escolhido, e o fiado recebido
+  em dinheiro entra no caixa aberto escolhido.
+- **Base da NFC-e (sem SEFAZ):** módulo desligado de fábrica, fila de notas por venda, CPF na nota opcional, numeração
+  por série, prévia do que falta e tela de gestão. **Nenhuma nota é emitida** e o cupom continua sem valor fiscal.
+  [Como está e o que falta](docs/NFCE_PREPARACAO.md).
 
 ## Novidades da 2.5
 
@@ -140,6 +198,9 @@ Quem atualiza da 1.0 vê o sistema como antes. Veja o [CHANGELOG](CHANGELOG.md).
 | Painel e relatórios | Vendas, curva ABC, margens, projeção de compras, perdas e preço por fornecedor |
 | Compras e financeiro | Pedidos de compra conferidos contra a nota, contas a pagar e devolução ao fornecedor do que veio errado ou faltou |
 | Dados fiscais | NCM, CEST, ICMS e PIS/Cofins por produto, para a NFC-e |
+| NFC-e (preparação) | Módulo desligado de fábrica: fila de notas por venda, CPF na nota, numeração, prévia e painel. **Não transmite** para a SEFAZ |
+| Cobrança e extrato do fiado | Vencidos do dia com mensagem pronta e extrato do cliente para imprimir |
+| Inventário e vários caixas | Contagem do estoque que vira ajuste, e mais de um caixa com turno próprio |
 | Banco de dados | Backup automático, verificação e restauração com volta automática |
 | Usuários e perfis | Login com JWT, perfis Admin, Gerente e Operador, troca de senha por e-mail |
 | Celular coletor | Conferência de nota e inventário pela câmera, por https na rede da loja |
@@ -827,7 +888,8 @@ cd frontend/gerentall_app && flutter test
 
 Os testes não precisam de senha nem de banco: a API de teste usa uma conexão
 falsa (`tests/GerentAll.Api.Tests/ApiFactory.cs`), e os do app usam uma API
-falsa (`MockClient` do pacote `http`). O CI roda os dois a cada push.
+falsa (`MockClient` do pacote `http`). O CI roda os dois a cada push. Partes que dependem do banco de verdade
+(travas e numeração) são conferidas à parte, contra um MariaDB real.
 
 ### Servidor de teste (ZimaOS, pelo Tailscale)
 
@@ -855,15 +917,17 @@ contingência.
 
 ### Em andamento
 
-- **NFC-e no PDV:** o caixa (GerentAll PDV) já registra as vendas com desconto
-  no item e na venda, sangria, suprimento, venda em espera e cupom não fiscal;
-  falta emitir a NFC-e e a balança (as teclas já estão
-  reservadas na ajuda F1, em "Em breve").
+- **NFC-e no PDV:** a base está pronta (fila de notas, numeração, CPF na nota, prévia e tela); falta a
+  **transmissão para a SEFAZ** (XML, assinatura com certificado A1, envio, QR-Code e DANFE). Hoje o
+  cupom continua sem valor fiscal. [Detalhes](docs/NFCE_PREPARACAO.md).
 - **Atualizar o PDV pelo botão:** hoje o PDV se atualiza rodando o
   `instalar-pdv.sh` do zip novo; a Release já publica o pacote `pdv` assinado.
 
 ### Próximos passos
 
+- **Emitir nota de verdade:** integrar um serviço de emissão ou o transmissor próprio da SEFAZ.
+- **Modo offline do PDV** (fila local no computador do caixa, sincroniza depois), para a loja de um computador só.
+- **Comércios-piloto** para validar no balcão (veja [Quer testar na sua loja?](#quer-testar-na-sua-loja)).
 - Relatórios em PDF (CSV já existe) e projeção com ML.NET.
 - Consulta à SEFAZ (situação da nota, download automático e manifestação), que precisa do certificado A1.
 - App para iPhone: o código do coletor serve, mas o projeto iOS ainda não foi criado.
@@ -891,6 +955,7 @@ docs/
   PLANO_VERSAO_2.md          plano e decisões da 2.0
   MANUAL_DO_PDV.md           manual do caixa
   API_RESERVA.md             API reserva e contingência
+  NFCE_PREPARACAO.md         NFC-e: o que está pronto e o que falta
   ESTUDO_DE_CASO.md
 CHANGELOG.md
 ```
@@ -928,6 +993,39 @@ primeira vaga como desenvolvedor.
 
 Dúvidas, sugestões e críticas ao código são bem-vindas nas
 [issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
+
+## Aviso de responsabilidade e suporte
+
+O GerentAll é software livre, distribuído sob a [Licença Apache 2.0](LICENSE). Conforme as seções 7 e 8 da licença, ele é
+fornecido **"no estado em que se encontra"** (*as is*), sem garantias de qualquer tipo, e o autor não responde por danos
+decorrentes do uso. Este aviso explica o que isso significa na prática: ele **não altera nem substitui a licença**, e, se
+houver divergência, vale o texto do arquivo [LICENSE](LICENSE). Tudo o que está abaixo vale nos limites da lei aplicável.
+
+**Instalação e uso sem acompanhamento do autor.** Quem decide instalar, configurar e usar o GerentAll por conta própria,
+sem o acompanhamento do autor, o faz por sua conta e risco. Nesse caso, o autor não se responsabiliza por:
+
+- **falhas do programa:** bugs, indisponibilidade, perda ou corrupção de dados e resultados de cálculos (estoque, preços,
+  juros do fiado, relatórios);
+- **questões fiscais e tributárias:** emissão, falta de emissão, rejeição ou erro em documentos fiscais, escrituração,
+  cálculo de impostos, obrigações acessórias, multas e autuações. A NFC-e **não é emitida** por esta versão, e o cupom do
+  caixa não tem valor fiscal;
+- **o ambiente de quem instala:** equipamentos, rede, energia, impressoras, certificado digital, sistema operacional e
+  integrações com serviços de terceiros;
+- **os dados pessoais de clientes e de funcionários** guardados no sistema: quem usa o GerentAll no seu comércio é o
+  responsável pelo tratamento desses dados, conforme a LGPD (veja [Privacidade](#privacidade-lgpd)).
+
+**O que fica a cargo de quem usa:**
+
+- confirmar com o seu contador as regras fiscais da sua empresa antes de depender do sistema para qualquer obrigação;
+- fazer backup e **testar a restauração** (veja [Backup e restauração](#backup-e-restauração));
+- testar antes de usar no dia a dia, de preferência ao lado do sistema que já tem;
+- manter o GerentAll e o sistema operacional atualizados e proteger senhas, chaves e certificados.
+
+**Acompanhamento nos pilotos.** O acompanhamento oferecido a comércios-piloto é feito de boa-fé, como colaboração, sem
+garantia de resultado, de prazo ou de disponibilidade, e não amplia a responsabilidade do autor além do que a licença
+prevê. Garantia ou suporte adicional só existe se for combinado **por escrito**, separadamente.
+
+**Falhas de segurança:** avise pelo canal descrito em [SECURITY.md](SECURITY.md).
 
 ## Licença
 

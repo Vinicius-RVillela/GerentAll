@@ -3,6 +3,48 @@
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 as versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Já está no código (branch de desenvolvimento), mas ainda sem versão publicada.
+
+### Novo
+
+- **Cobrança do fiado:** a tela de cobrança lista os vencidos, mostra o total a cobrar hoje e deixa a mensagem pronta
+  para copiar.
+- **Extrato do cliente:** compras, fiado, recebimentos e estornos, com o saldo devedor correndo, para copiar e imprimir.
+- **Inventário (contagem do estoque):** abre a contagem, conta produto por produto, confere as diferenças e aplica como
+  ajustes de estoque. Cancelar não mexe no saldo.
+- **Vários caixas:** criar, renomear e desativar caixas. Cada computador nasce no caixa escolhido, cada caixa tem o seu
+  turno, e o fiado recebido em dinheiro entra no caixa aberto escolhido.
+- **Base da NFC-e (módulo "NFC-e", desligado de fábrica em todos os ramos):**
+  - cada venda entra numa **fila de notas** como "pendente" (uma nota por venda, sem duplicar no reenvio);
+  - **CPF na nota** opcional: conferido antes de a venda fechar, guardado só na nota, mascarado nas telas e fora do log
+    e da auditoria;
+  - **numeração** por ambiente e série, um contador só para todos os caixas, que só gasta número ao transmitir;
+  - **prévia** da nota (NCM, CFOP, CST/CSOSN, PIS/COFINS e o que falta no cadastro), painel da situação (empresa, CSC,
+    certificado digital A1, produtos sem NCM) e tela de gestão;
+  - o cupom do caixa passa a dizer "NFC-e pendente" e continua **sem valor fiscal**.
+  Veja [docs/NFCE_PREPARACAO.md](docs/NFCE_PREPARACAO.md).
+- Menu: a tela **NFC-e** só aparece para a gestão e só com o módulo ligado.
+
+### Documentação
+
+- README (português e inglês) reorganizado para o dono do comércio, com a seção **Estado e limites**, o convite a
+  comércios-piloto e o **Aviso de responsabilidade e suporte** (software "como está", conforme a Licença Apache 2.0).
+
+### Limites desta versão
+
+- **A NFC-e não emite.** Não há transmissão para a SEFAZ (XML, assinatura com certificado A1, envio, QR-Code, DANFE,
+  contingência offline, cancelamento e inutilização). O botão **Emitir** responde com a explicação e não gasta número.
+- O PDV ainda não pergunta o CPF na nota: a API já aceita, e o caixa só vai coletar o dado quando a emissão existir.
+- A numeração foi conferida com 8 emissões simultâneas num MariaDB de verdade (números de 1 a 8, sem repetir).
+
+### Corrigido
+
+- A conferência da numeração contra o banco real achou um deadlock entre dois caixas e um erro de leitura por snapshot no
+  MariaDB novo, que os testes em memória não mostravam. A numeração agora usa uma instrução só e isolamento
+  READ COMMITTED.
+
 ## [2.5.0-rc.1] - em teste
 
 Pré-lançamento: vira a 2.5.0 depois que o roteiro de teste no Windows

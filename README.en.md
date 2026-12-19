@@ -21,10 +21,58 @@ programs for Linux and Windows, plus an Android barcode collector.
 > (`frontend/gerentall_app/test/capturas_test.dart`) from the real screens. The app is in
 > Portuguese, so screen names stay as they appear in the app.
 
-## What the project shows
+## For the store owner
 
-For anyone evaluating the work (a company, a mentor or a recruiter), these are the
-engineering points you can check in the code:
+If you run a small shop and track stock and cash in spreadsheets, a notebook or expensive software, GerentAll was built
+for these everyday pains:
+
+| The pain | What GerentAll does |
+|---|---|
+| "I don't know what I have in stock or what is about to expire" | Stock balance is the sum of movements, with batch, expiry and alerts. The **inventory** counts product by product, shows the differences and applies them as adjustments |
+| "The checkout stops when the server goes down" | The checkout switches to a reserve API by itself, and sales are not duplicated |
+| "A credit customer is late and I forget to collect" | The **collection** screen lists overdue accounts, shows today's total and prepares a message to copy. The customer **statement** (purchases, credit, payments, reversals) can be copied and printed. Fine and interest are computed |
+| "I have more than one till and the cash doesn't add up" | **Several tills**, each with its own shift, withdrawals, top-ups and closing report. Credit paid in cash goes to the till you choose |
+| "I don't know if I'm making a profit" | Monthly result, cash flow with projection, margins, ABC curve and low-margin alert |
+| "Who changed this?" | Audit log with a hash chain, verified on screen |
+
+### Status and limits (plainly)
+
+| What | Status today |
+|---|---|
+| Stock, purchasing, accounts payable, POS, store credit, reports, audit | **Ready and tested** |
+| Server and programs on **Linux** | **Ready** (the recommended server) |
+| **Windows 10 and 11** (management, POS and installer) | **In testing** (2.5.0-rc.1): the Windows test script still has to pass |
+| Credit collection, customer statement, inventory and several tills | **Ready in the code**, no published version yet (see the [CHANGELOG](CHANGELOG.md)) |
+| **NFC-e (consumer invoice)** | **Prepared, but does not issue.** The per-sale queue, numbering, CPF on the invoice, preview of what is missing and the screen exist. Transmission to SEFAZ (XML, A1 certificate signing, sending) is missing. See [docs/NFCE_PREPARACAO.md](docs/NFCE_PREPARACAO.md) (Portuguese) |
+| Reserve API and contingency | **Linux** only, and needs a second computer |
+| Checkout with **no API at all** (offline mode) | **Planned**; today the checkout stops if neither the main nor the reserve API answers |
+| Windows installer | Not code-signed: Windows shows the SmartScreen warning the first time |
+
+> **Read the [Liability and support notice](#liability-and-support-notice)** before installing on your own.
+
+**Who it fits today:** shops that want to control stock, purchasing, credit and cash and **already have another invoice
+issuer**, or are not required to issue invoices (confirm with your accountant). If your shop must issue NFC-e from its own
+checkout, **do not use GerentAll as your only checkout yet**.
+
+### Want to try it in your shop?
+
+I am looking for 1 to 3 pilot shops (small grocery, neighbourhood store, small distributor). I help with the install; you
+use it for two weeks, preferably next to the system you already have, and tell me what got in the way. To take part, open
+an [Issue](https://github.com/Vinicius-RVillela/GerentAll/issues) titled **"Pilot: <your line of business>"**, with the shop
+size and the checkout computer's operating system. Do not put personal data or customer data in the Issue.
+
+## Screens
+
+| | |
+|---|---|
+| ![Monthly result (income statement)](docs/imagens/resultado.png) | ![Cash flow with projection](docs/imagens/fluxo-de-caixa.png) |
+| **Monthly result:** from gross revenue to the bottom line, with card fees and expenses | **Cash flow:** actual and projected, warning about the first day in the red |
+| ![Audit log](docs/imagens/auditoria.png) | ![POS terminals](docs/imagens/terminais.png) |
+| **Audit log:** who did what and when, with the hash chain verified | **Terminals:** each checkout computer is registered and can be revoked |
+
+## For those evaluating the work (engineering)
+
+If you are a company, a mentor or a recruiter, these are the engineering points you can check in the code:
 
 | Topic | What was done | Where to look |
 |---|---|---|
@@ -35,19 +83,11 @@ engineering points you can check in the code:
 | **Security** | JWT, roles (Admin, Manager, Operator), checkout terminals registered with a one-time code, token kept in the system keyring, updates with a signed manifest | [Case study](docs/ESTUDO_DE_CASO.md) |
 | **Delivery** | Linux installer (Mint, Ubuntu, Debian, Fedora, openSUSE, Arch), one-click update with automatic rollback, Release signed by GitHub Actions | [Installing and updating](#installing-and-updating) |
 | **Architecture** | Domain, Application, Infrastructure and Api separated; business rules depend on neither the database nor a framework | [Architecture](#architecture) |
-| **Tests** | More than 770 automated tests (C# and Flutter), CI on GitHub Actions and acceptance tests against real databases | [Tests](#tests) |
+| **Measured concurrency** | NFC-e numbering was tested with 8 simultaneous issues on a real MariaDB: numbers 1 to 8, no repeats. The test found a deadlock that the in-memory tests could not catch, and it was fixed | [NFC-e](docs/NFCE_PREPARACAO.md), `NfceRepositorio.cs` |
+| **Tests** | More than 1,150 automated tests (about 900 in C# and 274 in Flutter), CI on GitHub Actions and acceptance tests against real databases | [Tests](#tests) |
 
-By the numbers: about 20 thousand lines of C#, 34 thousand of Dart, 40 tables and 42
+By the numbers: about 23 thousand lines of C# (plus 14 thousand of tests), 38 thousand of Dart, 46 tables and 45
 triggers in the database.
-
-## Screens
-
-| | |
-|---|---|
-| ![Monthly result (income statement)](docs/imagens/resultado.png) | ![Cash flow with projection](docs/imagens/fluxo-de-caixa.png) |
-| **Monthly result:** from gross revenue to the bottom line, with card fees and expenses | **Cash flow:** actual and projected, warning about the first day in the red |
-| ![Audit log](docs/imagens/auditoria.png) | ![POS terminals](docs/imagens/terminais.png) |
-| **Audit log:** who did what and when, with the hash chain verified | **Terminals:** each checkout computer is registered and can be revoked |
 
 ## Who it is for
 
@@ -73,14 +113,18 @@ Brazil.
   the [POS manual](docs/MANUAL_DO_PDV.md) and the [reserve API guide](docs/API_RESERVA.md)
   (all in Portuguese).
 
-**Status:** 2.0 is the current version; 1.0 stays available at the
-[v1.0.0 release](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0). It
-does not issue NFC-e yet and store credit is planned for 2.5 (see the [Roadmap](#roadmap)).
+**Status:** 2.0 is the published version; 1.0 stays available at the
+[v1.0.0 release](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v1.0.0). 2.5 (Windows and
+store credit) is in testing, and the next version already has credit collection, customer statement,
+inventory, several tills and the NFC-e groundwork. **It does not issue NFC-e yet** (see
+[Status and limits](#status-and-limits-plainly) and the [Roadmap](#roadmap)).
 
 ## Contents
 
-- [What the project shows](#what-the-project-shows)
+- [For the store owner](#for-the-store-owner)
+- [Status and limits](#status-and-limits-plainly)
 - [Screens](#screens)
+- [For those evaluating the work](#for-those-evaluating-the-work-engineering)
 - [Who it is for](#who-it-is-for)
 - [Try it](#try-it)
 - [What's new in 2.0](#whats-new-in-20)
@@ -99,7 +143,17 @@ does not issue NFC-e yet and store credit is planned for 2.5 (see the [Roadmap](
 - [Project structure](#project-structure)
 - [Development with AI](#development-with-ai)
 - [Author](#author)
+- [Liability and support notice](#liability-and-support-notice)
 - [License](#license)
+
+## Next version (in development)
+
+- **Credit collection:** overdue accounts, today's total and a ready-to-copy message.
+- **Customer statement:** purchases, credit, payments and reversals with the running balance, to copy and print.
+- **Inventory:** open a count, count product by product, review the differences and apply them as stock adjustments.
+- **Several tills:** create, rename and deactivate tills; each computer is born in the chosen till.
+- **NFC-e groundwork (no SEFAZ):** module off by default, per-sale invoice queue, optional CPF on the invoice, numbering
+  per series, preview of what is missing and a management screen. **No invoice is issued** and the receipt stays non-fiscal.
 
 ## What's new in 2.0
 
@@ -130,6 +184,7 @@ Anyone upgrading from 1.0 sees the system as before.
 | Dashboard and reports | Sales, ABC curve, margins, purchase forecast, losses and price by supplier |
 | Purchasing and finance | Purchase orders checked against the invoice, accounts payable and returns to the supplier of what came wrong or was missing |
 | Tax data | NCM, CEST, ICMS and PIS/Cofins per product, for the NFC-e |
+| NFC-e (groundwork) | Module off by default: per-sale queue, CPF on the invoice, numbering, preview and panel. **Does not transmit** to SEFAZ |
 | Database | Automatic backup, verification and restore with automatic rollback |
 | Users and roles | JWT login, Admin, Manager and Operator roles, password reset by e-mail |
 | Phone collector | Invoice check and stock count with the camera, over https on the store network |
@@ -793,7 +848,8 @@ cd frontend/gerentall_app && flutter test
 
 The tests need no password and no database: the test API uses a fake
 connection (`tests/GerentAll.Api.Tests/ApiFactory.cs`), and the app tests use
-a fake API (`MockClient` from the `http` package). CI runs both on every push.
+a fake API (`MockClient` from the `http` package). CI runs both on every push. Parts that depend on the real
+database (locks and numbering) are checked separately against a real MariaDB.
 
 ### Test server (ZimaOS, over Tailscale)
 
@@ -814,14 +870,15 @@ connection). The address is saved only on your computer.
 
 ### In progress
 
-- **NFC-e at the POS:** the checkout (GerentAll PDV) already records sales, with item and sale discounts, cash
-  withdrawal and top-up, parked sales and a non-fiscal receipt; still missing:
-  issuing the NFC-e, store credit and the scale (the keys are already reserved
-  in the F1 help, under "Em breve", coming soon).
+- **NFC-e at the POS:** the groundwork is ready (invoice queue, numbering, CPF on the invoice, preview and screen);
+  **transmission to SEFAZ** is missing (XML, A1 certificate signing, sending, QR code and DANFE). The receipt
+  stays non-fiscal for now. [Details](docs/NFCE_PREPARACAO.md) (Portuguese).
 
 ### Next steps
 
-- Store credit / customer accounts receivable.
+- **Issuing invoices for real:** integrate an issuing service or a SEFAZ transmitter of our own.
+- **Offline POS mode** (a local queue on the checkout computer that syncs later), for single-computer shops.
+- **Pilot shops** to validate at the counter (see [Want to try it in your shop?](#want-to-try-it-in-your-shop)).
 - PDF reports (CSV already exists) and forecasting with ML.NET.
 - SEFAZ queries (invoice status, automatic download and acknowledgment), which need the A1 certificate.
 - iPhone app: the collector code works, but the iOS project has not been created yet.
@@ -887,6 +944,39 @@ developer role.
 
 Questions, suggestions and code critiques are welcome in the
 [issues](https://github.com/Vinicius-RVillela/GerentAll/issues).
+
+## Liability and support notice
+
+GerentAll is free software, distributed under the [Apache License 2.0](LICENSE). As sections 7 and 8 of the license
+state, it is provided **"AS IS"**, without warranties of any kind, and the author is not liable for damages arising from
+its use. This notice explains what that means in practice: it **does not change or replace the license**, and if the two
+differ, the text of the [LICENSE](LICENSE) file prevails. Everything below applies to the extent permitted by applicable law.
+
+**Installing and using it without the author's assistance.** Anyone who decides to install, configure and use GerentAll
+on their own, without the author's assistance, does so at their own risk. In that case the author is not responsible for:
+
+- **program failures:** bugs, downtime, data loss or corruption, and calculation results (stock, prices, credit interest,
+  reports);
+- **tax and fiscal matters:** issuing, not issuing, rejection of or errors in fiscal documents, bookkeeping, tax
+  calculation, ancillary obligations, fines and assessments. This version **does not issue NFC-e**, and the checkout
+  receipt has no fiscal value;
+- **the installer's own environment:** hardware, network, power, printers, digital certificate, operating system and
+  third-party integrations;
+- **personal data of customers and employees** stored in the system: whoever runs GerentAll in their business is the
+  party responsible for processing that data under the LGPD (see [Privacy](#privacy-lgpd)).
+
+**What remains the user's responsibility:**
+
+- confirm the tax rules of your company with your accountant before relying on the system for any obligation;
+- back up and **test restoring** (see [Backup and restore](#backup-and-restore));
+- test before everyday use, preferably next to the system you already have;
+- keep GerentAll and the operating system updated, and protect passwords, keys and certificates.
+
+**Assistance for pilot shops.** Help offered to pilot shops is given in good faith, as a collaboration, with no
+guarantee of results, deadlines or availability, and it does not extend the author's liability beyond what the license
+provides. Any additional warranty or support exists only if agreed **in writing**, separately.
+
+**Security issues:** report them through the channel described in [SECURITY.md](SECURITY.md).
 
 ## License
 
