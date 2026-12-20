@@ -370,22 +370,14 @@ public class ImportacaoDeProdutosService(
             }
         }
 
-        // Sem código de barras, o nome é o único jeito de reconhecer o mesmo produto numa linha repetida.
-        var nomesSemBarras = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var a in avaliadas.Where(a => a.Valida && a.Barras is null))
-        {
-            if (nomesSemBarras.TryGetValue(a.Nome!, out var outraLinha))
-                a.Problemas.Add($"O produto \"{a.Nome}\" aparece de novo na linha {outraLinha} (sem código de barras não dá para saber se são dois).");
-            else
-                nomesSemBarras[a.Nome!] = a.Linha;
-        }
-
         // Já existe no cadastro: pula, sem mexer no que já está lá. Pelo código de barras; sem ele, pelo nome.
         // Uma leitura só do cadastro (com os inativos): conferir linha por linha no banco demoraria demais.
         var jaCadastrados = await produtos.ListarAsync(new FiltroDeProdutos(IncluirInativos: true), ct);
         var barrasCadastradas = jaCadastrados.Where(p => p.CodigoBarras is not null)
             .Select(p => p.CodigoBarras!.Value.Valor).ToHashSet();
-        var nomesCadastrados = jaCadastrados.Select(p => p.Nome).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nomesCadastrados = jaCadastrados.Select(p => p.Nome).ToHashSet(NomeParaComparar.Comparador);
+        var nomesSemCodigo = jaCadastrados.Where(p => p.CodigoBarras is null)
+            .Select(p => p.Nome).ToHashSet(NomeParaComparar.Comparador);
         foreach (var a in avaliadas.Where(a => a.Valida))
         {
             if (a.Barras is { } barras)
@@ -395,6 +387,12 @@ public class ImportacaoDeProdutosService(
                     a.Situacao = "JaExiste";
                     a.Avisos.Add("Já existe um produto com este código de barras: foi pulado.");
                 }
+                else if (nomesSemCodigo.Contains(a.Nome!))
+                {
+                    a.Situacao = "JaExiste";
+                    a.Avisos.Add("Já existe um produto com este nome, mas sem código de barras: foi pulado. " +
+                                 "Se é o mesmo produto, cadastre o código nele à mão.");
+                }
             }
             else if (nomesCadastrados.Contains(a.Nome!))
             {
@@ -402,9 +400,33 @@ public class ImportacaoDeProdutosService(
                 a.Avisos.Add("Já existe um produto com este nome (e sem código de barras para conferir): foi pulado.");
             }
         }
-        return avaliadas;
-    }
 
+        // Sem código de barras, o nome é o único jeito de reconhecer o mesmo produto numa linha repetida.
+        // Mantém a mesma regra do cadastro: só duas linhas novas com códigos diferentes podem ter o mesmo nome.
+        var nomesSemBarras = new Dictionary<string, int>(NomeParaComparar.Comparador);
+        var nomesComBarras = new Dictionary<string, int>(NomeParaComparar.Comparador);
+        foreach (var a in avaliadas.Where(a => a.Valida && a.Situacao != "JaExiste"))
+        {
+            if (a.Barras is null)
+            {
+                if (nomesSemBarras.TryGetValue(a.Nome!, out var outraSem))
+                    a.Problemas.Add($"O produto \"{a.Nome}\" aparece de novo na linha {outraSem} (sem código de barras não dá para saber se são dois).");
+                else if (nomesComBarras.TryGetValue(a.Nome!, out var outraCom))
+                    a.Problemas.Add($"O produto \"{a.Nome}\" já aparece com código de barras na linha {outraCom} (sem código de barras não dá para saber se são dois).");
+                else
+                    nomesSemBarras[a.Nome!] = a.Linha;
+            }
+            else if (nomesSemBarras.TryGetValue(a.Nome!, out var semCodigo))
+            {
+                a.Problemas.Add($"O produto \"{a.Nome}\" já aparece sem código de barras na linha {semCodigo} (não dá para saber se são dois).");
+            }
+            else
+            {
+                nomesComBarras.TryAdd(a.Nome!, a.Linha);
+            }
+        }
+        return avaliadas;
+        }
     /// <summary>"1.250" lido como 1250 (ponto de milhar) pode ser 1,25 numa planilha que usa ponto decimal: avisa.</summary>
     private static void AvisarSePontoAmbiguo(Avaliada a, string campo, string texto)
     {

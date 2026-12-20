@@ -285,6 +285,76 @@ public class ImportacaoApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Linha_com_codigo_pula_quando_ja_existe_produto_sem_codigo_com_o_mesmo_nome()
+    {
+        var r1 = await _gestao.PostAsJsonAsync("/api/produtos",
+            new SalvarProdutoRequest("Café Cola 2L", Unidade.UN, 9.50m, 6m, null));
+        r1.EnsureSuccessStatusCode();
+        var r2 = await _gestao.PostAsJsonAsync("/api/produtos",
+            new SalvarProdutoRequest("Outro produto", Unidade.UN, 5m, 3m, Feijao));
+        r2.EnsureSuccessStatusCode();
+
+        var csv = Csv(
+            "ean;nome;preco",
+            $"{Arroz};cafe cola 2l;9,50",    // mesmo nome (sem acento/caixa) do produto sem código
+            $"{Feijao};Café Cola 2L;9,50",   // EAN de outro produto: continua pulando pelo código
+            ";cafe cola 2l;9,50");           // sem código e sem acento: bate por NomeParaComparar
+
+        var previa = await PreviaDeProdutos(csv);
+
+        Assert.Equal(0, previa.Novas);
+        Assert.Equal(0, previa.ComErro);
+        Assert.Equal(3, previa.JaExistem);
+        Assert.Contains("mas sem código de barras", previa.Amostra[0].Avisos.Single());
+        Assert.Contains("com este código de barras", previa.Amostra[1].Avisos.Single());
+        Assert.Contains("sem código de barras para conferir", previa.Amostra[2].Avisos.Single());
+
+        var resultado = await ImportarProdutos(csv);
+        Assert.Equal(0, resultado.Criados);
+        Assert.Equal(3, resultado.JaExistiam);
+        Assert.Equal(2, (await Produtos()).Count);
+    }
+
+    [Fact]
+    public async Task Linha_com_outro_codigo_de_barras_entra_mesmo_com_nome_igual_ao_de_produto_com_codigo()
+    {
+        var r = await _gestao.PostAsJsonAsync("/api/produtos",
+            new SalvarProdutoRequest("Arroz 5kg", Unidade.UN, 20m, 15m, Arroz));
+        r.EnsureSuccessStatusCode();
+
+        var csv = Csv("ean;nome;preco", $"{Feijao};Arroz 5kg;25,00");
+
+        var previa = await PreviaDeProdutos(csv);
+        Assert.Equal(1, previa.Novas);
+        Assert.Equal(0, previa.JaExistem);
+
+        var resultado = await ImportarProdutos(csv);
+        Assert.Equal(1, resultado.Criados);
+        Assert.Equal(2, (await Produtos()).Count);
+    }
+    [Fact]
+    public async Task Na_mesma_planilha_nome_igual_sem_e_com_codigo_ou_so_com_acento_diferente_da_erro()
+    {
+        var csv = Csv(
+            "ean;nome;preco",
+            ";Café 500g;15,00",          // linha 2: válida (sem código)
+            ";cafe 500g;16,00",          // linha 3: mesmo nome só sem acento
+            $"{Arroz};Cafe 500g;17,00",  // linha 4: conflita com a linha 2 (sem código)
+            $"{Feijao};Suco 1L;8,00",    // linha 5: válida (com código)
+            ";suco 1l;8,50",             // linha 6: conflita com a linha 5 (com código)
+            $"{Cafe};Suco 1L;9,00");     // linha 7: outro EAN válido — entra junto
+
+        var previa = await PreviaDeProdutos(csv);
+
+        Assert.Equal(3, previa.Novas);
+        Assert.Equal(3, previa.ComErro);
+        Assert.Equal([3, 4, 6], previa.Erros.Select(e => e.Linha).ToArray());
+        Assert.Contains("linha 2", previa.Erros[0].Mensagem);
+        Assert.Contains("linha 2", previa.Erros[1].Mensagem);
+        Assert.Contains("linha 5", previa.Erros[2].Mensagem);
+    }
+
+    [Fact]
     public async Task Linha_com_erro_nao_impede_as_outras()
     {
         var csv = Csv("nome;preco;estoque;unidade",
