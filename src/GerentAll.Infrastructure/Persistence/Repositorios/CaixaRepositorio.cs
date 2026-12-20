@@ -24,7 +24,7 @@ public class CaixaRepositorio(AppDbContext db) : ICaixaRepositorio
     public async Task<CaixaDto?> BuscarAsync(byte id, CancellationToken ct)
     {
         var chave = (long)id;
-        var linha = await db.Database.SqlQueryRaw<Linha>(Colunas + " WHERE c.id = {0}", chave).FirstOrDefaultAsync(ct);
+        var linha = await db.Database.SqlQueryRaw<Linha>(Colunas + " WHERE c.id = {0}", chave).SingleOrDefaultAsync(ct);
         return linha is null ? null : Dto(linha);
     }
 
@@ -33,7 +33,7 @@ public class CaixaRepositorio(AppDbContext db) : ICaixaRepositorio
         var ignorar = (long)(ignorarId ?? 0);
         var achou = await db.Database
             .SqlQuery<long>($"SELECT COUNT(*) AS Value FROM caixa WHERE nome = {nome} AND id <> {ignorar}")
-            .FirstAsync(ct);
+            .SingleAsync(ct);
         return achou > 0;
     }
 
@@ -41,7 +41,7 @@ public class CaixaRepositorio(AppDbContext db) : ICaixaRepositorio
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO caixa (nome) VALUES ({nome})", ct);
         var id = await db.Database.SqlQuery<long>($"SELECT CAST(id AS SIGNED) AS Value FROM caixa WHERE nome = {nome}")
-            .FirstAsync(ct);
+            .SingleAsync(ct);
         return (byte)id;
     }
 
