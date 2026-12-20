@@ -342,6 +342,39 @@ public class ImportacaoApiTests : IDisposable
         Assert.Equal(8500m, previa.Amostra[0].Estoque);
     }
 
+    [Theory]
+    [InlineData("7133319")]
+    [InlineData("713.33.19")]
+    [InlineData("713-33-19")]
+    public async Task Ncm_com_7_digitos_completa_zero_a_esquerda_com_aviso(string ncm)
+    {
+        var csv = Csv("nome;preco;unidade;ncm", $"Feijão;8,99;UN;{ncm}");
+
+        var previa = await PreviaDeProdutos(csv);
+
+        Assert.Equal(1, previa.Novas);
+        Assert.Equal(0, previa.ComErro);
+        Assert.Equal(1, previa.ComAviso);
+        Assert.Contains("07133319", previa.Amostra[0].Avisos.Single());
+
+        var resultado = await ImportarProdutos(csv);
+        Assert.Equal(1, resultado.Criados);
+        Assert.Equal("07133319", (await Produtos()).Single().Fiscal!.Ncm);
+    }
+
+    [Theory]
+    [InlineData("7133319x")]
+    [InlineData("0000000")]
+    public async Task Ncm_sujo_ou_sete_zeros_e_recusado_sem_aviso(string ncm)
+    {
+        var previa = await PreviaDeProdutos(Csv("nome;preco;unidade;ncm", $"Feijão;8,99;UN;{ncm}"));
+
+        Assert.Equal(0, previa.Novas);
+        Assert.Equal(1, previa.ComErro);
+        Assert.Equal(0, previa.ComAviso);
+        Assert.DoesNotContain("Parameter", previa.Erros.Single().Mensagem);
+    }
+
     [Fact]
     public async Task Categoria_com_nome_invalido_recusa_a_linha_ja_na_previa()
     {

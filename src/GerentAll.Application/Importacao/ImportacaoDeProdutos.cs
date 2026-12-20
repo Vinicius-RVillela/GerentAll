@@ -339,7 +339,18 @@ public class ImportacaoDeProdutosService(
 
             var ncm = Celula(celulas, CamposDeProduto.Ncm);
             if (!string.IsNullOrWhiteSpace(ncm))
-                a.Ncm = ncm.Trim();
+            {
+                var texto = ncm.Trim();
+                var soDigitosESeparadores = texto.All(c => char.IsAsciiDigit(c) || c is '.' or '-' or ' ');
+                var digitos = soDigitosESeparadores ? new string(texto.Where(char.IsAsciiDigit).ToArray()) : "";
+                if (digitos.Length == 7 && digitos != "0000000")
+                {
+                    a.Ncm = "0" + digitos;
+                    a.Avisos.Add($"O NCM \"{texto}\" perdeu o zero da frente (o Excel faz isso): usei {a.Ncm}.");
+                }
+                else
+                    a.Ncm = texto;
+            }
 
             LerCodigoDeBarras(Celula(celulas, CamposDeProduto.CodigoDeBarras), a, barrasNaPlanilha);
 
