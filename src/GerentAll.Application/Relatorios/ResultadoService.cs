@@ -75,13 +75,19 @@ public class ResultadoService(
         var totalDeDespesas = despesas.Sum(d => d.Valor);
 
         var tabela = await condicoes.TabelaAsync(ct);
-        var taxas = vendas.SelectMany(v => v.Pagamentos)
+        // O fiado recebido no cartão ou no Pix também paga a taxa da forma.
+        var recebimentos = await repositorio.RecebimentosAsync(deUtc, ateUtc, ct);
+        var taxas = vendas.SelectMany(v => v.Pagamentos).Select(p => (p.Forma, Valor: p.Valor - p.Troco))
+            .Concat(recebimentos.Select(r => (r.Forma, r.Valor)))
             .GroupBy(p => p.Forma)
             .OrderBy(g => g.Key)
-            .Select(g => new TaxaDaFormaDto(g.Key, g.Sum(p => p.Valor - p.Troco), tabela[g.Key].TaxaPercentual,
-                g.Sum(p => tabela[g.Key].Taxa(p.Valor - p.Troco))))
+            .Select(g => new TaxaDaFormaDto(g.Key, g.Sum(p => p.Valor), tabela[g.Key].TaxaPercentual,
+                g.Sum(p => tabela[g.Key].Taxa(p.Valor))))
             .ToList();
         var totalDeTaxas = taxas.Sum(t => t.Taxa);
+        var encargosDoFiado = recebimentos.Sum(r => r.Encargos);
+        var vendidoNoFiado = vendas.SelectMany(v => v.Pagamentos)
+            .Where(p => p.Forma == FormaDePagamento.Fiado).Sum(p => p.Valor - p.Troco);
 
         var avisos = new List<string> { AvisoGerencial };
         if (doCadastro > 0)
@@ -97,8 +103,9 @@ public class ResultadoService(
         return new ResultadoDto(inicio, fim, vendas.Count, receitaBruta, descontosNosItens, descontosDoCliente,
             descontosNaVenda, descontos, totalDevolvido, receitaLiquida, cmv, lucroBruto,
             receitaLiquida > 0 ? decimal.Round(lucroBruto / receitaLiquida * 100m, 2, MidpointRounding.AwayFromZero) : null,
-            despesas, totalDeDespesas, taxas, totalDeTaxas, lucroBruto - totalDeDespesas - totalDeTaxas, doCadastro,
-            avisos);
+            despesas, totalDeDespesas, taxas, totalDeTaxas,
+            lucroBruto - totalDeDespesas - totalDeTaxas + encargosDoFiado, doCadastro,
+            avisos, encargosDoFiado, vendidoNoFiado, recebimentos.Sum(r => r.Valor));
     }
 
     /// <summary>
@@ -175,9 +182,10 @@ public class ResultadoService(
             if (p.Forma != FormaDaConta.Devolucao)
                 saidas.Add(new LancamentoDoFluxoDto(p.PagoEm, TipoDoLancamento.ContaPaga, p.Descricao, p.Valor + p.Juros));
         foreach (var d in await repositorio.DevolucoesAsync(relogio.InicioEmUtc(inicio), relogio.InicioEmUtc(fim.AddDays(1)), ct))
-            if (d.Ressarcimento is FormaDeRessarcimento.Dinheiro or FormaDeRessarcimento.Pix && d.Valor > 0)
+            // O que abateu o fiado não saiu do caixa: só o resto voltou para o cliente.
+            if (d.Ressarcimento is FormaDeRessarcimento.Dinheiro or FormaDeRessarcimento.Pix && d.Valor > d.AbatidoNoFiado)
                 saidas.Add(new LancamentoDoFluxoDto(relogio.DiaDaLoja(d.QuandoUtc), TipoDoLancamento.Devolucao,
-                    "Devolução de cliente", d.Valor));
+                    "Devolução de cliente", d.Valor - d.AbatidoNoFiado));
         var realizado = Dias(inicio, fim, 0m,
             entradas.Where(e => e.Dia >= inicio && e.Dia <= fim).ToList(), saidas, marcarCausa: false);
 

@@ -115,6 +115,13 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
     return total;
   }
 
+  /// A devolução abate primeiro o que a venda ainda deve no fiado (o servidor faz a mesma conta).
+  double get _abatimentoDigitado {
+    final digitado = _valorDigitado;
+    final fiado = _venda?.fiadoEmAberto ?? 0;
+    return digitado < fiado ? digitado : fiado;
+  }
+
   /// Confere o que foi digitado. Devolve os produtos com a quantidade ou, se algo estiver errado, a mensagem.
   ({List<(ItemParaDevolucao, double)> itens, String? erro}) _conferir() {
     final itens = <(ItemParaDevolucao, double)>[];
@@ -178,9 +185,12 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
     final produtos = [
       for (final (item, qtd) in conferido.itens) '${quantidade(qtd)} ${item.unidade.api} de ${item.produtoNome}',
     ].join('; ');
-    final aviso =
-        'Devolução nº ${feita.numero} registrada: ${dinheiro(feita.valor)} em '
-        '${feita.ressarcimento.rotulo.toLowerCase()}. Voltou para o estoque: $produtos.';
+    final forma = feita.ressarcimento.rotulo.toLowerCase();
+    final dinheiroDeVolta = feita.abatidoNoFiado <= 0
+        ? '${dinheiro(feita.valor)} em $forma'
+        : '${dinheiro(feita.abatidoNoFiado)} abatidos do fiado; '
+              '${feita.reembolsado > 0 ? 'entregue ${dinheiro(feita.reembolsado)} em $forma' : 'nada a entregar ao cliente'}';
+    final aviso = 'Devolução nº ${feita.numero} registrada: $dinheiroDeVolta. Voltou para o estoque: $produtos.';
 
     // Relê a venda: o quanto ainda pode voltar de cada produto mudou.
     VendaParaDevolucao? atualizada;
@@ -314,7 +324,9 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
                       padding: const EdgeInsets.only(right: 10),
                       child: _Ressarcimento(
                         escolhida: _ressarcimento,
-                        valor: _valorDigitado,
+                        valor: ((_valorDigitado - _abatimentoDigitado) * 100).round() / 100,
+                        fiadoEmAberto: venda.fiadoEmAberto,
+                        abatimento: _abatimentoDigitado,
                         habilitado: !_salvando,
                         aoEscolher: (f) => setState(() => _ressarcimento = f),
                       ),
@@ -408,12 +420,18 @@ class _Ressarcimento extends StatelessWidget {
   const _Ressarcimento({
     required this.escolhida,
     required this.valor,
+    required this.fiadoEmAberto,
+    required this.abatimento,
     required this.habilitado,
     required this.aoEscolher,
   });
 
   final FormaDeRessarcimento? escolhida;
+
+  /// O que volta para o cliente, já descontado o que abate o fiado.
   final double valor;
+  final double fiadoEmAberto;
+  final double abatimento;
   final bool habilitado;
   final ValueChanged<FormaDeRessarcimento> aoEscolher;
 
@@ -423,6 +441,17 @@ class _Ressarcimento extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (fiadoEmAberto > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Esta venda ainda deve ${dinheiro(fiadoEmAberto)} no fiado: '
+              '${abatimento > 0 ? '${dinheiro(abatimento)} abatem a dívida e não voltam para o cliente.' : 'a devolução abate essa dívida primeiro.'}'
+              '${abatimento > 0 && valor <= 0 ? ' Se ele for levar outro produto, registre uma venda nova.' : ''}',
+              key: const Key('abatimentoNoFiado'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700),
+            ),
+          ),
         Row(
           children: [
             Expanded(

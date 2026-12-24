@@ -94,6 +94,7 @@ public class DevolucaoDeClienteConfiguration : IEntityTypeConfiguration<Devoluca
         builder.Property(d => d.VendaId).HasColumnName("venda_id");
         builder.Property(d => d.Ressarcimento).HasColumnName("ressarcimento").HasConversion<string>().HasMaxLength(10);
         builder.Property(d => d.Valor).HasColumnName("valor").HasPrecision(12, 2);
+        builder.Property(d => d.AbatidoNoFiado).HasColumnName("abatido_no_fiado").HasPrecision(12, 2);
         builder.Property(d => d.Motivo).HasColumnName("motivo").HasMaxLength(MovimentacaoDeEstoque.TamanhoMaximoMotivo);
         builder.Property(d => d.UsuarioId).HasColumnName("usuario_id");
         builder.Property(d => d.OcorridaEm).HasColumnName("ocorrida_em").HasConversion(Datas.Utc);

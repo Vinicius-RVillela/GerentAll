@@ -3,7 +3,8 @@ enum TipoDaLinhaDoExtrato {
   compra('Compra'),
   contaLancada('Conta lançada'),
   recebimento('Recebimento'),
-  estorno('Estorno');
+  estorno('Estorno'),
+  devolucao('Devolução');
 
   const TipoDaLinhaDoExtrato(this.rotulo);
   final String rotulo;
@@ -12,6 +13,7 @@ enum TipoDaLinhaDoExtrato {
     'Compra' => compra,
     'ContaLancada' => contaLancada,
     'Recebimento' => recebimento,
+    'Devolucao' => devolucao,
     _ => estorno,
   };
 }

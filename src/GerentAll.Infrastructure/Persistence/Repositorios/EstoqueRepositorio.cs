@@ -91,7 +91,9 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
     {
         if (!db.Database.IsRelational())
             return await acao();
-        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        // READ COMMITTED: a devolução também trava a conta do fiado pela venda, e no isolamento padrão essa trava,
+        // quando a venda não teve fiado, seguraria o intervalo do índice e bloquearia vendas novas no fiado.
+        await using var transacao = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
         // UUID como texto: o MariaDB converte, e não depende de como o conector manda Guid.
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT id FROM venda WHERE id = {vendaId.ToString()} FOR UPDATE", ct);
@@ -125,7 +127,7 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
             LEFT JOIN venda_item vi ON vi.venda_id = v.id AND vi.produto_id = {produto}
             WHERE v.id = {venda}
             GROUP BY v.id, v.status, v.numero, v.total, v.subtotal
-            """).FirstOrDefaultAsync(ct);
+            """).SingleOrDefaultAsync(ct);
 
         return linha is null
             ? null
@@ -143,7 +145,7 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
                    COALESCE(v.finalizada_em, v.iniciada_em) AS Data, v.total AS Total
             FROM venda v
             WHERE v.numero = {numero}
-            """).FirstOrDefaultAsync(ct);
+            """).SingleOrDefaultAsync(ct);
         if (venda is null)
             return null;
 
@@ -188,6 +190,7 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
         var linhas = await db.Database.SqlQuery<LinhaDaDevolucao>($"""
             SELECT CAST(d.id AS CHAR(36)) AS Id, CAST(d.numero AS SIGNED) AS Numero,
                    CAST(v.numero AS SIGNED) AS VendaNumero, d.ressarcimento AS Ressarcimento, d.valor AS Valor,
+                   d.abatido_no_fiado AS AbatidoNoFiado,
                    d.motivo AS Motivo, u.nome AS Usuario, d.ocorrida_em AS OcorridaEm,
                    CAST(p.codigo AS SIGNED) AS ProdutoCodigo, p.nome AS ProdutoNome,
                    CAST(p.unidade_id AS SIGNED) AS UnidadeId, m.quantidade AS Quantidade, l.codigo AS LoteCodigo
@@ -210,7 +213,7 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
                     Guid.Parse(d.Id), (int)d.Numero, d.VendaNumero, Enum.Parse<FormaDeRessarcimento>(d.Ressarcimento),
                     d.Valor, d.Motivo, d.Usuario, DateTime.SpecifyKind(d.OcorridaEm, DateTimeKind.Utc),
                     g.Select(i => new ItemDevolvidoDto((int)i.ProdutoCodigo, i.ProdutoNome, CatalogoDeUnidades.PorId((byte)i.UnidadeId),
-                        i.Quantidade, i.LoteCodigo)).ToList());
+                        i.Quantidade, i.LoteCodigo)).ToList(), d.AbatidoNoFiado);
             })
             .ToList();
     }
@@ -222,6 +225,7 @@ public class EstoqueRepositorio(AppDbContext db) : IEstoqueRepositorio
         public long VendaNumero { get; set; }
         public string Ressarcimento { get; set; } = "";
         public decimal Valor { get; set; }
+        public decimal AbatidoNoFiado { get; set; }
         public string Motivo { get; set; } = "";
         public string? Usuario { get; set; }
         public DateTime OcorridaEm { get; set; }

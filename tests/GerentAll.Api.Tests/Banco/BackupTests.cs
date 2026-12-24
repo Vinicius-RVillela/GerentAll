@@ -232,7 +232,8 @@ public class BackupTests
 
         var erro = await Assert.ThrowsAsync<ConflitoException>(
             () => servico.PrepararRestauracaoAsync(b.Nome, CancellationToken.None));
-        Assert.Contains("instalado", erro.Message);
+        // No Windows a mensagem é outra: lá a restauração pela tela não existe nem na instalação.
+        Assert.Contains(OperatingSystem.IsWindows() ? "No Windows" : "instalado", erro.Message);
     }
 
     [Theory]
@@ -293,6 +294,8 @@ public class BackupTests
             b.Nome.Length <= RegistroDeAuditoria.TamanhoMaximoEntidadeId,
             $"{b.Nome} tem {b.Nome.Length} caracteres; o limite é {RegistroDeAuditoria.TamanhoMaximoEntidadeId}.");
         Assert.DoesNotContain('|', b.Nome);
+        // Todo backup feito tem que aparecer na lista (e poder ser baixado, restaurado e apagado pela idade).
+        Assert.Contains((await inst.Servico().SituacaoAsync(CancellationToken.None)).Backups, x => x.Nome == b.Nome);
     }
 }
 

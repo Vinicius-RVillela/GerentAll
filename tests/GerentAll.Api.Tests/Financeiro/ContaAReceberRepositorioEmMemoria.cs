@@ -40,6 +40,8 @@ public class ContaAReceberRepositorioEmMemoria : IContaAReceberRepositorio
     public Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct) =>
         Task.FromResult(Dados.FirstOrDefault(c => c.VendaId == vendaId));
 
+    public Task<ContaAReceber?> TravarDaVendaAsync(Guid vendaId, CancellationToken ct) => DaVendaAsync(vendaId, ct);
+
     public Task<List<CaixaAbertoDto>> SessoesAbertasAsync(CancellationToken ct) => Task.FromResult(Abertos.ToList());
 
     public void Adicionar(ContaAReceber conta) => Dados.Add(conta);

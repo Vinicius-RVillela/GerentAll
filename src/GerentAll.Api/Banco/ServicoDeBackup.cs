@@ -435,6 +435,6 @@ public partial class ServicoDeBackup(
 
     private static string Sidecar(string nome) => nome[..^".sql.gz".Length] + ".json";
 
-    [GeneratedRegex(@"^gerentall-\d{4}-\d{2}-\d{2}_\d{6}-(manual|automatico|antes-de-restaurar)\.sql\.gz$")]
+    [GeneratedRegex(@"^gerentall-\d{4}-\d{2}-\d{2}_\d{6}-(manual|automatico|antes-de-restaurar|antes-de-conferir)\.sql\.gz$")]
     private static partial Regex NomeDeBackup();
 }

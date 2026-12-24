@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using GerentAll.Domain.Entities;
+using GerentAll.Domain.Financeiro;
 
 namespace GerentAll.Domain.Estoque;
 
@@ -36,6 +37,9 @@ public class DevolucaoDeCliente
     /// <summary>Quanto voltou para o cliente: a soma do que ele pagou pelos itens devolvidos.</summary>
     public decimal Valor { get; private set; }
 
+    /// <summary>A parte do <see cref="Valor"/> que abateu o fiado da venda: não sai do caixa nem vira vale.</summary>
+    public decimal AbatidoNoFiado { get; private set; }
+
     public string Motivo { get; private set; } = null!;
     public Guid UsuarioId { get; private set; }
     public DateTime OcorridaEm { get; private set; }
@@ -65,6 +69,11 @@ public class DevolucaoDeCliente
         UsuarioId = usuarioId;
         OcorridaEm = quando;
     }
+
+    /// <summary>
+    /// RN-3.16: depois de todos os itens, abate o que o cliente ainda deve desta venda (se ela teve fiado).
+    /// </summary>
+    public void AbaterDoFiado(ContaAReceber? conta) => AbatidoNoFiado = conta?.AbaterDevolucao(Valor) ?? 0m;
 
     /// <summary>
     /// Um produto que voltou. <paramref name="valor"/> é o que o cliente pagou

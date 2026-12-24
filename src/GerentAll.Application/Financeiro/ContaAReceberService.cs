@@ -207,5 +207,5 @@ public class ContaAReceberService(
             ? c.Recebimentos.OrderBy(r => r.RecebidoEm).Select(r => new RecebimentoDto(r.Id, r.ValorPrincipal, r.Multa,
                 r.Juros, r.Desconto, r.TotalCobrado, r.Forma, r.RecebidoEm, r.EstornadoEm is not null, r.EstornadoEm,
                 r.MotivoDoEstorno)).ToList()
-            : []);
+            : [], c.ValorDevolvido);
 }

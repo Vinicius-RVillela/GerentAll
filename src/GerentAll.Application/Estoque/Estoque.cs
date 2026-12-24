@@ -95,7 +95,9 @@ public record DevolucaoDeClienteDto(
     string? Usuario,
     // Em UTC.
     DateTime OcorridaEm,
-    IReadOnlyList<ItemDevolvidoDto> Itens);
+    IReadOnlyList<ItemDevolvidoDto> Itens,
+    // A parte do valor que abateu o fiado da venda: o cliente recebeu de volta Valor - AbatidoNoFiado.
+    decimal AbatidoNoFiado = 0);
 
 public record ItemDevolvidoDto(int ProdutoCodigo, string ProdutoNome, Unidade Unidade, decimal Quantidade, string? LoteCodigo);
 
@@ -120,7 +122,9 @@ public record VendaParaDevolucaoDto(
     // Quando foi finalizada (ou aberta, se não chegou a fechar), em UTC.
     DateTime Data,
     decimal Total,
-    IReadOnlyList<ItemParaDevolucaoDto> Itens)
+    IReadOnlyList<ItemParaDevolucaoDto> Itens,
+    // O que o cliente ainda deve desta venda no fiado: a devolução abate isso primeiro.
+    decimal FiadoEmAberto = 0)
 {
     /// <summary>Só venda finalizada tem devolução.</summary>
     public bool PodeDevolver => Situacao == SituacaoDaVenda.Finalizada;

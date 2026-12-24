@@ -37,7 +37,8 @@ public class ResultadoRepositorio(AppDbContext db) : IResultadoRepositorio
             .Where(d => d.OcorridaEm >= deUtc && d.OcorridaEm < ateUtc)
             .ToListAsync(ct);
         return lista.Select(d => new DevolucaoLida(d.OcorridaEm, d.Valor, d.Ressarcimento,
-            d.Itens.Select(i => new ItemDevolvidoLido(i.ProdutoId, Math.Abs(i.Quantidade), i.LoteId)).ToList())).ToList();
+            d.Itens.Select(i => new ItemDevolvidoLido(i.ProdutoId, Math.Abs(i.Quantidade), i.LoteId)).ToList(),
+            d.AbatidoNoFiado)).ToList();
     }
 
     public async Task<List<PagamentoDeContaLido>> PagamentosDeContasAsync(DateOnly de, DateOnly ate, CancellationToken ct)
@@ -67,7 +68,7 @@ public class ResultadoRepositorio(AppDbContext db) : IResultadoRepositorio
                             select new { r.RecebidoEm, r.Forma, r.ValorPrincipal, r.Multa, r.Juros, r.Desconto, c.Numero, cl.Nome })
             .ToListAsync(ct);
         return linhas.Select(l => new RecebimentoLido(l.RecebidoEm, DaVenda(l.Forma),
-            l.ValorPrincipal + l.Multa + l.Juros - l.Desconto, l.Numero, l.Nome)).ToList();
+            l.ValorPrincipal + l.Multa + l.Juros - l.Desconto, l.Numero, l.Nome, l.Multa + l.Juros - l.Desconto)).ToList();
     }
 
     private static FormaDePagamentoDaVenda DaVenda(FormaDeRecebimento forma) => forma switch

@@ -567,6 +567,7 @@ CREATE TABLE conta_receber (
     venda_id      UUID            NULL COMMENT 'A venda do fiado (uma conta por venda); NULL no lançamento manual',
     descricao     VARCHAR(200)    NOT NULL,
     valor         DECIMAL(12,2)   NOT NULL,
+    valor_devolvido DECIMAL(12,2) NOT NULL DEFAULT 0 COMMENT 'O que devoluções de mercadoria tiraram da dívida (RN-3.16)',
     vencimento    DATE            NOT NULL,
     situacao      ENUM('ABERTA','PARCIAL','PAGA','CANCELADA') NOT NULL DEFAULT 'ABERTA',
     autorizado_por UUID           NULL COMMENT 'Gerente que deixou passar do limite (RN-3.5)',
@@ -582,6 +583,7 @@ CREATE TABLE conta_receber (
     CONSTRAINT fk_conta_receber_autoriz FOREIGN KEY (autorizado_por) REFERENCES usuario (id),
     CONSTRAINT fk_conta_receber_criada  FOREIGN KEY (criada_por) REFERENCES usuario (id),
     CONSTRAINT ck_conta_receber_valor   CHECK (valor > 0),
+    CONSTRAINT ck_conta_receber_devolvido CHECK (valor_devolvido >= 0 AND valor_devolvido <= valor),
     CONSTRAINT ck_conta_receber_descricao CHECK (CHAR_LENGTH(TRIM(descricao)) > 0),
     -- RN-3.6: o fiado da venda sempre aponta a venda; o lançamento manual nunca.
     CONSTRAINT ck_conta_receber_origem  CHECK ((origem = 'VENDA_FIADO' AND venda_id IS NOT NULL) OR (origem = 'MANUAL' AND venda_id IS NULL))
@@ -775,7 +777,8 @@ CREATE TABLE devolucao_cliente (
     numero          INT UNSIGNED  NOT NULL AUTO_INCREMENT COMMENT 'Número para as pessoas: Devolução nº 12',
     venda_id        UUID          NOT NULL,
     ressarcimento   VARCHAR(10)   NOT NULL COMMENT 'Dinheiro, Pix, Troca ou Credito (vale)',
-    valor           DECIMAL(12,2) NOT NULL COMMENT 'Quanto voltou para o cliente: o que ele pagou pelos itens',
+    valor           DECIMAL(12,2) NOT NULL COMMENT 'O que o cliente pagou (ou ficou devendo) pelos itens devolvidos',
+    abatido_no_fiado DECIMAL(12,2) NOT NULL DEFAULT 0 COMMENT 'Parte do valor que abateu o fiado (RN-3.16)',
     motivo          VARCHAR(200)  NOT NULL,
     usuario_id      UUID          NOT NULL,
     ocorrida_em     DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
@@ -787,6 +790,7 @@ CREATE TABLE devolucao_cliente (
     CONSTRAINT fk_devolucao_cliente_usuario FOREIGN KEY (usuario_id) REFERENCES usuario (id),
     CONSTRAINT ck_devolucao_cliente_ressarcimento CHECK (ressarcimento IN ('Dinheiro','Pix','Troca','Credito')),
     CONSTRAINT ck_devolucao_cliente_valor  CHECK (valor >= 0),
+    CONSTRAINT ck_devolucao_cliente_abatido CHECK (abatido_no_fiado >= 0 AND abatido_no_fiado <= valor),
     CONSTRAINT ck_devolucao_cliente_motivo CHECK (CHAR_LENGTH(TRIM(motivo)) > 0)
 ) ENGINE=InnoDB;
 
@@ -1665,8 +1669,8 @@ CREATE TRIGGER tg_aud_devolucao_cliente AFTER INSERT ON devolucao_cliente
 FOR EACH ROW
 BEGIN
     CALL sp_auditar('DESCONTOS', 'DEVOLUCAO_CLIENTE', 'venda', NEW.venda_id, NULL,
-        JSON_OBJECT('devolucao', NEW.numero, 'valor', NEW.valor, 'ressarcimento', NEW.ressarcimento,
-                    'motivo', NEW.motivo),
+        JSON_OBJECT('devolucao', NEW.numero, 'valor', NEW.valor, 'abatido_no_fiado', NEW.abatido_no_fiado,
+                    'ressarcimento', NEW.ressarcimento, 'motivo', NEW.motivo),
         NEW.usuario_id);
 END$$
 
@@ -2019,4 +2023,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-23_fiado_e_contas_a_receber.sql'),
     ('2026-12-24_inventario.sql'),
     ('2026-12-25_nfce_base.sql'),
-    ('2026-12-26_auditoria_entidade_id.sql');
+    ('2026-12-26_auditoria_entidade_id.sql'),
+    ('2026-12-27_devolucao_abate_fiado.sql');

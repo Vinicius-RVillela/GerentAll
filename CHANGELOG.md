@@ -37,6 +37,17 @@ Já está no código (branch de desenvolvimento), mas ainda sem versão publicad
   [docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md](docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md) ensina a exportar de Firebird, SQL Server,
   MySQL/MariaDB, PostgreSQL, SQLite, Oracle, Access, DBF e planilhas (testados: MySQL/MariaDB e SQLite).
 
+### Fiado: o que faltava do plano
+
+- **Devolução de item vendido no fiado abate a dívida** (antes o cliente continuava devendo o valor inteiro, e a tela
+  mandava devolver o dinheiro). Primeiro abate o que ele ainda deve daquela venda; só o resto volta para ele. A tela
+  mostra os dois valores, e o extrato, o fluxo de caixa e a auditoria acompanham. A migração
+  `2026-12-27_devolucao_abate_fiado.sql` cria as colunas. **Devoluções feitas antes desta versão não são refeitas:**
+  confira em Contas a receber as vendas no fiado que tiveram devolução.
+- O **módulo Fiado não desliga** (nem pela troca de ramo) enquanto houver conta em aberto.
+- **Resultado do período:** multa e juros recebidos passam a somar no resultado; o fiado recebido no cartão ou no Pix
+  paga a taxa da forma; e a tela mostra, só como informação, quanto foi vendido e recebido no fiado.
+
 ### Corrigido
 
 Achados no teste manual no Windows 11 e na revisão do código:
@@ -46,6 +57,8 @@ Achados no teste manual no Windows 11 e na revisão do código:
 - **Atualizador do Linux**: não falha mais quando o script de atualização do banco já se registrou.
 - **Caixa (PDV) no computador**: um clique com o mouse fora do campo deixava o teclado sem responder (teclas F,
   `P`, `Enter` e `Esc`, inclusive na janela "Venda concluída"). `Ctrl+K` não diz mais que o fiado "chega na 2.5".
+- O backup feito **antes de conferir a contingência** não aparecia na lista (não dava para baixar nem restaurar) e
+  nunca era apagado.
 - **Importação**: NCM que perdeu o zero da frente é completado; produto com código não duplica um de mesmo nome sem
   código; mensagens sem o "(Parameter 'x')".
 - **LGPD**: a lista de clientes mostra o CPF mascarado (o número inteiro só no editar).

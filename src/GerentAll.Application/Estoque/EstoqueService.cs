@@ -1,4 +1,5 @@
 using GerentAll.Application.Comum;
+using GerentAll.Application.Financeiro;
 using GerentAll.Application.Lojas;
 using GerentAll.Application.Produtos;
 using GerentAll.Domain.Entities;
@@ -17,6 +18,7 @@ public class EstoqueService(
     IProdutoRepositorio produtos,
     ILojaRepositorio lojas,
     IInventarioRepositorio inventarios,
+    IContaAReceberRepositorio contas,
     TimeProvider relogio)
 {
     public const int LimiteDoExtrato = 300;
@@ -141,9 +143,12 @@ public class EstoqueService(
     }
 
     /// <summary>A venda pelo número que o cliente traz no cupom, com o que ainda dá para devolver.</summary>
-    public async Task<VendaParaDevolucaoDto> VendaParaDevolucaoAsync(long numero, CancellationToken ct) =>
-        await estoque.VendaParaDevolucaoAsync(numero, ct)
-        ?? throw new RecursoNaoEncontradoException($"Venda nº {numero} não encontrada.");
+    public async Task<VendaParaDevolucaoDto> VendaParaDevolucaoAsync(long numero, CancellationToken ct)
+    {
+        var venda = await estoque.VendaParaDevolucaoAsync(numero, ct)
+            ?? throw new RecursoNaoEncontradoException($"Venda nº {numero} não encontrada.");
+        return venda with { FiadoEmAberto = (await contas.DaVendaAsync(venda.Id, ct))?.Saldo ?? 0m };
+    }
 
     /// <summary>
     /// Devolução de cliente: cada produto volta ao estoque (no lote de onde saiu) e
@@ -162,6 +167,8 @@ public class EstoqueService(
 
         var vendaNumero = await estoque.ComVendaTravadaAsync(dados.VendaId, async () =>
         {
+            // Antes de qualquer leitura: daqui até gravar, ninguém recebe nem estorna nesta conta.
+            var conta = await contas.TravarDaVendaAsync(dados.VendaId, ct);
             long numero = 0;
             foreach (var (produto, item) in produtosDaDevolucao)
             {
@@ -176,6 +183,8 @@ public class EstoqueService(
                 devolucao.Devolver(produto, item.Quantidade, valor, lote);
             }
 
+            // RN-3.16: primeiro abate o que o cliente ainda deve desta venda; só o resto volta para ele.
+            devolucao.AbaterDoFiado(conta);
             estoque.Adicionar(devolucao);
             await estoque.SalvarAsync(ct);
             return numero;
@@ -185,7 +194,8 @@ public class EstoqueService(
             devolucao.Id, devolucao.Numero, vendaNumero, devolucao.Ressarcimento, devolucao.Valor, devolucao.Motivo,
             null, devolucao.OcorridaEm,
             [.. produtosDaDevolucao.Select(p => new ItemDevolvidoDto(p.Produto.Codigo, p.Produto.Nome, p.Produto.Unidade,
-                p.Item.Quantidade, devolucao.Itens.First(m => m.ProdutoId == p.Produto.Id).Lote?.Codigo))]);
+                p.Item.Quantidade, devolucao.Itens.First(m => m.ProdutoId == p.Produto.Id).Lote?.Codigo))],
+            devolucao.AbatidoNoFiado);
     }
 
     /// <summary>As devoluções de cliente entre os dois dias (no horário da loja), da mais nova para a mais antiga.</summary>

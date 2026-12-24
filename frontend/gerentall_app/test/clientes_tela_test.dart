@@ -59,6 +59,8 @@ class _ApiFalsa {
   http.Response? respostaDoCadastro;
   double leiteDevolvido = 0;
   bool releituraFalha = false;
+  /// O que a venda 1532 ainda deve no fiado.
+  double fiado = 0;
 
   late final cliente = MockClient((req) async {
     final corpo = req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>;
@@ -101,7 +103,12 @@ class _ApiFalsa {
       for (final i in itens) {
         if (i['produtoId'] == 'p3') leiteDevolvido += (i['quantidade'] as num).toDouble();
       }
-      final feita = _devolucaoFeita(devolucoes.length + 1, 11.98, corpo['ressarcimento'] as String);
+      final abatido = fiado < 11.98 ? fiado : 11.98;
+      fiado -= abatido;
+      final feita = {
+        ..._devolucaoFeita(devolucoes.length + 1, 11.98, corpo['ressarcimento'] as String),
+        'abatidoNoFiado': abatido,
+      };
       devolucoes.insert(0, feita);
       return _json(feita);
     }
@@ -109,7 +116,7 @@ class _ApiFalsa {
       if (releituraFalha && leiteDevolvido > 0) return _json({'detail': 'Servidor fora do ar.'}, status: 503);
       return switch (p.split('/').last) {
         '1540' => _json({..._venda(1540, 'Finalizada'), 'itens': [(_venda(1, 'x')['itens'] as List).last]}),
-        '1532' => _json(_venda(1532, 'Finalizada', leiteDevolvido: leiteDevolvido)),
+        '1532' => _json({..._venda(1532, 'Finalizada', leiteDevolvido: leiteDevolvido), 'fiadoEmAberto': fiado}),
         '1533' => _json(_venda(1533, 'Cancelada')),
         final n => _json({'detail': 'Venda nº $n não encontrada.'}, status: 404),
       };
@@ -350,6 +357,41 @@ void main() {
       expect(find.byKey(const Key('devolucao-1')), findsOneWidget);
       expect(find.textContaining('Pix · por Villela'), findsOneWidget);
       expect(_texto(tester, 'totalDevolucoes'), '1 devolução · R\$ 11,98 devolvidos');
+    });
+
+    testWidgets('venda no fiado: mostra quanto abate a dívida e quanto entregar ao cliente', (tester) async {
+      final api = await abrirDevolucao(tester);
+      api.fiado = 8;
+      await buscar(tester, '1532');
+      expect(_texto(tester, 'abatimentoNoFiado'), endsWith('a devolução abate essa dívida primeiro.'));
+      await tester.enterText(find.byKey(const Key('qtdDevolucao-3')), '2');
+      await tester.pump();
+
+      expect(_texto(tester, 'valorDaDevolucao'), 'R\$ 3,98');
+      expect(_texto(tester, 'abatimentoNoFiado'), contains('R\$ 8,00 abatem a dívida'));
+
+      await tester.enterText(find.byKey(const Key('motivoDevolucao')), 'Cliente desistiu');
+      await tester.tap(find.byKey(const Key('ressarcimento-Dinheiro')));
+      await tester.tap(find.byKey(const Key('confirmarDevolucao')));
+      await tester.pumpAndSettle();
+      expect(_texto(tester, 'avisoDevolucao'),
+          startsWith('Devolução nº 1 registrada: R\$ 8,00 abatidos do fiado; entregue R\$ 3,98 em dinheiro.'));
+      expect(find.byKey(const Key('abatimentoNoFiado')), findsNothing);   // a dívida acabou
+
+      await tester.tap(find.byTooltip('Fechar'));
+      await tester.pumpAndSettle();
+      expect(_texto(tester, 'abatidoDaDevolucao-1'), 'R\$ 8,00 abatidos do fiado · R\$ 3,98 para o cliente');
+    });
+
+    testWidgets('dívida maior que a devolução: nada a entregar, e troca é venda nova', (tester) async {
+      final api = await abrirDevolucao(tester);
+      api.fiado = 50;
+      await buscar(tester, '1532');
+      await tester.enterText(find.byKey(const Key('qtdDevolucao-3')), '2');
+      await tester.pump();
+
+      expect(_texto(tester, 'valorDaDevolucao'), 'R\$ 0,00');
+      expect(_texto(tester, 'abatimentoNoFiado'), contains('registre uma venda nova'));
     });
 
     testWidgets('devolver tudo manda os dois produtos num pedido só', (tester) async {

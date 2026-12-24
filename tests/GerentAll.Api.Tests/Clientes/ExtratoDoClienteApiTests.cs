@@ -19,6 +19,10 @@ namespace GerentAll.Api.Tests.Clientes;
 public class ExtratoRepositorioEmMemoria : IExtratoRepositorio
 {
     public readonly List<(Guid ClienteId, VendaDoExtrato Venda)> Vendas = [];
+    public readonly List<(Guid ClienteId, AbatimentoDoExtrato Abatimento)> Abatimentos = [];
+
+    public Task<List<AbatimentoDoExtrato>> AbatimentosDoClienteAsync(Guid clienteId, CancellationToken ct) =>
+        Task.FromResult(Abatimentos.Where(a => a.ClienteId == clienteId).Select(a => a.Abatimento).ToList());
 
     public Task<List<VendaDoExtrato>> VendasDoClienteAsync(Guid clienteId, CancellationToken ct) =>
         Task.FromResult(Vendas.Where(v => v.ClienteId == clienteId).Select(v => v.Venda).ToList());
@@ -115,6 +119,27 @@ public class ExtratoDoClienteApiTests : IDisposable
         var linha = Assert.Single(e.Linhas);
         Assert.Equal((TipoDaLinhaDoExtrato.Compra, 15m, 80m), (linha.Tipo, linha.Valor, linha.SaldoDevedor));
         Assert.Equal(80m, e.Vencido);            // o fiado de 80 já venceu
+    }
+
+    [Fact]
+    public async Task Devolucao_que_abateu_o_fiado_aparece_e_o_saldo_fecha_com_contas_a_receber()
+    {
+        var venda = Guid.NewGuid();
+        _vendas.Vendas.Add((_maria.Id, new VendaDoExtrato(venda, 7, Hoje.AddDays(-3), 100m,
+            [new PagamentoDoExtrato(GerentAll.Domain.Vendas.FormaDePagamento.Fiado, 100m)])));
+        var fiado = ContaAReceber.DeVendaFiado(_maria.Id, venda, 7, 100m, Dia(Hoje.AddDays(-3)), 30,
+            Guid.NewGuid(), Hoje.AddDays(-3), null);
+        _contas.Dados.Add(fiado);
+        fiado.AbaterDevolucao(30m);
+        _vendas.Abatimentos.Add((_maria.Id, new AbatimentoDoExtrato(5, 7, Hoje.AddDays(-1), 30m)));
+
+        var e = (await _gestao.GetFromJsonAsync<ExtratoDoClienteDto>($"/api/clientes/{_maria.Id}/extrato"))!;
+
+        var linha = e.Linhas[^1];
+        Assert.Equal((TipoDaLinhaDoExtrato.Devolucao, 30m, -30m, 70m),
+            (linha.Tipo, linha.Valor, linha.VariacaoDoFiado, linha.SaldoDevedor));
+        Assert.Contains("Devolução nº 5 da venda nº 7", linha.Descricao);
+        Assert.Equal((70m, 0m), (e.SaldoDevedor, e.TotalRecebido));   // abatimento não é dinheiro recebido
     }
 
     [Fact]

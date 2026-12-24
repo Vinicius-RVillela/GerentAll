@@ -37,6 +37,7 @@ public class ContaAReceberConfiguration : IEntityTypeConfiguration<ContaAReceber
         builder.HasOne<Venda>().WithMany().HasForeignKey(c => c.VendaId);
         builder.Property(c => c.Descricao).HasColumnName("descricao").HasMaxLength(ContaAReceber.TamanhoMaximoDescricao).IsRequired();
         builder.Property(c => c.Valor).HasColumnName("valor").HasPrecision(12, 2);
+        builder.Property(c => c.ValorDevolvido).HasColumnName("valor_devolvido").HasPrecision(12, 2);
         builder.Property(c => c.Vencimento).HasColumnName("vencimento").HasColumnType("date").HasConversion(Datas.Converter);
         builder.Property(c => c.Situacao).HasColumnName("situacao").HasConversion(
             s => Situacoes[s], t => Situacoes.First(p => p.Value == t).Key);

@@ -17,6 +17,8 @@ public enum TipoDaLinhaDoExtrato
     ContaLancada,
     Recebimento,
     Estorno,
+    /// <summary>Uma devolução de mercadoria que abateu o fiado (não é dinheiro recebido).</summary>
+    Devolucao,
 }
 
 /// <summary>
@@ -45,8 +47,14 @@ public record PagamentoDoExtrato(GerentAll.Domain.Vendas.FormaDePagamento Forma,
 
 public record VendaDoExtrato(Guid Id, long Numero, DateTime EmUtc, decimal Total, List<PagamentoDoExtrato> Pagamentos);
 
+/// <summary>Uma devolução que abateu o fiado do cliente.</summary>
+public record AbatimentoDoExtrato(int Devolucao, long VendaNumero, DateTime EmUtc, decimal Valor);
+
 public interface IExtratoRepositorio
 {
+    /// <summary>As devoluções que abateram o fiado do cliente.</summary>
+    Task<List<AbatimentoDoExtrato>> AbatimentosDoClienteAsync(Guid clienteId, CancellationToken ct);
+
     /// <summary>As vendas finalizadas do cliente, com o que foi pago em cada forma (sem o troco).</summary>
     Task<List<VendaDoExtrato>> VendasDoClienteAsync(Guid clienteId, CancellationToken ct);
 }
@@ -77,7 +85,7 @@ public class ExtratoDoClienteService(
 
         var lidas = await vendas.VendasDoClienteAsync(clienteId, ct);
         var doCliente = await contas.ListarAsync(clienteId, ct);
-        var todas = Montar(lidas, doCliente, relogio);
+        var todas = Montar(lidas, doCliente, await vendas.AbatimentosDoClienteAsync(clienteId, ct), relogio);
 
         var antes = todas.Where(l => relogio.DiaDaLoja(l.Quando) < inicio).ToList();
         var noPeriodo = todas.Where(l => relogio.DiaDaLoja(l.Quando) >= inicio && relogio.DiaDaLoja(l.Quando) <= fim).ToList();
@@ -95,7 +103,7 @@ public class ExtratoDoClienteService(
 
     /// <summary>Todas as linhas, da mais antiga para a mais nova, com o saldo devedor acumulado.</summary>
     public static List<LinhaDoExtratoDto> Montar(IReadOnlyList<VendaDoExtrato> vendas, IReadOnlyList<ContaAReceber> contas,
-        TimeProvider relogio)
+        IReadOnlyList<AbatimentoDoExtrato> abatimentos, TimeProvider relogio)
     {
         var contaDaVenda = contas.Where(c => c.VendaId is not null).ToLookup(c => c.VendaId!.Value);
         var vendasPorId = vendas.Select(v => v.Id).ToHashSet();
@@ -127,6 +135,10 @@ public class ExtratoDoClienteService(
                 soltas.Add((quando, 3, TipoDaLinhaDoExtrato.Estorno,
                     $"Estorno do recebimento da conta nº {c.Numero}: {r.MotivoDoEstorno}", r.TotalCobrado, r.ValorPrincipal));
         }
+
+        foreach (var a in abatimentos)
+            soltas.Add((a.EmUtc, 2, TipoDaLinhaDoExtrato.Devolucao,
+                $"Devolução nº {a.Devolucao} da venda nº {a.VendaNumero}: abatida do fiado", a.Valor, -a.Valor));
 
         var saldo = 0m;
         var linhas = new List<LinhaDoExtratoDto>();

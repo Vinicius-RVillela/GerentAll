@@ -52,7 +52,9 @@ public record ContaAReceberDto(
     int DiasDeAtraso,
     bool LimiteAutorizado,
     DateTime CriadaEm,
-    List<RecebimentoDto> Recebimentos);
+    List<RecebimentoDto> Recebimentos,
+    // O que devoluções de mercadoria tiraram da dívida (não é dinheiro recebido).
+    decimal Devolvido = 0);
 
 /// <summary>Quanto custaria receber <c>valor</c> hoje: a conta mostra isto antes de o caixa confirmar.</summary>
 public record SimulacaoDeRecebimentoDto(decimal ValorPrincipal, int DiasDeAtraso, decimal Multa, decimal Juros, decimal Total);
@@ -90,6 +92,12 @@ public interface IContaAReceberRepositorio
     Task<List<ContaAReceber>> EmAbertoAsync(CancellationToken ct);
 
     Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct);
+
+    /// <summary>
+    /// A conta do fiado da venda, travada até o fim da transação já aberta (a devolução a usa). Null se a venda
+    /// não teve fiado.
+    /// </summary>
+    Task<ContaAReceber?> TravarDaVendaAsync(Guid vendaId, CancellationToken ct);
 
     /// <summary>Os turnos abertos (um por caixa): o recebimento em dinheiro entra na gaveta de um deles.</summary>
     Task<List<CaixaAbertoDto>> SessoesAbertasAsync(CancellationToken ct);

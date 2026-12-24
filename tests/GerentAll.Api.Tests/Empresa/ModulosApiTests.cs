@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using GerentAll.Api.Tests.Financeiro;
 using GerentAll.Api.Tests.Fornecedores;
+using GerentAll.Application.Financeiro;
+using GerentAll.Domain.Financeiro;
 using GerentAll.Application.Empresa;
 using GerentAll.Application.Lojas;
 using GerentAll.Domain.Empresa;
@@ -43,6 +46,29 @@ public class ModulosApiTests : IDisposable
         _admin.Dispose();
         _gerente.Dispose();
         _factory.Dispose();
+    }
+
+    [Fact]
+    public async Task Fiado_nao_desliga_com_divida_em_aberto_nem_pela_troca_de_ramo()
+    {
+        var contas = (ContaAReceberRepositorioEmMemoria)_app.Services.GetRequiredService<IContaAReceberRepositorio>();
+        var conta = ContaAReceber.Manual(Guid.NewGuid(), "Serviço a prazo", 80m, new DateOnly(2027, 1, 10),
+            Guid.NewGuid(), DateTime.UtcNow);
+        contas.Dados.Add(conta);
+        _lojas.Loja = new Loja("Loja de teste");
+
+        var direto = await Alterar(new ModuloAlterado(Modulo.Fiado, false));
+        Assert.Equal(HttpStatusCode.BadRequest, direto.StatusCode);
+        Assert.Contains("R$ 80,00 em aberto em 1 conta(s)", await Detalhe(direto));
+        Assert.Contains("80,00", (await Listar()).Modulos.Single(m => m.Codigo == Modulo.Fiado).Impedimento);
+
+        var peloRamo = await _admin.PutAsJsonAsync("/api/modulos/ramo",
+            new AlterarRamoRequest(RamoDoNegocio.Farmacia, AplicarPadroes: true));
+        Assert.Equal(HttpStatusCode.BadRequest, peloRamo.StatusCode);
+        Assert.True((await Listar()).Modulos.Single(m => m.Codigo == Modulo.Fiado).Ativo);
+
+        conta.Receber(80m, default, false, FormaDeRecebimento.Pix, null, Guid.NewGuid(), DateTime.UtcNow);
+        Assert.Equal(HttpStatusCode.OK, (await Alterar(new ModuloAlterado(Modulo.Fiado, false))).StatusCode);
     }
 
     private async Task<ModulosDto> Listar() => (await _admin.GetFromJsonAsync<ModulosDto>("/api/modulos"))!;

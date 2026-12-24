@@ -65,6 +65,10 @@ public class ContaAReceber
     public string Descricao { get; private set; } = null!;
     public decimal Valor { get; private set; }
     public DateOnly Vencimento { get; private set; }
+
+    /// <summary>O que devoluções de mercadoria tiraram desta dívida (RN-3.16). Não é dinheiro que entrou.</summary>
+    public decimal ValorDevolvido { get; private set; }
+
     public SituacaoDaContaAReceber Situacao { get; private set; } = SituacaoDaContaAReceber.Aberta;
 
     /// <summary>O gerente que deixou a venda passar do limite (RN-3.5), se foi o caso.</summary>
@@ -77,7 +81,7 @@ public class ContaAReceber
     /// <summary>O que já foi abatido da dívida (recebimentos que não foram estornados).</summary>
     public decimal Abatido => _recebimentos.Where(r => r.EstornadoEm is null).Sum(r => r.ValorPrincipal);
 
-    public decimal Saldo => Situacao == SituacaoDaContaAReceber.Cancelada ? 0m : Valor - Abatido;
+    public decimal Saldo => Situacao == SituacaoDaContaAReceber.Cancelada ? 0m : Valor - ValorDevolvido - Abatido;
 
     /// <summary>Passou do vencimento e ainda deve alguma coisa.</summary>
     public bool Vencida(DateOnly hoje) => Saldo > 0 && Vencimento < hoje;
@@ -202,11 +206,27 @@ public class ContaAReceber
         Situacao = SituacaoDaContaAReceber.Cancelada;
     }
 
+    /// <summary>
+    /// RN-3.16: a devolução abate primeiro o que ainda se deve. Devolve quanto abateu: só o que passar
+    /// disso volta para o cliente (dinheiro, Pix, troca ou vale).
+    /// </summary>
+    public decimal AbaterDevolucao(decimal valorDevolvido)
+    {
+        if (valorDevolvido < 0)
+            throw new ArgumentException("O valor devolvido não pode ser negativo.", nameof(valorDevolvido));
+        var abate = Math.Min(Arredondar.Centavos(valorDevolvido), Saldo);
+        if (abate <= 0)
+            return 0m;
+        ValorDevolvido += abate;
+        Recalcular();
+        return abate;
+    }
+
     private void Recalcular()
     {
         if (Situacao == SituacaoDaContaAReceber.Cancelada)
             return;
-        var abatido = Abatido;
+        var abatido = Abatido + ValorDevolvido;
         Situacao = abatido <= 0 ? SituacaoDaContaAReceber.Aberta
             : abatido >= Valor ? SituacaoDaContaAReceber.Paga
             : SituacaoDaContaAReceber.Parcial;

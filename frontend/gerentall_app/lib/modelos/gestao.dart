@@ -352,6 +352,9 @@ class ResultadoDoPeriodo {
     required this.resultado,
     required this.itensComCustoDoCadastro,
     required this.avisos,
+    this.encargosDoFiado = 0,
+    this.vendidoNoFiado = 0,
+    this.recebidoDoFiado = 0,
   });
 
   final DateTime de;
@@ -374,6 +377,13 @@ class ResultadoDoPeriodo {
   final int itensComCustoDoCadastro;
   final List<String> avisos;
 
+  /// Multa e juros do fiado recebidos: entram no resultado.
+  final double encargosDoFiado;
+
+  /// Só informação: a venda no fiado já está na receita.
+  final double vendidoNoFiado;
+  final double recebidoDoFiado;
+
   factory ResultadoDoPeriodo.fromJson(Map<String, dynamic> j) => ResultadoDoPeriodo(
         de: _dia(j['de']),
         ate: _dia(j['ate']),
@@ -394,6 +404,9 @@ class ResultadoDoPeriodo {
         resultado: _n(j['resultado']),
         itensComCustoDoCadastro: j['itensComCustoDoCadastro'] as int? ?? 0,
         avisos: (j['avisos'] as List<dynamic>? ?? const []).cast<String>(),
+        encargosDoFiado: _n(j['encargosDoFiado'] ?? 0),
+        vendidoNoFiado: _n(j['vendidoNoFiado'] ?? 0),
+        recebidoDoFiado: _n(j['recebidoDoFiado'] ?? 0),
       );
 }
 

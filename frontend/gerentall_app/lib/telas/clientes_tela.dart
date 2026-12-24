@@ -566,6 +566,13 @@ class _CartaoDevolucao extends StatelessWidget {
             [dataHoraBr(d.ocorridaEm), d.ressarcimento.rotulo, if (d.usuario != null) 'por ${d.usuario}'].join(' · '),
             style: suave,
           ),
+          if (d.abatidoNoFiado > 0)
+            Text(
+              '${dinheiro(d.abatidoNoFiado)} abatidos do fiado · '
+              '${d.reembolsado > 0 ? '${dinheiro(d.reembolsado)} para o cliente' : 'nada voltou para o cliente'}',
+              key: Key('abatidoDaDevolucao-${d.numero}'),
+              style: suave,
+            ),
           const SizedBox(height: 8),
           for (final i in d.itens)
             Text(

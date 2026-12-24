@@ -190,6 +190,7 @@ class VendaParaDevolucao {
     required this.data,
     required this.total,
     required this.itens,
+    this.fiadoEmAberto = 0,
   });
 
   final String id;
@@ -198,6 +199,9 @@ class VendaParaDevolucao {
   final DateTime data;
   final double total;
   final List<ItemParaDevolucao> itens;
+
+  /// O que o cliente ainda deve desta venda no fiado: a devolução abate isso primeiro.
+  final double fiadoEmAberto;
 
   /// Só venda finalizada tem devolução.
   bool get podeDevolver => situacao == SituacaoDaVenda.finalizada;
@@ -209,6 +213,7 @@ class VendaParaDevolucao {
     data: DateTime.parse(j['data'] as String).toLocal(),
     total: _n(j['total']),
     itens: [for (final i in j['itens'] as List<dynamic>) ItemParaDevolucao.fromJson(i as Map<String, dynamic>)],
+    fiadoEmAberto: _n(j['fiadoEmAberto'] ?? 0),
   );
 }
 

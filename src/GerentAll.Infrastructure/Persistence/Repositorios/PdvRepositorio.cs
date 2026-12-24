@@ -17,7 +17,7 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
         {
             var id = (long)doTerminal;
             var dele = await db.Database.SqlQuery<LinhaDoCaixa>(
-                $"SELECT CAST(id AS SIGNED) AS Id, nome AS Nome FROM caixa WHERE id = {id} AND ativo").FirstOrDefaultAsync(ct);
+                $"SELECT CAST(id AS SIGNED) AS Id, nome AS Nome FROM caixa WHERE id = {id} AND ativo").SingleOrDefaultAsync(ct);
             if (dele is not null)
                 return ((byte)dele.Id, dele.Nome);
         }
@@ -48,7 +48,7 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
     public async Task<string> NomeDoCaixaAsync(byte caixaId, CancellationToken ct)
     {
         var id = (long)caixaId;
-        return await db.Database.SqlQuery<string>($"SELECT nome AS Value FROM caixa WHERE id = {id}").FirstOrDefaultAsync(ct)
+        return await db.Database.SqlQuery<string>($"SELECT nome AS Value FROM caixa WHERE id = {id}").SingleOrDefaultAsync(ct)
             ?? "Caixa";
     }
 

@@ -145,7 +145,12 @@ class _AbaResultadoState extends State<AbaResultado>
         ['Lucro bruto', r.lucroBruto],
         for (final d in r.despesas) ['Despesa: ${d.descricao}', -d.valor],
         for (final t in r.taxas) ['Taxa: ${t.forma}', -t.taxa],
+        if (r.encargosDoFiado > 0) ['Multa e juros do fiado', r.encargosDoFiado],
         ['Resultado', r.resultado],
+        if (r.vendidoNoFiado > 0 || r.recebidoDoFiado > 0) ...[
+          ['Vendido no fiado (já está na receita)', r.vendidoNoFiado],
+          ['Recebido do fiado (não soma de novo)', r.recebidoDoFiado],
+        ],
       ]);
 
   @override
@@ -246,8 +251,20 @@ class _AbaResultadoState extends State<AbaResultado>
           for (final t in r.taxas)
             _LinhaDeConta('(−) Taxa de ${t.forma}', -t.taxa,
                 recuo: true, nota: '${percentual(t.taxaPercentual)} sobre ${dinheiro(t.recebido)}'),
+          if (r.encargosDoFiado > 0)
+            _LinhaDeConta('(+) Multa e juros do fiado', r.encargosDoFiado, chave: 'dreEncargosDoFiado', recuo: true),
           const Divider(height: 14),
           _LinhaDeConta('Resultado do período', r.resultado, chave: 'dreLinhaResultado', forte: true),
+          if (r.vendidoNoFiado > 0 || r.recebidoDoFiado > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Fiado no período: ${dinheiro(r.vendidoNoFiado)} vendidos (já na receita) e '
+                '${dinheiro(r.recebidoDoFiado)} recebidos (não somam de novo).',
+                key: const Key('dreFiado'),
+                style: TextStyle(color: cores.textoSuave, fontSize: 12),
+              ),
+            ),
         ]),
       ),
       const SizedBox(height: 8),

@@ -83,6 +83,7 @@ class ContaAReceber {
     required this.vencida,
     required this.diasDeAtraso,
     required this.recebimentos,
+    this.devolvido = 0,
   });
 
   final String id;
@@ -101,6 +102,9 @@ class ContaAReceber {
   final int diasDeAtraso;
   final List<Recebimento> recebimentos;
 
+  /// O que devoluções de mercadoria tiraram da dívida.
+  final double devolvido;
+
   bool get quitada => situacao == 'Paga' || situacao == 'Cancelada';
 
   factory ContaAReceber.fromJson(Map<String, dynamic> j) => ContaAReceber(
@@ -116,6 +120,7 @@ class ContaAReceber {
     situacao: j['situacao'] as String,
     vencida: j['vencida'] as bool? ?? false,
     diasDeAtraso: j['diasDeAtraso'] as int? ?? 0,
+    devolvido: (j['devolvido'] as num? ?? 0).toDouble(),
     recebimentos: [
       for (final r in (j['recebimentos'] as List<dynamic>? ?? [])) Recebimento.fromJson(r as Map<String, dynamic>),
     ],

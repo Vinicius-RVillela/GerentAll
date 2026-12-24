@@ -164,6 +164,23 @@ public class ResultadoApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Fiado_recebido_nao_soma_de_novo_mas_multa_e_juros_entram_e_o_cartao_paga_taxa()
+    {
+        var quando = new DateTime(2026, 12, 3, 15, 0, 0, DateTimeKind.Utc);
+        await Ok<List<CondicaoDaFormaDto>>(_gestao.PutAsJsonAsync("/api/loja/formas-de-pagamento",
+            new AlterarCondicoesRequest([new CondicaoDaFormaDto(FormaDePagamento.Credito, 3.10m, 30)])));
+        // Recebido no crédito: R$ 105, dos quais R$ 5 são multa e juros.
+        _leituras.Recebimentos.Add(new RecebimentoLido(quando, FormaDePagamento.Credito, 105m, 3, "Maria", 5m));
+
+        var r = await Ok<ResultadoDto>(_gestao.GetAsync("/api/relatorios/resultado?de=2026-12-01&ate=2026-12-03"));
+
+        var taxa = Assert.Single(r.Taxas).Taxa;
+        Assert.True(taxa > 0);
+        Assert.Equal((0m, 5m, 105m), (r.ReceitaBruta, r.EncargosDoFiado, r.RecebidoDoFiado));
+        Assert.Equal(5m - taxa, r.Resultado);
+    }
+
+    [Fact]
     public async Task Resultado_confere_periodo_e_so_a_gestao_ve()
     {
         Assert.Equal(HttpStatusCode.BadRequest,
@@ -189,6 +206,8 @@ public class ResultadoApiTests : IDisposable
             FormaDeRessarcimento.Dinheiro, []));
         _leituras.Devolucoes.Add(new DevolucaoLida(new DateTime(2026, 12, 3, 16, 0, 0, DateTimeKind.Utc), 7m,
             FormaDeRessarcimento.Troca, []));   // troca não tira dinheiro do caixa
+        _leituras.Devolucoes.Add(new DevolucaoLida(new DateTime(2026, 12, 3, 16, 0, 0, DateTimeKind.Utc), 25m,
+            FormaDeRessarcimento.Dinheiro, [], AbatidoNoFiado: 25m));   // só abateu o fiado: nada saiu
         _leituras.ContasEmAberto.Add(new ContaEmAbertoLida(Guid.NewGuid(), "Luz", null, new DateOnly(2026, 12, 1), 30m));
         _leituras.ContasEmAberto.Add(new ContaEmAbertoLida(Guid.NewGuid(), "Internet", "Provedor", new DateOnly(2026, 12, 10), 40m));
         _leituras.ContasEmAberto.Add(new ContaEmAbertoLida(Guid.NewGuid(), "IPTU", null, new DateOnly(2027, 2, 1), 500m));

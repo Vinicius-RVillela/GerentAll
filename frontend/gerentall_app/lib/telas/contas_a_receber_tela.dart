@@ -412,7 +412,9 @@ class _DetalheDaContaAReceberState extends State<_DetalheDaContaAReceber> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(c.descricao, style: tema.textTheme.titleSmall),
-                    Text('Valor ${dinheiro(c.valor)} · já pago ${dinheiro(c.abatido)} · saldo ${dinheiro(c.saldo)}'),
+                    Text('Valor ${dinheiro(c.valor)}'
+                        '${c.devolvido > 0 ? ' · devolvido ${dinheiro(c.devolvido)}' : ''}'
+                        ' · já pago ${dinheiro(c.abatido)} · saldo ${dinheiro(c.saldo)}'),
                     Text('Vencimento ${dataBr(c.vencimento)}'
                         '${c.vencida ? ' (${c.diasDeAtraso} dias de atraso)' : ''}'),
                     const Divider(height: 24),

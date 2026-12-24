@@ -11,9 +11,12 @@ namespace GerentAll.Application.Relatorios;
 /// <summary>Um produto que voltou numa devolução de cliente (para tirar do custo das mercadorias vendidas).</summary>
 public record ItemDevolvidoLido(Guid ProdutoId, decimal Quantidade, Guid? LoteId);
 
-/// <summary>Devolução de cliente: o valor ressarcido e como (só dinheiro e Pix saem do caixa).</summary>
+/// <summary>
+/// Devolução de cliente: o valor, como foi ressarcido (só dinheiro e Pix saem do caixa) e quanto dele apenas
+/// abateu o fiado, sem voltar para o cliente.
+/// </summary>
 public record DevolucaoLida(DateTime QuandoUtc, decimal Valor, FormaDeRessarcimento Ressarcimento,
-    IReadOnlyList<ItemDevolvidoLido> Itens);
+    IReadOnlyList<ItemDevolvidoLido> Itens, decimal AbatidoNoFiado = 0);
 
 /// <summary>
 /// Um pagamento de conta a pagar. <see cref="DeMercadoria"/>: a conta é de uma
@@ -45,7 +48,9 @@ public record SessaoLida(
     decimal RecebimentosEmDinheiro = 0m);
 
 /// <summary>Um recebimento de fiado que não foi estornado: dinheiro que entrou de verdade.</summary>
-public record RecebimentoLido(DateTime QuandoUtc, FormaDePagamento Forma, decimal Valor, long ContaNumero, string Cliente);
+public record RecebimentoLido(DateTime QuandoUtc, FormaDePagamento Forma, decimal Valor, long ContaNumero, string Cliente,
+    // Multa e juros dentro do Valor, já sem o que foi dispensado.
+    decimal Encargos = 0);
 
 /// <summary>Conta a receber com saldo, para a projeção.</summary>
 public record ContaAReceberEmAbertoLida(long Numero, string Cliente, DateOnly Vencimento, decimal Saldo);
@@ -124,7 +129,12 @@ public record ResultadoDto(
     decimal Resultado,
     // RN-4.1: itens que não tinham o custo do lote e usaram o do cadastro naquela data.
     int ItensComCustoDoCadastro,
-    List<string> Avisos);
+    List<string> Avisos,
+    // Fiado no período. Multa e juros recebidos somam no Resultado; os outros dois são só informação, porque a
+    // venda já está na receita e receber não é vender de novo.
+    decimal EncargosDoFiado = 0,
+    decimal VendidoNoFiado = 0,
+    decimal RecebidoDoFiado = 0);
 
 // ------------------------------------------------------------ fluxo de caixa
 

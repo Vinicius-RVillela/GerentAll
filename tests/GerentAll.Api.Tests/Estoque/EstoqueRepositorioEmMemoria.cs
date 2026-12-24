@@ -91,7 +91,7 @@ public class EstoqueRepositorioEmMemoria : IEstoqueRepositorio
             .Select(d => new DevolucaoDeClienteDto(d.Id, d.Numero, 0, d.Ressarcimento, d.Valor, d.Motivo,
                 "Admin de teste", d.OcorridaEm,
                 d.Itens.Select(i => new ItemDevolvidoDto(0, i.ProdutoId.ToString(), Unidade.UN, i.Quantidade,
-                    i.Lote?.Codigo)).ToList()))
+                    i.Lote?.Codigo)).ToList(), d.AbatidoNoFiado))
             .ToList());
 
     public Task SalvarAsync(CancellationToken ct)

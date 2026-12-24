@@ -32,6 +32,15 @@ public class ContaAReceberRepositorio(AppDbContext db) : IContaAReceberRepositor
     public Task<ContaAReceber?> DaVendaAsync(Guid vendaId, CancellationToken ct) =>
         Contas.FirstOrDefaultAsync(c => c.VendaId == vendaId, ct);
 
+    public async Task<ContaAReceber?> TravarDaVendaAsync(Guid vendaId, CancellationToken ct)
+    {
+        // Trava primeiro e lê depois: um recebimento ao mesmo tempo espera a devolução terminar.
+        if (db.Database.IsRelational())
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT id FROM conta_receber WHERE venda_id = {vendaId.ToString()} FOR UPDATE", ct);
+        return await DaVendaAsync(vendaId, ct);
+    }
+
     public async Task<List<CaixaAbertoDto>> SessoesAbertasAsync(CancellationToken ct)
     {
         var abertas = await db.SessoesDeCaixa.AsNoTracking().Where(s => s.FechadaEm == null)
