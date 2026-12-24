@@ -503,9 +503,10 @@ class _AbaMargensState extends State<_AbaMargens>
                 ['Código', 'Produto', 'Categoria', 'Custo', 'Venda', 'Lucro bruto', 'Margem bruta %', 'Lucro líquido',
                   'Margem líquida %', 'Preço mínimo', 'Situação'],
                 for (final m in lista)
-                  [codigoInterno(m.codigo), m.nome, m.categoria, m.precoCusto, m.precoVenda, m.lucroBruto,
-                    m.margemBrutaPercentual, m.lucroLiquido, m.margemLiquidaPercentual, m.precoMinimo,
-                    _rotuloDaSituacao(m.situacao)],
+                  [codigoInterno(m.codigo), m.nome, m.categoria, m.precoCusto, m.precoVenda,
+                    m.semCusto ? null : m.lucroBruto, m.semCusto ? null : m.margemBrutaPercentual,
+                    m.semCusto ? null : m.lucroLiquido, m.semCusto ? null : m.margemLiquidaPercentual,
+                    m.semCusto ? null : m.precoMinimo, m.semCusto ? 'Sem custo' : _rotuloDaSituacao(m.situacao)],
               ]),
               icon: const Icon(Icons.download, size: 18),
               label: const Text('Exportar planilha'),
@@ -539,21 +540,24 @@ class _AbaMargensState extends State<_AbaMargens>
                   celulaDeRelatorio(m.nome, null, estilo: const TextStyle(fontWeight: FontWeight.w600)),
                   celulaDeRelatorio(dinheiro(m.precoCusto), 90, direita: true),
                   celulaDeRelatorio(dinheiro(m.precoVenda), 100, direita: true),
-                  celulaDeRelatorio(percentual(m.margemBrutaPercentual), 130, direita: true),
-                  celulaDeRelatorio(dinheiro(m.lucroLiquido), 100, direita: true,
+                  celulaDeRelatorio(m.semCusto ? '—' : percentual(m.margemBrutaPercentual), 130, direita: true),
+                  celulaDeRelatorio(m.semCusto ? '—' : dinheiro(m.lucroLiquido), 100, direita: true,
                       estilo: TextStyle(fontWeight: FontWeight.w700, color: m.temPrejuizo ? erro : null)),
-                  celulaDeRelatorio(percentual(m.margemLiquidaPercentual), 100, direita: true,
+                  celulaDeRelatorio(m.semCusto ? '—' : percentual(m.margemLiquidaPercentual), 100, direita: true,
                       estilo: TextStyle(color: m.temPrejuizo ? erro : null)),
-                  celulaDeRelatorio(m.precoMinimo == null ? '—' : dinheiro(m.precoMinimo!), 100, direita: true),
+                  celulaDeRelatorio(m.semCusto || m.precoMinimo == null ? '—' : dinheiro(m.precoMinimo!), 100,
+                      direita: true),
                   SizedBox(
                     width: 150,
                     child: Align(
                       alignment: Alignment.centerRight,
-                      child: etiquetaDeRelatorio(_rotuloDaSituacao(m.situacao), switch (m.situacao) {
-                        'Lucro' => corDeAlta,
-                        'Empate' => Paleta.destaque,
-                        _ => erro,
-                      }),
+                      child: m.semCusto
+                          ? etiquetaDeRelatorio('Sem custo', Paleta.destaque)
+                          : etiquetaDeRelatorio(_rotuloDaSituacao(m.situacao), switch (m.situacao) {
+                              'Lucro' => corDeAlta,
+                              'Empate' => Paleta.destaque,
+                              _ => erro,
+                            }),
                     ),
                   ),
                 ]),

@@ -216,6 +216,18 @@ public class RelatoriosApiTests : IDisposable
         Assert.Equal(SituacaoDoPreco.Lucro, lista[1].Situacao);
     }
 
+    [Fact]
+    public async Task Margens_marca_o_produto_sem_preco_de_custo()
+    {
+        await Produto("Sem custo", venda: 10, custo: 0);
+        await Produto("Com custo", venda: 10, custo: 4);
+
+        var lista = await _client.GetFromJsonAsync<List<MargemDoProdutoDto>>("/api/relatorios/margens");
+
+        Assert.True(lista!.Single(m => m.Nome == "Sem custo").SemCusto);
+        Assert.False(lista!.Single(m => m.Nome == "Com custo").SemCusto);
+    }
+
     // ---------------------------------------------------------------- projeção
 
     [Fact]

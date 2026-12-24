@@ -81,7 +81,7 @@ class _ClienteFormularioState extends State<ClienteFormulario> {
     }
     _bloqueado = c.bloqueado;
     _fiado = c.fiadoLiberado;
-    _limite.text = numeroBr(c.limiteDeCredito);
+    _limite.text = numeroBr(c.limiteDeCredito, fixo: true);
     _prazo.text = '${c.prazoDias}';
     _motivo.text = c.motivoBloqueio ?? '';
     if (_descontosProntos.contains(c.descontoPercentual)) {

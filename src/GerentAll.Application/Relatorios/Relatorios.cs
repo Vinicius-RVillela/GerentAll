@@ -139,7 +139,9 @@ public record MargemDoProdutoDto(
     decimal LucroLiquido,
     decimal MargemLiquidaPercentual,
     decimal? PrecoMinimo,
-    SituacaoDoPreco Situacao);
+    SituacaoDoPreco Situacao,
+    // Produto sem preço de custo: a margem daria 100%, o que engana. A tela mostra "—".
+    bool SemCusto = false);
 
 // ------------------------------------------------------------------ projeção
 

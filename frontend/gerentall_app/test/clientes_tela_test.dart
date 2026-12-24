@@ -153,6 +153,9 @@ void main() {
       expect(find.text('15% de desconto'), findsOneWidget);
       expect(find.text('Liberado'), findsOneWidget);
       expect(find.text('2 clientes'), findsOneWidget);
+      // A gestão recebe o CPF inteiro, mas a lista mostra mascarado (o editar mostra inteiro).
+      expect(find.textContaining('CPF ***.982.247-**'), findsOneWidget);
+      expect(find.textContaining('529.982.247-25'), findsNothing);
 
       await tester.tap(find.byKey(const Key('filtroCliente-Bloqueados')));
       await tester.pumpAndSettle();

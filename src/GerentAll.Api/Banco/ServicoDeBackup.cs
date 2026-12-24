@@ -117,8 +117,11 @@ public partial class ServicoDeBackup(
             return motivoDoBackup;
         if (Restaurador is null || !File.Exists(Restaurador)
             || !File.Exists(Path.Combine(instalacao.PastaDeInstalacao!, "atualizador.sh")))
-            return "A restauração só funciona no GerentAll instalado (scripts/instalar-linux.sh). " +
-                   "Rodando pelo código-fonte, restaure à mão com o cliente do MariaDB.";
+            return OperatingSystem.IsWindows()
+                ? "No Windows a restauração pela tela ainda não existe. O backup continua sendo feito; para voltar " +
+                  "uma cópia (.sql.gz) é preciso restaurar à mão com o MariaDB. Peça ajuda antes de apagar qualquer coisa."
+                : "A restauração só funciona no GerentAll instalado (scripts/instalar-linux.sh). " +
+                  "Rodando pelo código-fonte, restaure à mão com o cliente do MariaDB.";
         if (!Path.GetFullPath(opcoes.Pasta).Equals(
                 Path.GetFullPath(Path.Combine(instalacao.PastaDeInstalacao!, "backups")), StringComparison.Ordinal))
             return "A restauração só aceita backups da pasta backups da instalação.";

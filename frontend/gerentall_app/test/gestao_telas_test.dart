@@ -188,6 +188,10 @@ void main() {
 
       expect(find.byKey(const Key('revogarTerminal-t1')), findsOneWidget);
       expect(find.byKey(const Key('revogarTerminal-t2')), findsNothing); // já revogado
+      // O revogado fica escondido até pedir para ver.
+      expect(find.byKey(const Key('terminal-t2')), findsNothing);
+      await _toque(tester, const Key('verRevogados'));
+      expect(find.byKey(const Key('terminal-t2')), findsOneWidget);
 
       await _toque(tester, const Key('novoTerminal'));
       await tester.enterText(find.byKey(const Key('nomeDoTerminal')), 'Caixa 3');

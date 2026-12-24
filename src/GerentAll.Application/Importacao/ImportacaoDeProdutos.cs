@@ -426,7 +426,8 @@ public class ImportacaoDeProdutosService(
             }
         }
         return avaliadas;
-        }
+    }
+
     /// <summary>"1.250" lido como 1250 (ponto de milhar) pode ser 1,25 numa planilha que usa ponto decimal: avisa.</summary>
     private static void AvisarSePontoAmbiguo(Avaliada a, string campo, string texto)
     {

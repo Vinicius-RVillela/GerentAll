@@ -357,7 +357,7 @@ class _CartaoCliente extends StatelessWidget {
             ],
             const Spacer(),
             Text(
-              [if (c.cidade.isNotEmpty) c.cidade, if (c.cpf != null) 'CPF ${c.cpf}'].join(' · '),
+              [if (c.cidade.isNotEmpty) c.cidade, if (c.cpf != null) 'CPF ${cpfNaLista(c.cpf!)}'].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: tema.textTheme.bodySmall?.copyWith(

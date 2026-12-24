@@ -332,6 +332,7 @@ public class ImportacaoApiTests : IDisposable
         Assert.Equal(1, resultado.Criados);
         Assert.Equal(2, (await Produtos()).Count);
     }
+
     [Fact]
     public async Task Na_mesma_planilha_nome_igual_sem_e_com_codigo_ou_so_com_acento_diferente_da_erro()
     {

@@ -24,6 +24,13 @@ Future<String?> _escolherOndeSalvar(String nomeSugerido) async => (await getSave
   ],
 ))?.path;
 
+/// O backup é um SQL compactado: se o nome escolhido vier sem ".gz" (o Windows costuma escondê-lo), completa.
+String comExtensaoDeBackup(String destino) {
+  final minusculo = destino.toLowerCase();
+  if (minusculo.endsWith('.gz')) return destino;
+  return minusculo.endsWith('.sql') ? '$destino.gz' : '$destino.sql.gz';
+}
+
 /// Grava a cópia baixada só para o dono ler: o backup tem o banco inteiro
 /// (hash de senha, dados pessoais). Fora do Windows, chmod 600; em pendrive
 /// FAT não há permissão e o chmod só falha, sem impedir a cópia.
@@ -151,9 +158,14 @@ class _BancoDeDadosDialogoState extends State<BancoDeDadosDialogo> {
   });
 
   Future<void> _salvarCopia(BackupDoBanco b) async {
-    final destino = await widget.escolherOndeSalvar(b.nome);
-    if (destino == null) return;
+    final escolhido = await widget.escolherOndeSalvar(b.nome);
+    if (escolhido == null) return;
+    final destino = comExtensaoDeBackup(escolhido);
     await _fazer('Baixando o backup…', () async {
+      // A janela "Salvar como" só confirma a troca do nome que a pessoa viu; o nome completado é outro arquivo.
+      if (destino != escolhido && File(destino).existsSync()) {
+        throw ApiException('Já existe o arquivo $destino. Escolha outro nome para não apagar a cópia antiga.');
+      }
       final bytes = await widget.api.baixarBackup(b.nome);
       await widget.gravarCopia(destino, bytes);
       return 'Cópia salva em $destino.';

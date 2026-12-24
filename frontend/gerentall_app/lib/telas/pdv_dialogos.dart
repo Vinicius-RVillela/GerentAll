@@ -201,6 +201,8 @@ class _CampoDoCaixaState extends State<CampoDoCaixa> {
       ),
       // Sem isto o Enter tiraria o foco do campo, e as teclas seguintes (D, P...) se perderiam.
       onEditingComplete: () {},
+      // No computador, um clique fora tiraria o foco: o operador ficaria sem teclado no meio do pagamento.
+      onTapOutside: (_) {},
       onSubmitted: (_) => widget.aoConfirmar(),
     );
   }
@@ -219,7 +221,9 @@ class _TeclasDoDialogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
+    // Escopo, e não um Focus comum: quando um campo perde o foco, ele volta para o escopo e as teclas continuam
+    // chegando aqui.
+    return FocusScope(
       autofocus: true,
       onKeyEvent: (_, evento) {
         if (evento is! KeyDownEvent) return KeyEventResult.ignored;
@@ -790,6 +794,7 @@ class _BuscaDeProdutoDialogoState extends State<BuscaDeProdutoDialogo> {
               autofocus: true,
               onChanged: _aoDigitar,
               onEditingComplete: () {},
+              onTapOutside: (_) {},
               onSubmitted: (_) => _confirmar(),
               decoration: InputDecoration(
                 labelText: 'Nome do produto',

@@ -39,14 +39,18 @@ Colunas reconhecidas (basta o nome parecido; maiúscula, acento e espaço não i
 Regras:
 
 - **Nunca altera o que já existe.** Produto que já está no cadastro é pulado: pelo código de barras; sem código de
-  barras, pelo nome. Dá para importar o mesmo arquivo duas vezes sem duplicar nada.
+  barras, pelo nome (sem contar acento nem maiúscula). Linha **com** código também é pulada se o cadastro tiver um
+  produto de mesmo nome **sem** código: se for o mesmo, cadastre o código nele à mão. Dá para importar o mesmo arquivo
+  duas vezes sem duplicar nada.
 - **Estoque da planilha** entra como uma *entrada de estoque inicial* (aparece no extrato do produto) e só se a unidade
   aceitar a quantidade (1,5 em UN é recusado). Dá para desmarcar e importar com o estoque zerado.
 - **Categorias** que não existem são criadas (ou recusadas, se você desmarcar).
 - **Código de barras** só vale se for um EAN-13 correto. Se não for (códigos internos curtos, UPC de 12 dígitos), o
   produto entra **sem código de barras** e a conferência avisa. Se o Excel transformou o código em `7,89E+12`, o
   número se perdeu: formate a coluna como **Texto** antes de salvar.
-- Sem código de barras, o mesmo nome duas vezes no arquivo é recusado na segunda (não dá para saber se são dois).
+- O mesmo nome duas vezes no arquivo só entra se as duas linhas tiverem códigos de barras diferentes; se uma delas
+  estiver sem código, a segunda é recusada (não dá para saber se são dois).
+- **NCM com 7 dígitos** é o zero da frente que o Excel apagou: o sistema completa e avisa.
 - Linha com problema não entra, mas **não impede as outras**. No fim, a lista das recusadas fica na tela.
 
 ## Clientes

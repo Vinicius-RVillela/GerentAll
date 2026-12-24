@@ -63,13 +63,13 @@ const mapaDeTeclas = [
     TeclaDoCaixa('B', 'Débito'),
     TeclaDoCaixa('C', 'Crédito'),
     TeclaDoCaixa('V', 'Vale'),
+    TeclaDoCaixa('F', 'Fiado (precisa do cliente identificado)'),
     TeclaDoCaixa('Enter', 'Confirma o valor (vazio: o que falta)'),
     TeclaDoCaixa('Delete', 'Tira o último pagamento'),
     TeclaDoCaixa('Esc', 'Volta para a venda'),
   ]),
   GrupoDeTeclas('Em breve', [
     TeclaDoCaixa('Ctrl + E', 'Emitir a NFC-e com o CPF na nota', emBreve: true),
-    TeclaDoCaixa('Ctrl + K', 'Vender fiado (contas a receber, na versão 2.5)', emBreve: true),
     TeclaDoCaixa('Ctrl + P', 'Ler o peso da balança', emBreve: true),
   ]),
 ];

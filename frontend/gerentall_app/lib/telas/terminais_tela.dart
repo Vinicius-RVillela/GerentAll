@@ -92,7 +92,12 @@ class _TerminaisTelaState extends State<TerminaisTela> with Carregavel<Terminais
     );
   }
 
-  Widget _conteudo(List<TerminalDoPdv> lista) {
+  /// Os revogados ficam escondidos: só atrapalham quem procura um caixa em uso.
+  bool _verRevogados = false;
+
+  Widget _conteudo(List<TerminalDoPdv> todos) {
+    final revogados = todos.where((t) => t.revogado).length;
+    final lista = _verRevogados ? todos : todos.where((t) => !t.revogado).toList();
     final cores = CoresGerentAll.of(context);
     final erro = Theme.of(context).colorScheme.error;
     final cab = cabecalhoDeRelatorio(context);
@@ -105,8 +110,23 @@ class _TerminaisTelaState extends State<TerminaisTela> with Carregavel<Terminais
     }
 
     return ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+      if (revogados > 0)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: FilterChip(
+              key: const Key('verRevogados'),
+              selected: _verRevogados,
+              onSelected: (v) => setState(() => _verRevogados = v),
+              label: Text('Mostrar revogados ($revogados)'),
+            ),
+          ),
+        ),
       TabelaDeRelatorio(
-        vazio: 'Nenhum computador registrado ainda. Use "Registrar computador" e digite o código no PDV.',
+        vazio: revogados > 0
+            ? 'Nenhum computador em uso (os revogados estão escondidos). Use "Registrar computador".'
+            : 'Nenhum computador registrado ainda. Use "Registrar computador" e digite o código no PDV.',
         cabecalho: [
           celulaDeRelatorio('NOME', null, estilo: cab),
           celulaDeRelatorio('CAIXA', 130, estilo: cab),

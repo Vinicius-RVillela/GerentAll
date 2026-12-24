@@ -81,7 +81,9 @@ public class RelatorioService(
                 var conta = new CalculoDePreco(p.PrecoCusto, p.PrecoVenda, p.PerdaPercentual, despesas);
                 return new MargemDoProdutoDto(p.Id, p.Codigo, p.Nome, p.Categoria?.Nome, p.PrecoCusto, p.PrecoVenda,
                     conta.LucroBruto, conta.MargemBrutaPercentual, conta.LucroLiquido, conta.MargemLiquidaPercentual,
-                    conta.PrecoMinimo, conta.Situacao);
+                    conta.PrecoMinimo, conta.Situacao,
+                    // Serviço pode não ter custo de verdade: só o produto conta como "sem custo".
+                    SemCusto: p.PrecoCusto == 0 && p.Tipo == TipoDeItem.Produto);
             })
             .OrderBy(m => m.MargemLiquidaPercentual)
             .ThenBy(m => m.Nome)

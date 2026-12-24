@@ -267,6 +267,26 @@ void main() {
     expect(find.textContaining('Cópia salva em'), findsOneWidget);
   });
 
+  testWidgets('salvar cópia não passa por cima de um arquivo que a janela não perguntou', (tester) async {
+    final pasta = Directory.systemTemp.createTempSync('gerentall-existe-');
+    addTearDown(() => pasta.deleteSync(recursive: true));
+    File('${pasta.path}/copia.sql.gz').writeAsBytesSync([1]);
+    final gravados = <String, List<int>>{};
+    await _abrir(tester, destino: '${pasta.path}/copia', gravados: gravados);
+
+    await tester.tap(find.text('Salvar cópia').first);
+    await tester.pumpAndSettle();
+
+    expect(gravados, isEmpty);
+    expect(find.textContaining('Já existe o arquivo'), findsOneWidget);
+  });
+
+  test('a cópia salva sempre termina em .sql.gz', () {
+    expect(comExtensaoDeBackup('/p/gerentall-manual.sql.gz'), '/p/gerentall-manual.sql.gz');
+    expect(comExtensaoDeBackup('/p/gerentall-manual.sql'), '/p/gerentall-manual.sql.gz');
+    expect(comExtensaoDeBackup('/p/copia'), '/p/copia.sql.gz');
+  });
+
   test('a cópia gravada no computador só o dono lê', () async {
     final pasta = Directory.systemTemp.createTempSync('gerentall-copia-');
     addTearDown(() => pasta.deleteSync(recursive: true));

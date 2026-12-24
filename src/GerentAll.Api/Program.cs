@@ -160,7 +160,13 @@ builder.Services.AddHttpClient<IConsultaCnpj, ConsultaCnpjBrasilApi>(c =>
     c.DefaultRequestHeaders.UserAgent.ParseAdd("GerentAll/1.0");
 });
 builder.Services.AddControllers(o => o.Filters.Add<GerentAll.Api.Reserva.FiltroDaContingencia>());
-builder.Services.AddProblemDetails();
+// Erro inesperado (500) também sai em português, sem contar o que quebrou: o detalhe fica só no log.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = contexto =>
+{
+    if (contexto.ProblemDetails.Status != StatusCodes.Status500InternalServerError) return;
+    contexto.ProblemDetails.Title = "Erro interno";
+    contexto.ProblemDetails.Detail = "Algo deu errado no servidor. Tente de novo; se continuar, veja o log da API.";
+});
 builder.Services.AddExceptionHandler<TratadorDeErros>();
 builder.Services.AddLimiteDeTentativas();
 builder.Services.AddOpenApi(opcoes => opcoes.AddDocumentTransformer((documento, _, _) =>

@@ -37,6 +37,26 @@ Já está no código (branch de desenvolvimento), mas ainda sem versão publicad
   [docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md](docs/EXPORTAR_DADOS_PARA_O_GERENTALL.md) ensina a exportar de Firebird, SQL Server,
   MySQL/MariaDB, PostgreSQL, SQLite, Oracle, Access, DBF e planilhas (testados: MySQL/MariaDB e SQLite).
 
+### Corrigido
+
+Achados no teste manual no Windows 11 e na revisão do código:
+
+- **Backup pelo programa dava erro 500**: o nome do arquivo não cabia na auditoria (a coluna passou a 120
+  caracteres; a migração `2026-12-26_auditoria_entidade_id.sql` faz isso em quem já tem o banco).
+- **Atualizador do Linux**: não falha mais quando o script de atualização do banco já se registrou.
+- **Caixa (PDV) no computador**: um clique com o mouse fora do campo deixava o teclado sem responder (teclas F,
+  `P`, `Enter` e `Esc`, inclusive na janela "Venda concluída"). `Ctrl+K` não diz mais que o fiado "chega na 2.5".
+- **Importação**: NCM que perdeu o zero da frente é completado; produto com código não duplica um de mesmo nome sem
+  código; mensagens sem o "(Parameter 'x')".
+- **LGPD**: a lista de clientes mostra o CPF mascarado (o número inteiro só no editar).
+- **Margens**: produto sem preço de custo aparece como "Sem custo", não mais com 100% de margem.
+- Erro inesperado da API em português; limite de crédito com centavos; "Situação" legível no tema claro; terminais
+  revogados escondidos; a cópia do backup sempre termina em `.sql.gz`; no Windows o aviso do Restaurar não manda mais
+  rodar script de Linux.
+- **Numeração da NFC-e**: a conferência contra o banco real achou um deadlock entre dois caixas e um erro de leitura
+  por snapshot no MariaDB novo, que os testes em memória não mostravam. Usa agora uma instrução só e isolamento
+  READ COMMITTED.
+
 ### Documentação
 
 - README (português e inglês) reorganizado para o dono do comércio, com a seção **Estado e limites**, o convite a
@@ -48,12 +68,6 @@ Já está no código (branch de desenvolvimento), mas ainda sem versão publicad
   contingência offline, cancelamento e inutilização). O botão **Emitir** responde com a explicação e não gasta número.
 - O PDV ainda não pergunta o CPF na nota: a API já aceita, e o caixa só vai coletar o dado quando a emissão existir.
 - A numeração foi conferida com 8 emissões simultâneas num MariaDB de verdade (números de 1 a 8, sem repetir).
-
-### Corrigido
-
-- A conferência da numeração contra o banco real achou um deadlock entre dois caixas e um erro de leitura por snapshot no
-  MariaDB novo, que os testes em memória não mostravam. A numeração agora usa uma instrução só e isolamento
-  READ COMMITTED.
 
 ## [2.5.0-rc.1] - em teste
 

@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:gerentall_app/telas/pdv_dialogos.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
@@ -265,7 +267,7 @@ void main() {
 
       await _tecla(tester, LogicalKeyboardKey.f1);
       expect(find.text('Teclas do caixa'), findsOneWidget);
-      expect(find.text('Vender fiado (contas a receber, na versão 2.5)'), findsOneWidget);
+      expect(find.text('Fiado (precisa do cliente identificado)'), findsOneWidget);
       await _tecla(tester, LogicalKeyboardKey.escape);
 
       // Com venda em andamento a seta não sai.
@@ -358,5 +360,57 @@ void main() {
       expect(_texto(tester, 'ajudaDosLeitores'), contains('Pistola USB'));
       expect(_texto(tester, 'ajudaDosLeitores'), contains('aba Caixa'));
     });
+  });
+
+  group('o mouse não pode deixar o caixa sem teclado (computador)', () {
+    Future<void> comProdutoNaVenda(WidgetTester tester) async {
+      await _abrirPdv(tester, caixaAberto: true);
+      await _tecla(tester, LogicalKeyboardKey.escape);
+      await _tecla(tester, LogicalKeyboardKey.escape);
+      await _digitar(tester, 'entradaDoCaixa', '1');
+    }
+
+    Future<void> clicar(WidgetTester tester, Finder onde) async {
+      await tester.tap(onde, kind: PointerDeviceKind.mouse, warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> abrirPagamento(WidgetTester tester) async {
+      await _tecla(tester, LogicalKeyboardKey.f10);
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('clique fora na tela do caixa: as teclas de função continuam', (tester) async {
+      await comProdutoNaVenda(tester);
+      await clicar(tester, find.text('Caixa 1').first);
+      await _tecla(tester, LogicalKeyboardKey.f2);
+      expect(find.byType(BuscaDeProdutoDialogo), findsOneWidget);
+      await _tecla(tester, LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(seconds: 1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('clique fora do campo no pagamento: letra, Enter e Esc continuam', (tester) async {
+      await comProdutoNaVenda(tester);
+      await abrirPagamento(tester);
+      await clicar(tester, find.byKey(const Key('totalDoPagamento')));
+      await _tecla(tester, LogicalKeyboardKey.keyP);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('forma-Pix'))).selected, isTrue);
+      await clicar(tester, find.byKey(const Key('totalDoPagamento')));
+      await _tecla(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(PagamentoDialogo), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('pagamento com o mouse: Enter ainda fecha a janela "Venda concluída"', (tester) async {
+      await comProdutoNaVenda(tester);
+      await abrirPagamento(tester);
+      await clicar(tester, find.byKey(const Key('forma-Pix')));
+      await clicar(tester, find.byKey(const Key('forma-Dinheiro')));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await clicar(tester, find.byKey(const Key('trocoDaVenda')));
+      expect(find.textContaining('concluída'), findsOneWidget);
+      await _tecla(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(PagamentoDialogo), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 }

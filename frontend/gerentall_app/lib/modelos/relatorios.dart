@@ -310,6 +310,7 @@ class MargemDoProduto {
     required this.margemLiquidaPercentual,
     this.precoMinimo,
     required this.situacao,
+    this.semCusto = false,
   });
 
   final String produtoId;
@@ -329,6 +330,9 @@ class MargemDoProduto {
 
   bool get temPrejuizo => situacao.startsWith('Prejuizo');
 
+  /// Sem preço de custo não dá para falar em lucro nem em margem.
+  final bool semCusto;
+
   factory MargemDoProduto.fromJson(Map<String, dynamic> j) => MargemDoProduto(
     produtoId: j['produtoId'] as String,
     codigo: j['codigo'] as int,
@@ -342,6 +346,7 @@ class MargemDoProduto {
     margemLiquidaPercentual: _n(j['margemLiquidaPercentual']),
     precoMinimo: (j['precoMinimo'] as num?)?.toDouble(),
     situacao: j['situacao'] as String? ?? 'Lucro',
+    semCusto: j['semCusto'] as bool? ?? false,
   );
 }
 

@@ -715,7 +715,8 @@ class _PdvTelaState extends State<PdvTela> {
       LogicalKeyboardKey.keyG when ctrl && widget.aoConfigurar != null => _configurar,
       LogicalKeyboardKey.escape when campoVazio && _conferencia => _alternarConferencia,
       LogicalKeyboardKey.keyE when ctrl => () => _avisar('A NFC-e ainda não é emitida pelo caixa (Ctrl+E chega numa próxima versão).', _Aviso.info),
-      LogicalKeyboardKey.keyK when ctrl => () => _avisar('Venda fiado (Ctrl+K) chega na versão 2.5.', _Aviso.info),
+      LogicalKeyboardKey.keyK when ctrl => () => _avisar(
+          'Para vender no fiado: identifique o cliente (F3), abra o pagamento (F10) e aperte F.', _Aviso.info),
       LogicalKeyboardKey.keyP when ctrl => () => _avisar('Leitura da balança (Ctrl+P) chega numa próxima versão.', _Aviso.info),
       // Esc volta: apaga o que foi digitado (nunca sai do caixa sem querer).
       LogicalKeyboardKey.escape when !campoVazio => _entrada.clear,
@@ -748,7 +749,8 @@ class _PdvTelaState extends State<PdvTela> {
         }
       },
       child: Scaffold(
-        body: Focus(
+        // Escopo: se o campo perder o foco, as teclas F continuam chegando aqui.
+        body: FocusScope(
           onKeyEvent: _tecla,
           child: Stack(
             children: [
@@ -959,6 +961,7 @@ class _PdvTelaState extends State<PdvTela> {
             ),
             // O campo fica sempre com o foco: o leitor manda o próximo código logo em seguida.
             onEditingComplete: () {},
+            onTapOutside: (_) {},
             onSubmitted: (_) => _aoConfirmarEntrada(),
           ),
           const SizedBox(height: 8),

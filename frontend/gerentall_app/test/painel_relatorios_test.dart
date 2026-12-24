@@ -77,6 +77,9 @@ class _ApiFalsa {
           {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'categoria': 'Grãos', 'precoCusto': 20.0,
            'precoVenda': 30.0, 'lucroBruto': 10.0, 'margemBrutaPercentual': 33.33, 'lucroLiquido': 5.5,
            'margemLiquidaPercentual': 18.33, 'precoMinimo': 23.53, 'situacao': 'Lucro'},
+          {'produtoId': 'p9', 'codigo': 9, 'nome': 'Sacola', 'categoria': null, 'precoCusto': 0.0, 'precoVenda': 0.5,
+           'lucroBruto': 0.5, 'margemBrutaPercentual': 100.0, 'lucroLiquido': 0.5, 'margemLiquidaPercentual': 100.0,
+           'precoMinimo': 0.0, 'situacao': 'Lucro', 'semCusto': true},
         ]),
       '/api/relatorios/alertas-de-margem' => _json([
           {'produtoId': 'p1', 'codigo': 1, 'nome': 'Arroz 5kg', 'custoAnterior': 20.0, 'custoAtual': 24.0,
@@ -263,6 +266,9 @@ void main() {
       expect(find.byKey(const Key('margem1')), findsOneWidget);
       expect(find.text('Custo subiu e o preço não acompanhou (1)'), findsOneWidget);
       expect(find.textContaining('a margem caiu de 18,3% para 5%'), findsOneWidget);
+      // Produto sem preço de custo não aparece com "100% de margem".
+      expect(find.text('Sem custo'), findsOneWidget);
+      expect(find.text('100%'), findsNothing);
 
       await tester.tap(find.byKey(const Key('soPrejuizo')));
       await tester.pumpAndSettle();

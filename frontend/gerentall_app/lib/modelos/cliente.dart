@@ -203,3 +203,9 @@ class ItemDevolvido {
     loteCodigo: j['loteCodigo'] as String?,
   );
 }
+
+/// Na lista o CPF aparece mascarado (LGPD: a tela fica à vista de quem passa); o número inteiro só no editar.
+/// O que já vier mascarado da API (perfil Operador) fica como está.
+String cpfNaLista(String cpf) =>
+    RegExp(r'^\d{3}\.\d{3}\.\d{3}-\d{2}$').hasMatch(cpf) ? '***.${cpf.substring(4, 11)}-**' : cpf;
+

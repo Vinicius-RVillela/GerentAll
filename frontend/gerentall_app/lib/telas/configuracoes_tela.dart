@@ -226,7 +226,8 @@ class _ConfiguracoesTelaState extends State<ConfiguracoesTela> {
                     false => 'Sem resposta',
                   },
                   cor: switch (_online) {
-                    true => Paleta.pessego,
+                    // Verde que se lê no cartão claro e no escuro (o pêssego sumia no claro).
+                    true => tema.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade800,
                     false => tema.colorScheme.error,
                     null => null,
                   },

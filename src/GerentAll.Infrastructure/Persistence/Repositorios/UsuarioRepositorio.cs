@@ -18,7 +18,7 @@ public class UsuarioRepositorio(AppDbContext db) : IUsuarioRepositorio
             return porEmail;
 
         // A coluna nome não é única: só aceita o nome se houver um usuário só.
-        var porNome = await db.Usuarios.Where(u => u.Nome == texto).Take(2).ToListAsync(ct);
+        var porNome = await db.Usuarios.Where(u => u.Nome == texto).OrderBy(u => u.Id).Take(2).ToListAsync(ct);
         return porNome.Count == 1 ? porNome[0] : null;
     }
 
