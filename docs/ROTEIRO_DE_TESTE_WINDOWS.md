@@ -54,6 +54,8 @@ Marque cada item. Se algo falhar, anote a mensagem exata e o passo.
 - [ ] Estorne um recebimento (com motivo): o saldo volta.
 - [ ] Receba em Pix **e** em dinheiro: nenhum dos dois dá erro (era o erro "An error occurred while processing your request" do pacote anterior).
 - [ ] (Opcional) Mude a data do computador para depois do vencimento: a conta aparece como vencida, a simulação mostra multa e juros, e Maria fica suspensa depois da tolerância.
+- [ ] Devolução em dinheiro: Clientes > Devoluções > Nova devolução, numa venda paga em dinheiro. A tela diz de qual caixa sai; depois de registrar, o fechamento do PDV (F12) mostra a sangria "Devolução da venda nº …" e o valor esperado já vem descontado.
+- [ ] Com o caixa fechado, a devolução em dinheiro é recusada; por Pix, passa.
 
 ## 5. Atualizar
 

@@ -80,6 +80,9 @@ Em todo o caixa: **Enter confirma (sim) e Esc volta (não)**.
 | Ctrl+G | Configuração (pede a senha de Gerente ou Admin; o operador continua logado) |
 | F12 | Fecha o caixa com a contagem da gaveta |
 
+**Devolução de cliente em dinheiro** é registrada na gestão (Clientes > Devoluções) e já sai do seu caixa como
+sangria, com o número da venda no motivo. Entregue o dinheiro, mas **não lance outra sangria**.
+
 ### Fechar o caixa
 
 F12, conte a gaveta e informe o valor. Se a diferença passar da tolerância, o

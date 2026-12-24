@@ -130,6 +130,7 @@ public class PermissoesApiTests : IDisposable
         })
             Assert.Equal(HttpStatusCode.Forbidden,
                 (await _operador.PostAsJsonAsync($"/api/estoque/{p.Id}/{rota}", dados)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _operador.GetAsync("/api/estoque/devolucoes/caixas")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _operador.PostAsJsonAsync("/api/estoque/devolucoes",
             new NovaDevolucaoRequest(Guid.NewGuid(), FormaDeRessarcimento.Dinheiro, "Cliente devolveu",
                 [new ItemDevolvidoRequest(p.Id, 1)]))).StatusCode);

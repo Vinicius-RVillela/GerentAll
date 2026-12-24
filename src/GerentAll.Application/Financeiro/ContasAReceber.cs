@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using GerentAll.Application.Comum;
 using GerentAll.Domain.Clientes;
 using GerentAll.Domain.Entities;
 using GerentAll.Domain.Financeiro;
@@ -70,6 +71,25 @@ public record ReceberRequest(decimal Valor, FormaDeRecebimento Forma, bool Dispe
 
 /// <summary>Um caixa com turno aberto: onde o fiado recebido em dinheiro pode entrar.</summary>
 public record CaixaAbertoDto(byte CaixaId, string Caixa, Guid SessaoId);
+
+/// <summary>Em qual caixa aberto o dinheiro entra ou sai: o único; havendo vários, o que foi escolhido.</summary>
+public static class EscolhaDoCaixa
+{
+    public static CaixaAbertoDto Escolher(IReadOnlyList<CaixaAbertoDto> abertos, byte? caixaId, string semCaixaAberto,
+        string pergunta)
+    {
+        if (abertos.Count == 0)
+            throw new ConflitoException(semCaixaAberto);
+        if (caixaId is { } pedido)
+            return abertos.FirstOrDefault(a => a.CaixaId == pedido)
+                ?? throw new ConflitoException("O caixa escolhido não está aberto.");
+        if (abertos.Count == 1)
+            return abertos[0];
+        throw new ArgumentException(
+            $"Há {abertos.Count} caixas abertos ({string.Join(", ", abertos.Select(a => a.Caixa))}): {pergunta}.",
+            "caixaId");
+    }
+}
 
 public record EstornarRecebimentoRequest(string Motivo);
 

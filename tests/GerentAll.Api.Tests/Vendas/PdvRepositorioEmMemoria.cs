@@ -103,6 +103,7 @@ public class PdvRepositorioEmMemoria(EstoqueRepositorioEmMemoria estoque) : IPdv
             estoque.Adicionar(saida);
     }
 
+    public Task TravarSessaoAsync(Guid sessaoId, CancellationToken ct) => Task.CompletedTask;
     public Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
         Func<Task<T>> acao, CancellationToken ct, Guid? clienteId = null) => acao();
 

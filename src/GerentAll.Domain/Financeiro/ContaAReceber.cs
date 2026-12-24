@@ -206,15 +206,21 @@ public class ContaAReceber
         Situacao = SituacaoDaContaAReceber.Cancelada;
     }
 
+    /// <summary>Quanto de uma devolução ficaria na dívida (sem mexer em nada).</summary>
+    public decimal QuantoAbateria(decimal valorDevolvido)
+    {
+        if (valorDevolvido < 0)
+            throw new ArgumentException("O valor devolvido não pode ser negativo.", nameof(valorDevolvido));
+        return Math.Min(Arredondar.Centavos(valorDevolvido), Saldo);
+    }
+
     /// <summary>
     /// RN-3.16: a devolução abate primeiro o que ainda se deve. Devolve quanto abateu: só o que passar
     /// disso volta para o cliente (dinheiro, Pix, troca ou vale).
     /// </summary>
     public decimal AbaterDevolucao(decimal valorDevolvido)
     {
-        if (valorDevolvido < 0)
-            throw new ArgumentException("O valor devolvido não pode ser negativo.", nameof(valorDevolvido));
-        var abate = Math.Min(Arredondar.Centavos(valorDevolvido), Saldo);
+        var abate = QuantoAbateria(valorDevolvido);
         if (abate <= 0)
             return 0m;
         ValorDevolvido += abate;

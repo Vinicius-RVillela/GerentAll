@@ -414,6 +414,7 @@ class ApiCliente {
     required FormaDeRessarcimento ressarcimento,
     required String motivo,
     required List<({String produtoId, double quantidade, String? loteId})> itens,
+    int? caixaId,
   }) async =>
       DevolucaoFeita.fromJson(await _enviar('POST', '/api/estoque/devolucoes', corpo: {
         'vendaId': vendaId,
@@ -422,7 +423,14 @@ class ApiCliente {
         'itens': [
           for (final i in itens) {'produtoId': i.produtoId, 'quantidade': i.quantidade, 'loteId': i.loteId},
         ],
+        'caixaId': ?caixaId,
       }) as Map<String, dynamic>);
+
+  /// Os caixas abertos, para a devolução em dinheiro dizer de qual sai.
+  Future<List<CaixaAberto>> caixasAbertosDaDevolucao() async {
+    final lista = await _enviar('GET', '/api/estoque/devolucoes/caixas') as List<dynamic>;
+    return lista.map((c) => CaixaAberto.fromJson(c as Map<String, dynamic>)).toList();
+  }
 
   /// Devoluções feitas entre os dias [de] e [ate] (inclusive), da mais nova para a mais velha.
   Future<List<DevolucaoFeita>> listarDevolucoesDeClientes(DateTime de, DateTime ate) async {

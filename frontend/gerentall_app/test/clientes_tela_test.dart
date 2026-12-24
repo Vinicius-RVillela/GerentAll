@@ -61,6 +61,8 @@ class _ApiFalsa {
   bool releituraFalha = false;
   /// O que a venda 1532 ainda deve no fiado.
   double fiado = 0;
+  /// Os caixas com turno aberto agora.
+  List<String> caixasAbertos = ['Caixa 1'];
 
   late final cliente = MockClient((req) async {
     final corpo = req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>;
@@ -96,6 +98,11 @@ class _ApiFalsa {
         ],
       });
     }
+    if (p == '/api/estoque/devolucoes/caixas') {
+      return _json([
+        for (final (i, nome) in caixasAbertos.indexed) {'caixaId': i + 1, 'caixa': nome, 'sessaoId': 's${i + 1}'},
+      ]);
+    }
     if (p == '/api/estoque/devolucoes' && req.method == 'GET') return _json(devolucoes);
     if (p == '/api/estoque/devolucoes' && req.method == 'POST') {
       if (respostaDaDevolucao case final r?) return r;
@@ -105,9 +112,11 @@ class _ApiFalsa {
       }
       final abatido = fiado < 11.98 ? fiado : 11.98;
       fiado -= abatido;
+      final emDinheiro = corpo['ressarcimento'] == 'Dinheiro' && abatido < 11.98;
       final feita = {
         ..._devolucaoFeita(devolucoes.length + 1, 11.98, corpo['ressarcimento'] as String),
         'abatidoNoFiado': abatido,
+        if (emDinheiro) 'saiuDoCaixa': caixasAbertos[((corpo['caixaId'] as int?) ?? 1) - 1],
       };
       devolucoes.insert(0, feita);
       return _json(feita);
@@ -357,6 +366,91 @@ void main() {
       expect(find.byKey(const Key('devolucao-1')), findsOneWidget);
       expect(find.textContaining('Pix · por Villela'), findsOneWidget);
       expect(_texto(tester, 'totalDevolucoes'), '1 devolução · R\$ 11,98 devolvidos');
+    });
+
+    Future<void> preencher(WidgetTester tester) async {
+      await buscar(tester, '1532');
+      await tester.enterText(find.byKey(const Key('qtdDevolucao-3')), '2');
+      await tester.enterText(find.byKey(const Key('motivoDevolucao')), 'Cliente desistiu');
+      await tester.ensureVisible(find.byKey(const Key('ressarcimento-Dinheiro')));
+      await tester.tap(find.byKey(const Key('ressarcimento-Dinheiro')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> registrar(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('confirmarDevolucao')));
+      await tester.tap(find.byKey(const Key('confirmarDevolucao')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('em dinheiro: diz de qual caixa sai e que já fica no fechamento', (tester) async {
+      final api = await abrirDevolucao(tester);
+      await preencher(tester);
+
+      expect(_texto(tester, 'caixaDaDevolucao'), contains('O dinheiro sai do Caixa 1'));
+      await registrar(tester);
+
+      expect(api.posts.single.corpo!['caixaId'], 1);
+      expect(_texto(tester, 'avisoDevolucao'), endsWith('O dinheiro saiu do Caixa 1 e já está no fechamento.'));
+    });
+
+    testWidgets('em dinheiro com dois caixas abertos: pede para escolher e manda o escolhido', (tester) async {
+      final api = await abrirDevolucao(tester);
+      api.caixasAbertos = ['Caixa 1', 'Caixa 2'];
+      await preencher(tester);
+
+      await registrar(tester);
+      expect(_texto(tester, 'erroDevolucao'), 'Escolha de qual caixa sai o dinheiro.');
+      expect(api.posts, isEmpty);
+
+      await tester.ensureVisible(find.byKey(const Key('escolhaDoCaixaDaDevolucao')));
+      await tester.tap(find.byKey(const Key('escolhaDoCaixaDaDevolucao')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Caixa 2').last);
+      await tester.pumpAndSettle();
+      await registrar(tester);
+
+      expect(api.posts.single.corpo!['caixaId'], 2);
+      expect(_texto(tester, 'avisoDevolucao'), contains('saiu do Caixa 2'));
+    });
+
+    testWidgets('em dinheiro sem caixa aberto: avisa antes de registrar', (tester) async {
+      final api = await abrirDevolucao(tester);
+      api.caixasAbertos = [];
+      await preencher(tester);
+
+      expect(_texto(tester, 'semCaixaParaDevolver'), contains('Abra o caixa no PDV'));
+      await tester.tap(find.byKey(const Key('ressarcimento-Pix')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('semCaixaParaDevolver')), findsNothing);
+    });
+
+    testWidgets('o caixa mostrado fechou: recusa e mostra o que está aberto agora', (tester) async {
+      final api = await abrirDevolucao(tester);
+      await preencher(tester);
+      api.respostaDaDevolucao = _json({'detail': 'O caixa escolhido não está aberto.'}, status: 409);
+      api.caixasAbertos = ['Caixa 2'];
+
+      await registrar(tester);
+
+      expect(_texto(tester, 'erroDevolucao'), 'Nada foi devolvido: O caixa escolhido não está aberto.');
+      expect(_texto(tester, 'caixaDaDevolucao'), contains('O dinheiro sai do Caixa 2'));
+    });
+
+    testWidgets('em tela baixa, com fiado, dois caixas e erro, o botão continua à vista', (tester) async {
+      final api = await abrirDevolucao(tester);
+      api.fiado = 8;
+      api.caixasAbertos = ['Caixa 1', 'Caixa 2'];
+      tester.view.physicalSize = const Size(1366, 700);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpAndSettle();
+      await preencher(tester);
+      await tester.tap(find.byKey(const Key('confirmarDevolucao')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('escolhaDoCaixaDaDevolucao')), findsOneWidget);
+      expect(find.byKey(const Key('erroDevolucao')), findsOneWidget);
+      expect(tester.getRect(find.byKey(const Key('confirmarDevolucao'))).bottom, lessThanOrEqualTo(700));
     });
 
     testWidgets('venda no fiado: mostra quanto abate a dívida e quanto entregar ao cliente', (tester) async {

@@ -280,6 +280,9 @@ public interface IPdvRepositorio
 
     void Adicionar(RelatorioDeFechamento fotografia);
 
+    /// <summary>Trava só a linha do turno, na transação já aberta (a devolução em dinheiro a usa).</summary>
+    Task TravarSessaoAsync(Guid sessaoId, CancellationToken ct);
+
     /// <summary>
     /// Roda a ação numa transação com a linha do turno e as dos produtos
     /// travadas (sempre na mesma ordem, para duas vendas não travarem uma à
@@ -299,6 +302,15 @@ public static class Pdv
         decimal totalSuprimentos = 0m) =>
         sessao.ValorAbertura + resumo.LiquidoPorForma.GetValueOrDefault(FormaDePagamento.Dinheiro)
         + resumo.RecebimentosEmDinheiro + totalSuprimentos - totalSangrias;
+
+    /// <summary>O dinheiro que deve estar na gaveta deste turno agora.</summary>
+    public static async Task<decimal> DinheiroNaGavetaAsync(IPdvRepositorio pdv, SessaoDeCaixa sessao, CancellationToken ct)
+    {
+        var resumo = await pdv.ResumoAsync(sessao.Id, ct);
+        var totalSangrias = await pdv.TotalSangriasAsync(sessao.Id, ct);
+        var totalSuprimentos = await pdv.TotalSuprimentosAsync(sessao.Id, ct);
+        return DinheiroDisponivel(sessao, resumo, totalSangrias, totalSuprimentos);
+    }
 
     /// <summary>
     /// A linha do relatório do turno a partir da venda gravada (com os itens).

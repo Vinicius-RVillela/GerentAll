@@ -156,6 +156,7 @@ class DevolucaoFeita {
     required this.ocorridaEm,
     required this.itens,
     this.abatidoNoFiado = 0,
+    this.saiuDoCaixa,
   });
 
   final String id;
@@ -171,6 +172,9 @@ class DevolucaoFeita {
   /// A parte do [valor] que abateu o fiado da venda.
   final double abatidoNoFiado;
 
+  /// O caixa de onde o dinheiro saiu (só na resposta de quem acabou de registrar).
+  final String? saiuDoCaixa;
+
   /// O que voltou de fato para o cliente.
   double get reembolsado => ((valor - abatidoNoFiado) * 100).round() / 100;
 
@@ -185,6 +189,7 @@ class DevolucaoFeita {
     ocorridaEm: DateTime.parse(j['ocorridaEm'] as String).toLocal(),
     itens: [for (final i in j['itens'] as List<dynamic>) ItemDevolvido.fromJson(i as Map<String, dynamic>)],
     abatidoNoFiado: (j['abatidoNoFiado'] as num? ?? 0).toDouble(),
+    saiuDoCaixa: j['saiuDoCaixa'] as String?,
   );
 }
 

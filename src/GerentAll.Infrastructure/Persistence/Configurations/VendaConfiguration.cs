@@ -74,6 +74,9 @@ public class SangriaDeCaixaConfiguration : IEntityTypeConfiguration<SangriaDeCai
         builder.Property(s => s.Motivo).HasColumnName("motivo").HasMaxLength(SangriaDeCaixa.TamanhoMaximoDoMotivo);
         builder.Property(s => s.OcorridaEm).HasColumnName("ocorrida_em").HasConversion(Datas.Utc);
         builder.Property(s => s.ChaveDeIdempotencia).HasColumnName("chave_idempotencia");
+        builder.Property(s => s.DevolucaoDeClienteId).HasColumnName("devolucao_cliente_id");
+        // A relação faz o EF gravar a devolução antes da sangria que aponta para ela.
+        builder.HasOne<GerentAll.Domain.Estoque.DevolucaoDeCliente>().WithMany().HasForeignKey(s => s.DevolucaoDeClienteId);
     }
 }
 

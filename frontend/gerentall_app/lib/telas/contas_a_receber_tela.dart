@@ -602,6 +602,15 @@ class _LancarContaAReceberState extends State<_LancarContaAReceber> {
             decoration: const InputDecoration(labelText: 'Valor', prefixText: 'R\$ '),
           ),
           TextField(controller: _dias, decoration: const InputDecoration(labelText: 'Vence em quantos dias')),
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text(
+              'Fica registrada no sistema, mas não conta como venda no resultado. '
+              'Venda de hoje se passa no PDV, no fiado.',
+              key: Key('avisoForaDoResultado'),
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
           if (_aviso != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

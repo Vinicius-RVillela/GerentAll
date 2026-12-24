@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api_cliente.dart';
+import '../modelos/caixa.dart';
 import '../modelos/cliente.dart';
 import '../modelos/estoque.dart';
 import '../modelos/fiscal.dart';
@@ -36,6 +37,9 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
   final _quantidades = <String, TextEditingController>{};
   VendaParaDevolucao? _venda;
   FormaDeRessarcimento? _ressarcimento;
+  // Só carregados quando o ressarcimento é em dinheiro. Null: ainda não se sabe.
+  List<CaixaAberto>? _caixas;
+  int? _caixaEscolhido;
   bool _buscando = false;
   bool _salvando = false;
   bool _registrou = false;
@@ -48,6 +52,37 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _carregarCaixas() async {
+    List<CaixaAberto>? abertos;
+    try {
+      abertos = await widget.api.caixasAbertosDaDevolucao();
+    } on ApiException {
+      // Sem a lista, o servidor ainda confere o caixa ao registrar.
+      abertos = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _caixas = abertos;
+      if (!(abertos ?? const []).any((c) => c.caixaId == _caixaEscolhido)) _caixaEscolhido = null;
+    });
+  }
+
+  void _escolherRessarcimento(FormaDeRessarcimento forma) {
+    setState(() => _ressarcimento = forma);
+    if (forma == FormaDeRessarcimento.dinheiro) _carregarCaixas();
+  }
+
+  /// O que sai da gaveta agora: só o dinheiro que passa do que abate o fiado.
+  bool get _saiDaGaveta =>
+      _ressarcimento == FormaDeRessarcimento.dinheiro && _valorDigitado - _abatimentoDigitado > 0.004;
+
+  /// Vai o caixa que a tela mostrou: se ele fechar e outro abrir no meio, o servidor recusa em vez de trocar de gaveta.
+  int? get _caixaDaSaida {
+    final abertos = _caixas;
+    if (!_saiDaGaveta || abertos == null) return null;
+    return abertos.length == 1 ? abertos.single.caixaId : _caixaEscolhido;
   }
 
   Future<void> _buscar() async {
@@ -144,6 +179,9 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
     }
     if (itens.isEmpty) return (itens: [], erro: 'Digite quanto voltou de pelo menos um produto.');
     if (_ressarcimento == null) return (itens: [], erro: 'Escolha como o cliente foi ressarcido.');
+    if (_saiDaGaveta && (_caixas?.length ?? 0) > 1 && _caixaEscolhido == null) {
+      return (itens: [], erro: 'Escolha de qual caixa sai o dinheiro.');
+    }
     if (_motivo.text.trim().isEmpty) return (itens: [], erro: 'Escreva o motivo da devolução.');
     return (itens: itens, erro: null);
   }
@@ -170,6 +208,7 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
         itens: [
           for (final (item, qtd) in conferido.itens) (produtoId: item.produtoId, quantidade: qtd, loteId: item.loteId),
         ],
+        caixaId: _caixaDaSaida,
       );
     } on ApiException catch (e) {
       // Nada foi gravado: o que está digitado continua na tela para corrigir.
@@ -178,6 +217,8 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
           _salvando = false;
           _erro = 'Nada foi devolvido: ${e.mensagem}';
         });
+        // Um caixa pode ter fechado ou aberto enquanto se digitava.
+        if (_ressarcimento == FormaDeRessarcimento.dinheiro) _carregarCaixas();
       }
       return;
     }
@@ -190,7 +231,10 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
         ? '${dinheiro(feita.valor)} em $forma'
         : '${dinheiro(feita.abatidoNoFiado)} abatidos do fiado; '
               '${feita.reembolsado > 0 ? 'entregue ${dinheiro(feita.reembolsado)} em $forma' : 'nada a entregar ao cliente'}';
-    final aviso = 'Devolução nº ${feita.numero} registrada: $dinheiroDeVolta. Voltou para o estoque: $produtos.';
+    final daGaveta = feita.saiuDoCaixa == null
+        ? ''
+        : ' O dinheiro saiu do ${feita.saiuDoCaixa} e já está no fechamento.';
+    final aviso = 'Devolução nº ${feita.numero} registrada: $dinheiroDeVolta. Voltou para o estoque: $produtos.$daGaveta';
 
     // Relê a venda: o quanto ainda pode voltar de cada produto mudou.
     VendaParaDevolucao? atualizada;
@@ -212,6 +256,8 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
     setState(() {
       _salvando = false;
       _ressarcimento = null;
+      _caixas = null;
+      _caixaEscolhido = null;
       _aviso = aviso;
       _erro = semReleitura == null
           ? null
@@ -296,57 +342,79 @@ class _DevolucaoDeClienteState extends State<DevolucaoDeCliente> {
                       key: const Key('avisoVendaSemDevolucao'),
                       style: TextStyle(color: tema.colorScheme.error, fontWeight: FontWeight.w700),
                     )
-                  else ...[
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        key: const Key('devolverTudo'),
-                        onPressed: _salvando ? null : _devolverTudo,
-                        child: const Text('Devolver tudo o que pode voltar'),
-                      ),
-                    ),
+                  else
+                    // O miolo rola; o erro e o botão de registrar ficam sempre à vista, mesmo em tela baixa.
                     Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.only(right: 10),
-                        itemCount: venda.itens.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (_, i) => _Linha(
-                          item: venda.itens[i],
-                          controller: _quantidades[venda.itens[i].produtoId]!,
-                          habilitado: !_salvando,
-                          aoMudar: () => setState(() {}),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            key: const Key('devolverTudo'),
+                            onPressed: _salvando ? null : _devolverTudo,
+                            child: const Text('Devolver tudo o que pode voltar'),
+                          ),
+                        ),
+                        ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(right: 10),
+                          itemCount: venda.itens.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (_, i) => _Linha(
+                            item: venda.itens[i],
+                            controller: _quantidades[venda.itens[i].produtoId]!,
+                            habilitado: !_salvando,
+                            aoMudar: () => setState(() {}),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: _Ressarcimento(
+                            escolhida: _ressarcimento,
+                            valor: ((_valorDigitado - _abatimentoDigitado) * 100).round() / 100,
+                            fiadoEmAberto: venda.fiadoEmAberto,
+                            abatimento: _abatimentoDigitado,
+                            habilitado: !_salvando,
+                            aoEscolher: _escolherRessarcimento,
+                          ),
+                        ),
+                        if (_saiDaGaveta && _caixas != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, right: 10),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: _DeQualCaixa(
+                                caixas: _caixas!,
+                                escolhido: _caixaEscolhido,
+                                habilitado: !_salvando,
+                                aoEscolher: (c) => setState(() => _caixaEscolhido = c),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: TextField(
+                            key: const Key('motivoDevolucao'),
+                            controller: _motivo,
+                            enabled: !_salvando,
+                            maxLength: 200,
+                            decoration: const InputDecoration(
+                              labelText: 'Motivo',
+                              hintText: 'Ex.: produto com defeito, cliente desistiu',
+                              helperText: 'Voltou estragado? Depois de devolver, lance uma avaria no produto.',
+                            ),
+                          ),
+                        ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: _Ressarcimento(
-                        escolhida: _ressarcimento,
-                        valor: ((_valorDigitado - _abatimentoDigitado) * 100).round() / 100,
-                        fiadoEmAberto: venda.fiadoEmAberto,
-                        abatimento: _abatimentoDigitado,
-                        habilitado: !_salvando,
-                        aoEscolher: (f) => setState(() => _ressarcimento = f),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: TextField(
-                        key: const Key('motivoDevolucao'),
-                        controller: _motivo,
-                        enabled: !_salvando,
-                        maxLength: 200,
-                        decoration: const InputDecoration(
-                          labelText: 'Motivo',
-                          hintText: 'Ex.: produto com defeito, cliente desistiu',
-                          helperText: 'Voltou estragado? Depois de devolver, lance uma avaria no produto.',
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
                 if (_erro != null || _aviso != null)
                   Padding(
@@ -484,6 +552,48 @@ class _Ressarcimento extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// De qual gaveta sai o dinheiro. A devolução já fica registrada no caixa: não se lança sangria à parte.
+class _DeQualCaixa extends StatelessWidget {
+  const _DeQualCaixa({required this.caixas, required this.escolhido, required this.habilitado, required this.aoEscolher});
+
+  final List<CaixaAberto> caixas;
+  final int? escolhido;
+  final bool habilitado;
+  final ValueChanged<int?> aoEscolher;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = CoresGerentAll.of(context);
+    if (caixas.isEmpty) {
+      return Text(
+        'Nenhum caixa aberto. Abra o caixa no PDV para devolver em dinheiro, ou escolha Pix.',
+        key: const Key('semCaixaParaDevolver'),
+        style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700),
+      );
+    }
+    if (caixas.length == 1) {
+      return Text(
+        'O dinheiro sai do ${caixas.single.caixa} e entra no fechamento. Não lance sangria à parte.',
+        key: const Key('caixaDaDevolucao'),
+        style: TextStyle(color: cores.textoSuave),
+      );
+    }
+    return SizedBox(
+      width: 320,
+      child: DropdownButtonFormField<int>(
+        key: const Key('escolhaDoCaixaDaDevolucao'),
+        initialValue: escolhido,
+        decoration: const InputDecoration(
+          labelText: 'De qual caixa sai o dinheiro',
+          helperText: 'Não lance sangria à parte.',
+        ),
+        items: [for (final c in caixas) DropdownMenuItem(value: c.caixaId, child: Text(c.caixa))],
+        onChanged: habilitado ? aoEscolher : null,
+      ),
     );
   }
 }

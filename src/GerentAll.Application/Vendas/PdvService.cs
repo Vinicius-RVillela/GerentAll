@@ -98,7 +98,7 @@ public class PdvService(
             if (dados.ChaveDeIdempotencia is { } chave && await SangriaJaGravadaAsync(chave, dados, usuarioId, ct) is { } jaFeita)
                 return jaFeita;
 
-            var disponivel = await DinheiroNaGavetaAsync(atual, ct);
+            var disponivel = await Pdv.DinheiroNaGavetaAsync(pdv, atual, ct);
 
             var sangria = new SangriaDeCaixa(atual, dados.Valor, dados.Motivo, disponivel, usuarioId, Agora());
             if (dados.ChaveDeIdempotencia is { } nova)
@@ -570,15 +570,6 @@ public class PdvService(
         return new SessaoDeCaixaDto(sessao.Id, caixa, sessao.AbertaEm, sessao.ValorAbertura, resumo.Vendas,
             resumo.Total, totalSangrias, Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias, totalSuprimentos),
             totalSuprimentos);
-    }
-
-    /// <summary>O dinheiro que deve estar na gaveta agora (abertura + dinheiro das vendas + suprimentos - sangrias).</summary>
-    private async Task<decimal> DinheiroNaGavetaAsync(SessaoDeCaixa sessao, CancellationToken ct)
-    {
-        var resumo = await pdv.ResumoAsync(sessao.Id, ct);
-        var totalSangrias = await pdv.TotalSangriasAsync(sessao.Id, ct);
-        var totalSuprimentos = await pdv.TotalSuprimentosAsync(sessao.Id, ct);
-        return Pdv.DinheiroDisponivel(sessao, resumo, totalSangrias, totalSuprimentos);
     }
 
     private static ProdutoDoPdvDto Dto(Produto p, decimal saldo) =>

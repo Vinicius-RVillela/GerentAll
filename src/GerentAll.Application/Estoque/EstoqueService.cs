@@ -1,10 +1,13 @@
+using System.Globalization;
 using GerentAll.Application.Comum;
 using GerentAll.Application.Financeiro;
 using GerentAll.Application.Lojas;
 using GerentAll.Application.Produtos;
+using GerentAll.Application.Vendas;
 using GerentAll.Domain.Entities;
 using GerentAll.Domain.Estoque;
 using GerentAll.Domain.Precos;
+using GerentAll.Domain.Vendas;
 
 namespace GerentAll.Application.Estoque;
 
@@ -19,6 +22,7 @@ public class EstoqueService(
     ILojaRepositorio lojas,
     IInventarioRepositorio inventarios,
     IContaAReceberRepositorio contas,
+    IPdvRepositorio pdv,
     TimeProvider relogio)
 {
     public const int LimiteDoExtrato = 300;
@@ -150,10 +154,13 @@ public class EstoqueService(
         return venda with { FiadoEmAberto = (await contas.DaVendaAsync(venda.Id, ct))?.Saldo ?? 0m };
     }
 
+    /// <summary>Os caixas abertos, para a devolução em dinheiro dizer de qual deles o dinheiro sai.</summary>
+    public Task<List<CaixaAbertoDto>> CaixasAbertosAsync(CancellationToken ct) => contas.SessoesAbertasAsync(ct);
+
     /// <summary>
     /// Devolução de cliente: cada produto volta ao estoque (no lote de onde saiu) e
     /// o valor ressarcido é o que o cliente pagou por aquela quantidade. Tudo numa
-    /// transação, com a venda travada.
+    /// transação, com a venda travada; o que volta em dinheiro sai da gaveta de um caixa aberto.
     /// </summary>
     public async Task<DevolucaoDeClienteDto> DevolverAsync(NovaDevolucaoRequest dados, Guid usuarioId, CancellationToken ct)
     {
@@ -165,6 +172,7 @@ public class EstoqueService(
         foreach (var item in dados.Itens)
             produtosDaDevolucao.Add((await Carregar(item.ProdutoId, ct), item));
 
+        string? saiuDoCaixa = null;
         var vendaNumero = await estoque.ComVendaTravadaAsync(dados.VendaId, async () =>
         {
             // Antes de qualquer leitura: daqui até gravar, ninguém recebe nem estorna nesta conta.
@@ -183,9 +191,22 @@ public class EstoqueService(
                 devolucao.Devolver(produto, item.Quantidade, valor, lote);
             }
 
+            // O que volta em dinheiro sai da gaveta. Tudo que pode recusar vem antes de mexer em qualquer coisa.
+            var emDinheiro = dados.Ressarcimento == FormaDeRessarcimento.Dinheiro
+                ? devolucao.Valor - (conta?.QuantoAbateria(devolucao.Valor) ?? 0m)
+                : 0m;
+            SangriaDeCaixa? saida = null;
+            if (emDinheiro > 0)
+                (saida, saiuDoCaixa) = await SaidaDaGavetaAsync(emDinheiro, numero, dados.CaixaId, usuarioId, ct);
+
             // RN-3.16: primeiro abate o que o cliente ainda deve desta venda; só o resto volta para ele.
             devolucao.AbaterDoFiado(conta);
             estoque.Adicionar(devolucao);
+            if (saida is not null)
+            {
+                saida.LigarADevolucao(devolucao.Id);
+                pdv.Adicionar(saida);
+            }
             await estoque.SalvarAsync(ct);
             return numero;
         }, ct);
@@ -195,7 +216,31 @@ public class EstoqueService(
             null, devolucao.OcorridaEm,
             [.. produtosDaDevolucao.Select(p => new ItemDevolvidoDto(p.Produto.Codigo, p.Produto.Nome, p.Produto.Unidade,
                 p.Item.Quantidade, devolucao.Itens.First(m => m.ProdutoId == p.Produto.Id).Lote?.Codigo))],
-            devolucao.AbatidoNoFiado);
+            devolucao.AbatidoNoFiado, saiuDoCaixa);
+    }
+
+    // O dinheiro que volta para o cliente vira uma sangria do caixa: o fechamento, o relatório dos operadores e o
+    // PDV já a descontam. Roda dentro da transação da devolução.
+    private async Task<(SangriaDeCaixa Saida, string Caixa)> SaidaDaGavetaAsync(decimal valor, long vendaNumero,
+        byte? caixaId, Guid usuarioId, CancellationToken ct)
+    {
+        var escolhido = EscolhaDoCaixa.Escolher(await contas.SessoesAbertasAsync(ct), caixaId,
+            "Abra o caixa para devolver em dinheiro: o que sai da gaveta precisa ficar registrado.",
+            "diga de qual o dinheiro saiu");
+        // O turno é travado depois da venda e da conta (a mesma ordem do recebimento de fiado): vender ou fechar o
+        // caixa agora espera a devolução terminar.
+        await pdv.TravarSessaoAsync(escolhido.SessaoId, ct);
+        var sessao = await pdv.SessaoAbertaAsync(escolhido.CaixaId, ct);
+        if (sessao is null || sessao.Id != escolhido.SessaoId)
+            throw new ConflitoException($"O {escolhido.Caixa} foi fechado. Confira e tente de novo.");
+
+        var disponivel = await Pdv.DinheiroNaGavetaAsync(pdv, sessao, ct);
+        if (valor > disponivel)
+            throw new ConflitoException(string.Create(CultureInfo.GetCultureInfo("pt-BR"),
+                $"Só há R$ {Math.Max(disponivel, 0m):N2} em dinheiro no {escolhido.Caixa} e a devolução é de R$ {valor:N2}. Faça um suprimento no caixa ou ressarça por Pix."));
+
+        return (new SangriaDeCaixa(sessao, valor, $"Devolução da venda nº {vendaNumero}", disponivel, usuarioId, Agora()),
+            escolhido.Caixa);
     }
 
     /// <summary>As devoluções de cliente entre os dois dias (no horário da loja), da mais nova para a mais antiga.</summary>

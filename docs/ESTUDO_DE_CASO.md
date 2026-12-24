@@ -288,11 +288,13 @@ O valor esperado na gaveta é sempre:
 
 ```
 dinheiro esperado = abertura + vendas em dinheiro (já sem o troco)
-                    + suprimentos − sangrias
+                    + fiado recebido em dinheiro + suprimentos − sangrias
 ```
 
 - **Sangria** (Ctrl+S): retirada de dinheiro, com valor e motivo. É recusada
   se passar do que há na gaveta.
+- A **devolução de cliente em dinheiro** (feita na gestão) entra como sangria
+  ligada à devolução: não se lança outra.
 - **Suprimento** (Ctrl+U): reforço de troco, com valor e motivo; só com o
   caixa aberto.
 - Sangrias e suprimentos são **imutáveis**: triggers recusam `UPDATE` e `DELETE`.

@@ -230,6 +230,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('lancarContaAReceber')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('avisoForaDoResultado')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('codigoDoClienteConta')), 'K7QM');
     await tester.enterText(find.byKey(const Key('descricaoDaContaAReceber')), 'Entrega a prazo');
     await tester.enterText(find.byKey(const Key('valorDaContaAReceber')), '100');

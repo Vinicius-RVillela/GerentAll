@@ -140,21 +140,9 @@ public class ContaAReceberService(
     /// <summary>Os caixas com turno aberto, para escolher em qual deles o dinheiro entrou.</summary>
     public Task<List<CaixaAbertoDto>> CaixasAbertosAsync(CancellationToken ct) => contas.SessoesAbertasAsync(ct);
 
-    /// <summary>Um caixa aberto: o dele; vários: o pedido (sem pedido, o operador precisa dizer qual).</summary>
-    private async Task<Guid> SessaoDoDinheiroAsync(byte? caixaId, CancellationToken ct)
-    {
-        var abertos = await contas.SessoesAbertasAsync(ct);
-        if (abertos.Count == 0)
-            throw new ConflitoException("Abra o caixa para receber em dinheiro.");
-        if (caixaId is { } pedido)
-            return abertos.FirstOrDefault(a => a.CaixaId == pedido)?.SessaoId
-                ?? throw new ConflitoException("O caixa escolhido não está aberto.");
-        if (abertos.Count == 1)
-            return abertos[0].SessaoId;
-        throw new ArgumentException(
-            $"Há {abertos.Count} caixas abertos ({string.Join(", ", abertos.Select(a => a.Caixa))}): diga em qual o dinheiro entrou.",
-            "caixaId");
-    }
+    private async Task<Guid> SessaoDoDinheiroAsync(byte? caixaId, CancellationToken ct) =>
+        EscolhaDoCaixa.Escolher(await contas.SessoesAbertasAsync(ct), caixaId,
+            "Abra o caixa para receber em dinheiro.", "diga em qual o dinheiro entrou").SessaoId;
 
     public async Task<ContaAReceberDto> EstornarAsync(Guid id, Guid recebimentoId, EstornarRecebimentoRequest dados,
         Guid gerenteId, CancellationToken ct)

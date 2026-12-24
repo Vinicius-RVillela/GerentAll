@@ -624,8 +624,10 @@ CREATE TABLE sangria_caixa (
     motivo           VARCHAR(200)  NOT NULL,
     ocorrida_em      DATETIME(3)   NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
     chave_idempotencia UUID        NULL COMMENT 'Gerada no PDV: reenviar a sangria não duplica',
+    devolucao_cliente_id UUID      NULL COMMENT 'A devolução de cliente que este dinheiro pagou',
     PRIMARY KEY (id),
     UNIQUE KEY uq_sangria_chave (chave_idempotencia),
+    UNIQUE KEY uq_sangria_devolucao (devolucao_cliente_id),
     KEY ix_sangria_sessao_data (sessao_caixa_id, ocorrida_em),
     CONSTRAINT fk_sangria_sessao  FOREIGN KEY (sessao_caixa_id) REFERENCES sessao_caixa (id),
     CONSTRAINT fk_sangria_usuario FOREIGN KEY (usuario_id)      REFERENCES usuario (id),
@@ -793,6 +795,10 @@ CREATE TABLE devolucao_cliente (
     CONSTRAINT ck_devolucao_cliente_abatido CHECK (abatido_no_fiado >= 0 AND abatido_no_fiado <= valor),
     CONSTRAINT ck_devolucao_cliente_motivo CHECK (CHAR_LENGTH(TRIM(motivo)) > 0)
 ) ENGINE=InnoDB;
+
+-- A devolução em dinheiro sai da gaveta como sangria (a tabela da sangria vem antes, por isso o ALTER).
+ALTER TABLE sangria_caixa
+    ADD CONSTRAINT fk_sangria_devolucao FOREIGN KEY (devolucao_cliente_id) REFERENCES devolucao_cliente (id);
 
 -- =====================================================================
 -- 6. ESTOQUE: o livro-razão (cada linha é uma entrada ou saída)
@@ -1415,6 +1421,7 @@ BEGIN
     DECLARE v_dinheiro_vendas DECIMAL(12,2);
     DECLARE v_total_sangrias DECIMAL(12,2);
     DECLARE v_total_suprimentos DECIMAL(12,2);
+    DECLARE v_fiado_em_dinheiro DECIMAL(12,2);
     DECLARE v_disponivel DECIMAL(12,2);
 
     SELECT fechada_em, valor_abertura INTO v_fechada_em, v_abertura
@@ -1441,7 +1448,11 @@ BEGIN
     FROM suprimento_caixa
     WHERE sessao_caixa_id = NEW.sessao_caixa_id;
 
-    SET v_disponivel = v_abertura + v_dinheiro_vendas + v_total_suprimentos - v_total_sangrias;
+    SELECT COALESCE(SUM(valor_principal + multa + juros - desconto), 0) INTO v_fiado_em_dinheiro
+    FROM recebimento
+    WHERE sessao_caixa_id = NEW.sessao_caixa_id AND forma = 'DINHEIRO' AND estornado_em IS NULL;
+
+    SET v_disponivel = v_abertura + v_dinheiro_vendas + v_fiado_em_dinheiro + v_total_suprimentos - v_total_sangrias;
 
     IF NEW.valor > v_disponivel THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Não há dinheiro suficiente na gaveta para esta sangria.';
@@ -1944,13 +1955,14 @@ SELECT s.id AS sessao_caixa_id,
        s.valor_abertura,
        COALESCE(d.dinheiro_liquido, 0)                                                  AS dinheiro_das_vendas,
        COALESCE(su.total_suprimentos, 0)                                                AS suprimentos,
+       COALESCE(rc.fiado_em_dinheiro, 0)                                                AS fiado_recebido,
        COALESCE(sg.total_sangrias, 0)                                                   AS sangrias,
        s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) + COALESCE(su.total_suprimentos, 0)
-         - COALESCE(sg.total_sangrias, 0)                                               AS dinheiro_esperado,
+         + COALESCE(rc.fiado_em_dinheiro, 0) - COALESCE(sg.total_sangrias, 0)           AS dinheiro_esperado,
        s.valor_fechamento_informado                                                     AS dinheiro_contado,
        s.valor_fechamento_informado
          - (s.valor_abertura + COALESCE(d.dinheiro_liquido, 0) + COALESCE(su.total_suprimentos, 0)
-            - COALESCE(sg.total_sangrias, 0))                                           AS diferenca
+            + COALESCE(rc.fiado_em_dinheiro, 0) - COALESCE(sg.total_sangrias, 0))       AS diferenca
 FROM sessao_caixa s
 JOIN caixa cx ON cx.id = s.caixa_id
 LEFT JOIN (
@@ -1965,6 +1977,12 @@ LEFT JOIN (
     FROM suprimento_caixa
     GROUP BY sessao_caixa_id
 ) su ON su.sessao_caixa_id = s.id
+LEFT JOIN (
+    SELECT sessao_caixa_id, SUM(valor_principal + multa + juros - desconto) AS fiado_em_dinheiro
+    FROM recebimento
+    WHERE forma = 'DINHEIRO' AND estornado_em IS NULL AND sessao_caixa_id IS NOT NULL
+    GROUP BY sessao_caixa_id
+) rc ON rc.sessao_caixa_id = s.id
 LEFT JOIN (
     SELECT sessao_caixa_id, SUM(valor) AS total_sangrias
     FROM sangria_caixa
@@ -2024,4 +2042,5 @@ INSERT INTO atualizacao_banco (arquivo) VALUES
     ('2026-12-24_inventario.sql'),
     ('2026-12-25_nfce_base.sql'),
     ('2026-12-26_auditoria_entidade_id.sql'),
-    ('2026-12-27_devolucao_abate_fiado.sql');
+    ('2026-12-27_devolucao_abate_fiado.sql'),
+    ('2026-12-28_devolucao_sai_do_caixa.sql');

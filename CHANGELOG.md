@@ -50,6 +50,14 @@ Já está no código (branch de desenvolvimento), mas ainda sem versão publicad
   mostra os dois valores, e o extrato, o fluxo de caixa e a auditoria acompanham. A migração
   `2026-12-27_devolucao_abate_fiado.sql` cria as colunas. **Devoluções feitas antes desta versão não são refeitas:**
   confira em Contas a receber as vendas no fiado que tiveram devolução.
+- **Devolução em dinheiro sai do caixa:** a tela mostra de qual caixa o dinheiro sai (com mais de um aberto, pede
+  para escolher) e a retirada fica gravada como sangria ligada à devolução, já descontada no fechamento. Sem caixa
+  aberto ou sem dinheiro suficiente na gaveta, nada é registrado. **Não lance mais uma sangria à parte para a
+  devolução**, senão o valor sai duas vezes. Devoluções antigas não são refeitas. Migração
+  `2026-12-28_devolucao_sai_do_caixa.sql`.
+- **Corrigido:** o banco recusava a sangria de um dinheiro que tinha entrado como fiado recebido (a mesma migração).
+- A janela de **Lançar conta a receber** avisa que o lançamento fica registrado, mas não conta como venda no
+  resultado.
 - O **módulo Fiado não desliga** (nem pela troca de ramo) enquanto houver conta em aberto.
 - **Resultado do período:** multa e juros recebidos passam a somar no resultado; o fiado recebido no cartão ou no Pix
   paga a taxa da forma; e a tela mostra, só como informação, quanto foi vendido e recebido no fiado.

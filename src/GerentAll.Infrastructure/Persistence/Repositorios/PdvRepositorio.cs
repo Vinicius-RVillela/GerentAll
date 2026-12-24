@@ -145,6 +145,13 @@ public class PdvRepositorio(AppDbContext db, ITerminalAtual? terminal = null) : 
     public void Adicionar(Venda venda) => db.Vendas.Add(venda);
     public void Adicionar(RelatorioDeFechamento fotografia) => db.RelatoriosDeFechamento.Add(fotografia);
 
+    public async Task TravarSessaoAsync(Guid sessaoId, CancellationToken ct)
+    {
+        if (db.Database.IsRelational())
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT id FROM sessao_caixa WHERE id = {sessaoId.ToString()} FOR UPDATE", ct);
+    }
+
     public async Task<T> ComProdutosTravadosAsync<T>(Guid sessaoId, IReadOnlyCollection<Guid> produtos,
         Func<Task<T>> acao, CancellationToken ct, Guid? clienteId = null)
     {

@@ -79,7 +79,9 @@ public record NovaDevolucaoRequest(
     Guid VendaId,
     FormaDeRessarcimento Ressarcimento,
     string Motivo,
-    IReadOnlyList<ItemDevolvidoRequest> Itens);
+    IReadOnlyList<ItemDevolvidoRequest> Itens,
+    // De qual caixa sai o dinheiro. Só precisa no ressarcimento em dinheiro, com mais de um caixa aberto.
+    byte? CaixaId = null);
 
 /// <summary>Um produto que voltou. O lote é o de onde ele saiu na venda (quando saiu de um só).</summary>
 public record ItemDevolvidoRequest(Guid ProdutoId, decimal Quantidade, Guid? LoteId = null);
@@ -97,7 +99,9 @@ public record DevolucaoDeClienteDto(
     DateTime OcorridaEm,
     IReadOnlyList<ItemDevolvidoDto> Itens,
     // A parte do valor que abateu o fiado da venda: o cliente recebeu de volta Valor - AbatidoNoFiado.
-    decimal AbatidoNoFiado = 0);
+    decimal AbatidoNoFiado = 0,
+    // O caixa de onde o dinheiro saiu (só na resposta de quem acabou de registrar em dinheiro).
+    string? SaiuDoCaixa = null);
 
 public record ItemDevolvidoDto(int ProdutoCodigo, string ProdutoNome, Unidade Unidade, decimal Quantidade, string? LoteCodigo);
 

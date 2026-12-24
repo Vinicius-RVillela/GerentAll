@@ -1,6 +1,7 @@
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Comum;
 using GerentAll.Application.Estoque;
+using CaixaAbertoDto = GerentAll.Application.Financeiro.CaixaAbertoDto;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -54,6 +55,11 @@ public class EstoqueController(EstoqueService servico, IUsuarioAtual usuario) : 
     [Authorize(Roles = Perfis.Gestao)]
     public Task<VendaParaDevolucaoDto> VendaParaDevolucao(long numero, CancellationToken ct) =>
         servico.VendaParaDevolucaoAsync(numero, ct);
+
+    /// <summary>Os caixas abertos, para a devolução em dinheiro escolher de qual sai (existe mesmo sem o fiado).</summary>
+    [HttpGet("devolucoes/caixas")]
+    [Authorize(Roles = Perfis.Gestao)]
+    public Task<List<CaixaAbertoDto>> CaixasDaDevolucao(CancellationToken ct) => servico.CaixasAbertosAsync(ct);
 
     /// <summary>Devolução de cliente: os produtos voltam ao estoque e fica registrado como ele foi ressarcido.</summary>
     [HttpPost("devolucoes")]

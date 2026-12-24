@@ -512,7 +512,8 @@ subtotal, desconto e total a pagar.
 
 Pelo número do cupom, devolve de uma vez os produtos da venda ao estoque (no
 lote de onde saíram), com o valor pago, a forma de ressarcimento (dinheiro,
-Pix, troca ou crédito) e o histórico por período, na aba Clientes.
+Pix, troca ou crédito) e o histórico por período, na aba Clientes. O que volta
+em dinheiro sai da gaveta de um caixa aberto e já entra no fechamento dele.
 
 </details>
 

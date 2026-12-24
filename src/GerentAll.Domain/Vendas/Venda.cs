@@ -140,6 +140,14 @@ public class SangriaDeCaixa
     public void RegistrarChave(Guid chave) =>
         ChaveDeIdempotencia = chave == Guid.Empty ? throw new ArgumentException("Chave inválida.", nameof(chave)) : chave;
 
+    /// <summary>A devolução de cliente que este dinheiro pagou (só quando a sangria nasceu de uma).</summary>
+    public Guid? DevolucaoDeClienteId { get; private set; }
+
+    public void LigarADevolucao(Guid devolucaoId) =>
+        DevolucaoDeClienteId = devolucaoId == Guid.Empty
+            ? throw new ArgumentException("Devolução inválida.", nameof(devolucaoId))
+            : devolucaoId;
+
     private SangriaDeCaixa() { }
 
     public SangriaDeCaixa(
