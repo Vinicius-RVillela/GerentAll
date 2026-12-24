@@ -9,6 +9,12 @@ Já está no código (branch de desenvolvimento), mas ainda sem versão publicad
 
 ### Novo
 
+- **Botão de atualizar no Windows:** Configurações > Procurar atualizações (só o Admin, no computador do servidor) baixa
+  o pacote, confere a assinatura e instala, pedindo a permissão de administrador. Exige os caixas fechados. Se a versão
+  nova não subir, programas, banco e serviço voltam como estavam.
+- **Botão de atualizar no PDV (Linux e Windows):** no menu de configuração (Ctrl+G), **Procurar atualização**. O caixa
+  baixa pelo servidor da loja, só com o turno fechado, confere a assinatura com a chave que tem na própria pasta e
+  guarda a versão anterior. O PDV nunca passa na frente do servidor.
 - **Cobrança do fiado:** a tela de cobrança lista os vencidos, mostra o total a cobrar hoje e deixa a mensagem pronta
   para copiar.
 - **Extrato do cliente:** compras, fiado, recebimentos e estornos, com o saldo devedor correndo, para copiar e imprimir.
@@ -52,6 +58,8 @@ Já está no código (branch de desenvolvimento), mas ainda sem versão publicad
 
 Achados no teste manual no Windows 11 e na revisão do código:
 
+- **Instalador do Windows ao atualizar:** o serviço agora para **antes** do backup; se algo falhar, o banco volta junto
+  com os programas; reinstalar não religa mais o celular coletor nem volta as portas para o padrão.
 - **Backup pelo programa dava erro 500**: o nome do arquivo não cabia na auditoria (a coluna passou a 120
   caracteres; a migração `2026-12-26_auditoria_entidade_id.sql` faz isso em quem já tem o banco).
 - **Atualizador do Linux**: não falha mais quando o script de atualização do banco já se registrou.
@@ -77,6 +85,8 @@ Achados no teste manual no Windows 11 e na revisão do código:
 
 ### Limites desta versão
 
+- **A primeira atualização para a 2.5 continua manual** (instalador do zip novo): as versões anteriores não têm o
+  atualizador do Windows nem o do PDV. Quem estiver num pré-lançamento (rc) também instala a 2.5.0 pelo zip.
 - **A NFC-e não emite.** Não há transmissão para a SEFAZ (XML, assinatura com certificado A1, envio, QR-Code, DANFE,
   contingência offline, cancelamento e inutilização). O botão **Emitir** responde com a explicação e não gasta número.
 - O PDV ainda não pergunta o CPF na nota: a API já aceita, e o caixa só vai coletar o dado quando a emissão existir.

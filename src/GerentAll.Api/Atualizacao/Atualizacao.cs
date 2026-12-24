@@ -20,6 +20,8 @@ public class OpcoesDeAtualizacao
     public string? PastaDeInstalacao { get; set; }
     /// <summary>Chave pública que confere a assinatura. Sem ela, usa a que vem com a API.</summary>
     public string? ChavePublica { get; set; }
+    /// <summary>No Windows a atualização é o zip inteiro, instalado pelo atualizador.ps1. Os testes trocam.</summary>
+    public bool NoWindows { get; set; } = OperatingSystem.IsWindows();
     public int TamanhoMaximoMb { get; set; } = 400;
 }
 
@@ -34,7 +36,10 @@ public record Manifesto(
     string? Notas,
     ComponenteDoManifesto Api,
     ComponenteDoManifesto App,
-    ArquivoDoManifesto Sistema);
+    ArquivoDoManifesto Sistema,
+    ComponenteDoManifesto? Windows = null,
+    ComponenteDoManifesto? Pdv = null,
+    ComponenteDoManifesto? PdvWindows = null);
 
 public record AtualizacaoDto(
     bool Disponivel,
@@ -53,6 +58,12 @@ public record AtualizacaoDto(
 public record PrepararAtualizacaoRequest(string? VersaoDoApp);
 
 public record PreparoDto(string VersaoNova, bool AtualizaApi, bool AtualizaApp, string Pasta, string Atualizador);
+
+/// <summary>O que o PDV mostra antes de baixar. Disponivel só quando dá para atualizar agora.</summary>
+public record AtualizacaoDoPdvDto(bool Disponivel, string? VersaoNova, string? Notas, double TamanhoMb, string Mensagem);
+
+/// <summary>Os três arquivos que o PDV baixa (rota /api/pdv/atualizacao/arquivos/{versao}/{nome}).</summary>
+public record PreparoDoPdvDto(string Versao, List<string> Arquivos);
 
 /// <summary>De onde vêm o manifesto e os pacotes.</summary>
 public interface IOrigemDasVersoes
@@ -142,10 +153,10 @@ public class OrigemPasta(OpcoesDeAtualizacao opcoes) : IOrigemDasVersoes
 
 /// <summary>
 /// Procura e prepara a atualização. Quem troca os arquivos e reinicia é o
-/// atualizador.sh, que o programa chama depois: a API não consegue trocar a
-/// si mesma enquanto roda.
+/// atualizador.sh (ou atualizador.ps1, no Windows), que o programa chama depois:
+/// a API não consegue trocar a si mesma enquanto roda.
 /// </summary>
-public class ServicoDeAtualizacao(
+public partial class ServicoDeAtualizacao(
     IOrigemDasVersoes origem,
     OpcoesDeAtualizacao opcoes,
     ILogger<ServicoDeAtualizacao> log)
@@ -157,24 +168,31 @@ public class ServicoDeAtualizacao(
         (typeof(ServicoDeAtualizacao).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
+    private string NomeDoAtualizador => opcoes.NoWindows ? "atualizador.ps1" : "atualizador.sh";
+
     private bool Instalado => !string.IsNullOrWhiteSpace(opcoes.PastaDeInstalacao)
-                              && File.Exists(Path.Combine(opcoes.PastaDeInstalacao, "atualizador.sh"));
+                              && File.Exists(Path.Combine(opcoes.PastaDeInstalacao, NomeDoAtualizador));
 
     public async Task<AtualizacaoDto> VerificarAsync(string? versaoDoApp, CancellationToken ct)
     {
-        var manifesto = await ManifestoConferido(ct);
+        var manifesto = (await ManifestoConferido(ct))?.Manifesto;
         if (manifesto is null)
             return new(false, VersaoDaApi, versaoDoApp, null, false, false, null, null, null, 0, Instalado,
                 "Nenhuma versão publicada ainda.");
 
         var (api, app) = OQueMudou(manifesto, versaoDoApp);
-        var tamanho = manifesto.Sistema.Tamanho + (api ? manifesto.Api.Tamanho : 0) + (app ? manifesto.App.Tamanho : 0);
+        var semPacote = opcoes.NoWindows && manifesto.Windows?.Versao is null;
+        var tamanho = opcoes.NoWindows
+            ? manifesto.Windows?.Tamanho ?? 0
+            : manifesto.Sistema.Tamanho + (api ? manifesto.Api.Tamanho : 0) + (app ? manifesto.App.Tamanho : 0);
         var mensagem = !(api || app)
             ? "Você já está na versão mais nova."
-            : Instalado
-                ? $"Versão {manifesto.Versao} disponível."
-                : $"Versão {manifesto.Versao} disponível, mas a atualização automática só funciona no GerentAll instalado.";
-        return new(api || app, VersaoDaApi, versaoDoApp, manifesto.Versao, api, app,
+            : semPacote
+                ? $"A versão {manifesto.Versao} saiu, mas ainda não tem pacote para Windows."
+                : Instalado
+                    ? $"Versão {manifesto.Versao} disponível."
+                    : $"Versão {manifesto.Versao} disponível, mas a atualização automática só funciona no GerentAll instalado.";
+        return new((api || app) && !semPacote, VersaoDaApi, versaoDoApp, manifesto.Versao, api, app,
             manifesto.Api.Versao, manifesto.App.Versao, manifesto.Notas, Math.Round(tamanho / 1048576d, 1), Instalado, mensagem);
     }
 
@@ -182,42 +200,56 @@ public class ServicoDeAtualizacao(
     {
         if (!Instalado)
             throw new ConflitoException(
-                "A atualização automática só funciona no GerentAll instalado (scripts/instalar-linux.sh). " +
+                "A atualização automática só funciona no GerentAll instalado. " +
                 "Rodando pelo código-fonte, atualize pelo Git.");
         if (!await UmPorVez.WaitAsync(0, ct))
             throw new ConflitoException("Já tem uma atualização sendo preparada.");
         try
         {
-            var manifesto = await ManifestoConferido(ct)
+            var conferido = await ManifestoConferido(ct)
                 ?? throw new ConflitoException("Nenhuma versão publicada.");
+            var manifesto = conferido.Manifesto;
             var (api, app) = OQueMudou(manifesto, versaoDoApp);
             if (!api && !app)
                 throw new ConflitoException("Você já está na versão mais nova.");
+            if (opcoes.NoWindows && manifesto.Windows?.Versao is null)
+                throw new ConflitoException($"A versão {manifesto.Versao} ainda não tem pacote para Windows.");
 
             var pasta = Path.Combine(opcoes.PastaDeInstalacao!, "atualizacao", manifesto.Versao);
+            ApagarPreparosAntigos(string.Empty);
             if (Directory.Exists(pasta))
                 Directory.Delete(pasta, recursive: true);
-            var downloads = Directory.CreateDirectory(Path.Combine(pasta, "download")).FullName;
 
-            await BaixarEExtrair(manifesto.Sistema, downloads, pasta, ct);
-            if (api)
-                await BaixarEExtrair(manifesto.Api, downloads, pasta, ct);
-            if (app)
-                await BaixarEExtrair(manifesto.App, downloads, pasta, ct);
-            Directory.Delete(downloads, recursive: true);
-
-            await File.WriteAllTextAsync(Path.Combine(pasta, "plano.json"), JsonSerializer.Serialize(new
+            if (opcoes.NoWindows)
             {
-                versao = manifesto.Versao,
-                atualizaApi = api,
-                atualizaApp = app,
-                versaoDaApi = manifesto.Api.Versao,
-                versaoDoApp = manifesto.App.Versao,
-            }, Json), ct);
+                // O atualizador.ps1 confere tudo de novo, como administrador: recebe o manifesto, a assinatura e o zip.
+                Directory.CreateDirectory(pasta);
+                await GravarManifesto(pasta, conferido, ct);
+                await BaixarConferido(manifesto.Windows!, pasta, ct);
+            }
+            else
+            {
+                var downloads = Directory.CreateDirectory(Path.Combine(pasta, "download")).FullName;
+                await BaixarEExtrair(manifesto.Sistema, downloads, pasta, ct);
+                if (api)
+                    await BaixarEExtrair(manifesto.Api, downloads, pasta, ct);
+                if (app)
+                    await BaixarEExtrair(manifesto.App, downloads, pasta, ct);
+                Directory.Delete(downloads, recursive: true);
+
+                await File.WriteAllTextAsync(Path.Combine(pasta, "plano.json"), JsonSerializer.Serialize(new
+                {
+                    versao = manifesto.Versao,
+                    atualizaApi = api,
+                    atualizaApp = app,
+                    versaoDaApi = manifesto.Api.Versao,
+                    versaoDoApp = manifesto.App.Versao,
+                }, Json), ct);
+            }
 
             log.LogInformation("Atualização {Versao} pronta em {Pasta} (API: {Api}, programa: {App}).",
                 manifesto.Versao, pasta, api, app);
-            return new(manifesto.Versao, api, app, pasta, Path.Combine(opcoes.PastaDeInstalacao!, "atualizador.sh"));
+            return new(manifesto.Versao, api, app, pasta, Path.Combine(opcoes.PastaDeInstalacao!, NomeDoAtualizador));
         }
         finally
         {
@@ -225,22 +257,63 @@ public class ServicoDeAtualizacao(
         }
     }
 
+    /// <summary>
+    /// Os downloads de versões anteriores não servem mais (só as pastas "prefixo + número de versão"; os backups
+    /// e o registro do atualizador, que ficam ao lado, não são tocados).
+    /// </summary>
+    private void ApagarPreparosAntigos(string prefixo)
+    {
+        var pasta = Path.Combine(opcoes.PastaDeInstalacao!, "atualizacao");
+        if (!Directory.Exists(pasta))
+            return;
+        foreach (var antiga in Directory.EnumerateDirectories(pasta))
+        {
+            var nome = Path.GetFileName(antiga);
+            if (!nome.StartsWith(prefixo, StringComparison.Ordinal) || !VersaoEmNumeros().IsMatch(nome[prefixo.Length..]))
+                continue;
+            try
+            {
+                Directory.Delete(antiga, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log.LogWarning(e, "Não deu para apagar o download antigo {Pasta}.", antiga);
+            }
+        }
+    }
+
+    private async Task<string> BaixarConferido(ArquivoDoManifesto item, string pasta, CancellationToken ct)
+    {
+        var nome = Path.GetFileName(item.Arquivo);
+        var destino = Path.Combine(pasta, nome);
+        await origem.BaixarAsync(nome, destino, (long)opcoes.TamanhoMaximoMb * 1048576, ct);
+        if (!await Confere(destino, item, ct))
+        {
+            log.LogWarning("Pacote {Arquivo} com SHA-256 diferente do manifesto assinado.", nome);
+            File.Delete(destino);
+            throw new ServicoIndisponivelException(
+                $"O pacote {nome} veio diferente do que a versão assinada diz. Atualização cancelada.");
+        }
+        return destino;
+    }
+
+    private static async Task<bool> Confere(string caminho, ArquivoDoManifesto item, CancellationToken ct)
+    {
+        await using var arquivo = File.OpenRead(caminho);
+        return arquivo.Length == item.Tamanho
+               && Convert.ToHexStringLower(await SHA256.HashDataAsync(arquivo, ct)) == item.Sha256.ToLowerInvariant();
+    }
+
+    private static async Task GravarManifesto(string pasta, Conferido c, CancellationToken ct)
+    {
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "manifesto.json"), c.Bytes, ct);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "manifesto.json.sig"), c.Assinatura, ct);
+    }
+
     private async Task BaixarEExtrair(ArquivoDoManifesto item, string downloads, string pasta, CancellationToken ct)
     {
         var nome = Path.GetFileName(item.Arquivo);
-        var destino = Path.Combine(downloads, nome);
-        await origem.BaixarAsync(nome, destino, (long)opcoes.TamanhoMaximoMb * 1048576, ct);
-
-        await using (var arquivo = File.OpenRead(destino))
-        {
-            var sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(arquivo, ct));
-            if (arquivo.Length != item.Tamanho || sha != item.Sha256.ToLowerInvariant())
-            {
-                log.LogWarning("Pacote {Arquivo} com SHA-256 diferente do manifesto assinado.", nome);
-                throw new ServicoIndisponivelException(
-                    $"O pacote {nome} veio diferente do que a versão assinada diz. Atualização cancelada.");
-            }
-        }
+        var destino = await BaixarConferido(item, downloads, ct);
 
         // TarFile recusa entradas que tentam sair da pasta de destino.
         try
@@ -255,8 +328,10 @@ public class ServicoDeAtualizacao(
         }
     }
 
+    private sealed record Conferido(Manifesto Manifesto, byte[] Bytes, byte[] Assinatura);
+
     /// <summary>Baixa o manifesto e só aceita se a assinatura bater com a chave pública.</summary>
-    private async Task<Manifesto?> ManifestoConferido(CancellationToken ct)
+    private async Task<Conferido?> ManifestoConferido(CancellationToken ct)
     {
         (byte[] Manifesto, byte[] Assinatura)? baixado;
         try
@@ -283,8 +358,9 @@ public class ServicoDeAtualizacao(
             throw new ServicoIndisponivelException(
                 "A versão publicada não tem uma assinatura válida do GerentAll. Atualização recusada por segurança.");
         }
-        return JsonSerializer.Deserialize<Manifesto>(m.Manifesto, Json)
+        var manifesto = JsonSerializer.Deserialize<Manifesto>(m.Manifesto, Json)
             ?? throw new ServicoIndisponivelException("Manifesto de atualização vazio.");
+        return new(manifesto, m.Manifesto, m.Assinatura);
     }
 
     public static (bool Api, bool App) OQueMudou(Manifesto m, string? versaoDoApp) =>

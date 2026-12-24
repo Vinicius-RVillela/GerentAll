@@ -910,6 +910,51 @@ class ApiCliente {
       await _enviar('POST', '/api/sistema/atualizacao/preparar',
           corpo: {'versaoDoApp': versaoDoApp}, tempo: const Duration(minutes: 10)) as Map<String, dynamic>);
 
+  // ------------------------------------------------- atualização do PDV
+  // Quem autoriza é o gestor que abriu a configuração, sem entrar no lugar do operador: o token vai só nestas.
+
+  Future<({bool disponivel, String? versaoNova, String? notas, double tamanhoMb, String mensagem})>
+      procurarAtualizacaoDoPdv(String tokenDoGestor, String versao, String sistema) async {
+    final j = await _enviar('GET', '/api/pdv/atualizacao',
+        consulta: {'versao': versao, 'sistema': sistema}, comToken: tokenDoGestor) as Map<String, dynamic>;
+    return (
+      disponivel: j['disponivel'] as bool,
+      versaoNova: j['versaoNova'] as String?,
+      notas: j['notas'] as String?,
+      tamanhoMb: (j['tamanhoMb'] as num).toDouble(),
+      mensagem: j['mensagem'] as String,
+    );
+  }
+
+  /// O servidor baixa e confere o pacote. Recusa com o caixa aberto.
+  Future<({String versao, List<String> arquivos})> prepararAtualizacaoDoPdv(
+      String tokenDoGestor, String versao, String sistema) async {
+    final j = await _enviar('POST', '/api/pdv/atualizacao/preparar',
+        consulta: {'versao': versao, 'sistema': sistema},
+        comToken: tokenDoGestor,
+        tempo: const Duration(minutes: 10)) as Map<String, dynamic>;
+    return (versao: j['versao'] as String, arquivos: (j['arquivos'] as List).cast<String>());
+  }
+
+  Future<Uint8List> baixarArquivoDoPdv(String tokenDoGestor, String versao, String sistema, String nome) async {
+    if (semCriptografia(_base.toString())) throw const ApiException(mensagemSemCriptografia);
+    final uri = _base.replace(
+        path: '/api/pdv/atualizacao/arquivos/${Uri.encodeComponent(versao)}/$sistema/${Uri.encodeComponent(nome)}');
+    final http.Response resposta;
+    try {
+      resposta = await _http.get(uri, headers: {
+        'Authorization': 'Bearer $tokenDoGestor',
+        'X-Terminal': ?tokenDoTerminal,
+      }).timeout(const Duration(minutes: 10));
+    } on Exception {
+      throw const ApiException('O download parou no meio. Tente de novo.', semResposta: true);
+    }
+    if (resposta.statusCode != 200) {
+      throw ApiException(_mensagemDeErro(utf8.decode(resposta.bodyBytes), resposta.statusCode), status: resposta.statusCode);
+    }
+    return resposta.bodyBytes;
+  }
+
   // ---------------------------------------------------------------- HTTP
 
   Future<Object?> _enviar(
@@ -922,6 +967,8 @@ class ApiCliente {
     Duration tempo = const Duration(seconds: 15),
     // Sem o login do momento: uma conferência de senha não derruba a sessão de quem está no caixa.
     bool semSessao = false,
+    // O token de outra pessoa (o gestor), só nesta chamada; a sessão de quem está no caixa continua.
+    String? comToken,
   }) async {
     // Segurança: nem tenta mandar login, senha ou token por http aberto na
     // rede (Wi-Fi da loja). Só https, este computador ou o Tailscale.
@@ -936,7 +983,10 @@ class ApiCliente {
           );
     final cabecalhos = {
       if (corpo != null) 'Content-Type': 'application/json',
-      if (token != null && !semSessao) 'Authorization': 'Bearer $token',
+      if (comToken != null)
+        'Authorization': 'Bearer $comToken'
+      else if (token != null && !semSessao)
+        'Authorization': 'Bearer $token',
       'X-Terminal': ?tokenDoTerminal,
       if (tokenDoTerminal != null && versaoDoPdv != null) 'X-Versao-Pdv': versaoDoPdv!,
     };
@@ -962,7 +1012,7 @@ class ApiCliente {
     if (resposta.statusCode >= 200 && resposta.statusCode < 300) {
       return texto.isEmpty ? null : jsonDecode(texto);
     }
-    if (resposta.statusCode == 401 && token != null && !semSessao) aoSessaoExpirar?.call();
+    if (resposta.statusCode == 401 && token != null && !semSessao && comToken == null) aoSessaoExpirar?.call();
     throw ApiException(
       _mensagemDeErro(texto, resposta.statusCode),
       status: resposta.statusCode,

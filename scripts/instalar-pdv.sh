@@ -82,12 +82,12 @@ if [ -n "$PACOTES" ]; then
       apt-cache show libjson-glib-1.0-0t64 >/dev/null 2>&1 && json=libjson-glib-1.0-0t64
       # O chaveiro (Secret Service) guarda o registro do terminal. O gnome-keyring
       # entra se nenhum outro (KWallet, KeePassXC...) estiver provendo o serviço.
-      lista=("$gtk" libsecret-1-0 "$json" gnome-keyring ca-certificates)
+      lista=("$gtk" libsecret-1-0 "$json" gnome-keyring ca-certificates openssl python3)
       sudo apt-get install -y -q "${lista[@]}" >/dev/null ;;
-    dnf) sudo dnf install -y -q gtk3 libsecret json-glib gnome-keyring >/dev/null ;;
-    zypper) sudo zypper --non-interactive -q install libgtk-3-0 libsecret-1-0 libjson-glib-1_0-0 gnome-keyring >/dev/null ;;
-    pacman) sudo pacman -S --needed --noconfirm gtk3 libsecret json-glib gnome-keyring >/dev/null ;;
-    *) falha "não conheço o gerenciador de pacotes de ${PRETTY_NAME:-desta distribuição}. Instale à mão: GTK 3, libsecret, json-glib e um chaveiro (gnome-keyring); depois rode ./instalar-pdv.sh --sem-pacotes" ;;
+    dnf) sudo dnf install -y -q gtk3 libsecret json-glib gnome-keyring openssl python3 >/dev/null ;;
+    zypper) sudo zypper --non-interactive -q install libgtk-3-0 libsecret-1-0 libjson-glib-1_0-0 gnome-keyring openssl python3 >/dev/null ;;
+    pacman) sudo pacman -S --needed --noconfirm gtk3 libsecret json-glib gnome-keyring openssl python >/dev/null ;;
+    *) falha "não conheço o gerenciador de pacotes de ${PRETTY_NAME:-desta distribuição}. Instale à mão: GTK 3, libsecret, json-glib, openssl, python3 e um chaveiro (gnome-keyring); depois rode ./instalar-pdv.sh --sem-pacotes" ;;
   esac
 fi
 

@@ -1,7 +1,8 @@
 ﻿# Monta o zip do GerentAll para Windows (x64). Roda no GitHub Actions (windows-latest) ou num Windows
 # com o .NET 10 e o Flutter instalados:
 #   scripts\empacotar-windows.ps1 -Saida dist-windows [-Porta 5280]
-# Gera gerentall-<versão>-windows-x64.zip e o .sha256 ao lado.
+# Gera gerentall-<versão>-windows-x64.zip (tudo), gerentall-pdv-<versão>-windows-x64.zip (só o caixa, para o
+# botão de atualizar do PDV) e o .sha256 de cada um.
 [CmdletBinding()]
 param(
     [string]$Saida = 'dist-windows',
@@ -49,6 +50,14 @@ finally { Pop-Location }
 # O PDV tem o executável com o nome dele (a janela se chama "GerentAll PDV" por causa disso).
 Rename-Item (Join-Path $z 'pdv\gerentall_app.exe') 'gerentall_pdv.exe'
 
+# O botão "Procurar atualizações": no servidor, atualizador.ps1; no caixa, atualizador-pdv.ps1 dentro da pasta dele.
+$chave = Join-Path $Raiz 'src\GerentAll.Api\Atualizacao\chave-publica.pem'
+foreach ($f in 'atualizador.ps1', 'conferir-versao.ps1') { Copy-Item (Join-Path $Ferramentas $f) $z }
+Copy-Item $chave $z
+foreach ($f in 'atualizador-pdv.ps1', 'conferir-versao.ps1') { Copy-Item (Join-Path $Ferramentas $f) (Join-Path $z 'pdv') }
+Copy-Item $chave (Join-Path $z 'pdv')
+Set-Content -Path (Join-Path $z 'pdv\VERSAO') -Value $versaoApp -Encoding ASCII
+
 Copy-Item (Join-Path $Raiz 'database\mariadb\01_estrutura.sql') (Join-Path $z 'banco')
 Copy-Item (Join-Path $Raiz 'database\mariadb\atualizacoes\*.sql') (Join-Path $z 'banco\atualizacoes')
 if (-not $Certificados) { $Certificados = Join-Path $Raiz 'src\GerentAll.Api\certificados-icp-brasil' }
@@ -61,11 +70,15 @@ Copy-Item (Join-Path $Raiz 'docs\ROTEIRO_DE_TESTE_WINDOWS.md') $z
     Set-Content -Path (Join-Path $z 'LEIA-ME.txt') -Encoding UTF8
 Set-Content -Path (Join-Path $z 'VERSAO') -Value $rotulo -Encoding ASCII
 
-$zip = Join-Path $Saida "$nome.zip"
-if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path $z -DestinationPath $zip -CompressionLevel Optimal
-$hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
-Set-Content -Path "$zip.sha256" -Value "$hash  $nome.zip" -Encoding ASCII
+function Fechar-Zip([string]$origem, [string]$nomeDoZip) {
+    $zip = Join-Path $Saida "$nomeDoZip.zip"
+    if (Test-Path $zip) { Remove-Item $zip -Force }
+    Compress-Archive -Path $origem -DestinationPath $zip -CompressionLevel Optimal
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+    Set-Content -Path "$zip.sha256" -Value "$hash  $nomeDoZip.zip" -Encoding ASCII
+    Write-Host "Zip: $zip"
+    Write-Host "SHA-256: $hash"
+}
+Fechar-Zip $z $nome
+Fechar-Zip (Join-Path $z 'pdv') "gerentall-pdv-$rotulo-windows-x64"
 Remove-Item $trabalho -Recurse -Force -ErrorAction SilentlyContinue
-Write-Host "Zip: $zip"
-Write-Host "SHA-256: $hash"

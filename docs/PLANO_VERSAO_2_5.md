@@ -1,7 +1,7 @@
 # GerentAll 2.5: plano técnico
 
-> **Situação (24/12/2026):** itens 1, 3 e 4 feitos; no item 2 o instalador do Windows existe, sem o botão de
-> atualizar; o item 5 (atualizar o PDV pelo botão) e os opcionais 6 e 7 não foram começados. Falta repetir o teste
+> **Situação (24/12/2026):** itens 1, 3 e 4 feitos. O botão de atualizar (parte do item 2, no Windows, e item 5,
+> no PDV) está implementado e falta passar no CI; os opcionais 6 e 7 não foram começados. Falta repetir o teste
 > no Windows 11 com o código atual e fazer o roteiro no Windows 10. A versão estável continua a
 > [2.0.0](https://github.com/Vinicius-RVillela/GerentAll/releases/tag/v2.0.0).
 > A 2.5 só será publicada (tag `v2.5.0`) depois da confirmação do autor e do roteiro

@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
+import 'package:gerentall_app/atualizador_local.dart';
 import 'package:gerentall_app/versao.dart';
 import 'package:gerentall_app/aparencia.dart';
 import 'package:gerentall_app/app.dart';
@@ -61,6 +63,8 @@ Future<(_Api, List<AtualizacaoPreparada>)> _abrirDialogo(WidgetTester tester,
             api: ApiCliente(cliente: api.cliente, baseUrl: 'https://api.teste'),
             iniciar: (p) async => iniciados.add(p),
             atualizadorLocal: () => existe ? local : null,
+            // Os caminhos destes testes são de Linux, também quando eles rodam no Windows.
+            windows: false,
           ),
         ),
         child: const Text('abrir'),
@@ -140,6 +144,46 @@ void main() {
 
     expect(find.textContaining('outra máquina'), findsOneWidget);
     expect(iniciados, isEmpty);
+  });
+
+  test('no Windows aceita só o atualizador e a pasta desta instalação', () {
+    const local = r'C:\ProgramData\GerentAll\atualizador.ps1';
+    bool confere({String atualizador = local, String pasta = r'C:\ProgramData\GerentAll\atualizacao\2.5.1',
+            String versao = '2.5.1'}) =>
+        ehDaMesmaInstalacao(AtualizacaoPreparada(versaoNova: versao, pasta: pasta, atualizador: atualizador), local,
+            windows: true);
+
+    expect(confere(), isTrue);
+    expect(confere(atualizador: r'c:\programdata\gerentall\ATUALIZADOR.ps1'), isTrue);
+    expect(confere(atualizador: r'C:\Temp\atualizador.ps1'), isFalse);
+    expect(confere(pasta: r'C:\Temp\atualizacao\2.5.1'), isFalse);
+    expect(confere(pasta: r'C:\ProgramData\GerentAll\atualizacao\..\..\Temp'), isFalse);
+    expect(confere(versao: '2.5.1 -Elevado'), isFalse);
+  });
+
+  // No Windows é o teste de verdade do botão: o PowerShell solto precisa rodar sem este processo ligado a ele.
+  test('o atualizador roda solto e recebe os argumentos', () async {
+    final pasta = Directory.systemTemp.createTempSync('atualizador-teste-');
+    addTearDown(() {
+      try {
+        pasta.deleteSync(recursive: true);
+      } on FileSystemException {
+        // No Windows o processo pode ainda estar saindo.
+      }
+    });
+    final marca = File('${pasta.path}${Platform.pathSeparator}marca.txt');
+    final windows = Platform.isWindows;
+    final script = File('${pasta.path}${Platform.pathSeparator}teste.${windows ? 'ps1' : 'sh'}')
+      ..writeAsStringSync(windows
+          ? r'param([string]$Versao, [string]$Onde) $ErrorActionPreference = "Stop"; Write-Host "sem console"; Set-Content -Path $Onde -Value $Versao'
+          : 'echo "\$2" > "\$4"\n');
+
+    await iniciarSolto(script.path, ['-Versao', '2.5.1', '-Onde', marca.path]);
+
+    for (var i = 0; i < 100 && !(marca.existsSync() && marca.readAsStringSync().trim().isNotEmpty); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    expect(marca.readAsStringSync().trim(), '2.5.1');
   });
 
   testWidgets('o botão fica nas Configurações só para o Admin', (tester) async {

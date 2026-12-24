@@ -87,7 +87,7 @@ public sealed class FiltroDeTerminal(OpcoesDoPdv opcoes, ITerminalAtual terminal
             && contexto.HttpContext.Request.Headers.TryGetValue(TerminalAtualHttp.CabecalhoDaVersao, out var informada)
             && !(Version.TryParse(informada.ToString(), out var versao) && versao >= minima))
             throw new ConflitoException(
-                $"Esta versão do PDV ({informada}) é mais antiga que a mínima exigida ({opcoes.VersaoMinima}). Atualize o programa antes de abrir o caixa.");
+                $"Esta versão do PDV ({informada}) é mais antiga que a mínima exigida ({opcoes.VersaoMinima}). Atualize o programa antes de abrir o caixa: no PDV, menu de configuração, Procurar atualização.");
 
         await proximo();
     }

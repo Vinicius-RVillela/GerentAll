@@ -102,6 +102,10 @@ if [ -f "$RAIZ/frontend/gerentall_app/lib/main_pdv.dart" ]; then
   else
     "$FERRAMENTAS/montar-programa.sh" "$RAIZ" "$VERSAO_APP" "$PORTA" "$TRABALHO/pdv" pdv
   fi
+  # O botão "Procurar atualização" do PDV: o atualizador e a chave pública vão dentro da pasta dele.
+  install -m 755 "$FERRAMENTAS/atualizador-pdv.sh" "$TRABALHO/pdv/"
+  cp "$RAIZ/src/$API_PROJ/Atualizacao/chave-publica.pem" "$TRABALHO/pdv/"
+  echo "$VERSAO_APP" >"$TRABALHO/pdv/VERSAO"
 fi
 
 echo "== sistema"

@@ -4,17 +4,35 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../api/api_cliente.dart';
+import '../atualizador_local.dart';
 import '../modelos/atualizacao.dart';
 import '../tema.dart';
 import '../versao.dart';
 import '../widgets/fundo.dart';
 
-/// Chama o atualizador.sh (que espera o programa fechar) e fecha o programa.
+/// Chama o atualizador (que espera o programa fechar) e fecha o programa.
 typedef IniciarAtualizador = Future<void> Function(AtualizacaoPreparada preparada);
 
 Future<void> _iniciarNoComputador(AtualizacaoPreparada p) async {
-  await Process.start('/bin/bash', [p.atualizador, p.pasta, '$pid'], mode: ProcessStartMode.detached);
+  // No Windows o atualizador pede a permissão de administrador e monta o caminho sozinho: só vai a versão.
+  await iniciarSolto(
+    p.atualizador,
+    Platform.isWindows ? ['-Versao', p.versaoNova, '-ProcessoDoPrograma', '$pid'] : [p.pasta, '$pid'],
+  );
   exit(0);
+}
+
+/// O caminho que a API devolve nunca é usado direto: tem de ser o atualizador desta instalação, e a pasta
+/// baixada tem de estar dentro dela. No Windows o caminho não diferencia maiúsculas.
+bool ehDaMesmaInstalacao(AtualizacaoPreparada p, String local, {required bool windows}) {
+  String igualar(String s) => windows ? s.replaceAll('/', r'\').toLowerCase() : s;
+  final separador = windows ? r'\' : '/';
+  final atualizador = igualar(local);
+  final base = atualizador.substring(0, atualizador.lastIndexOf(separador));
+  return igualar(p.atualizador) == atualizador &&
+      igualar(p.pasta).startsWith('$base${separador}atualizacao$separador') &&
+      !p.pasta.contains('..') &&
+      RegExp(r'^\d+\.\d+\.\d+$').hasMatch(p.versaoNova);
 }
 
 /// Procura versão nova e, se o Admin confirmar, baixa, confere e instala.
@@ -24,20 +42,25 @@ class AtualizacaoDialogo extends StatefulWidget {
     required this.api,
     this.iniciar = _iniciarNoComputador,
     this.atualizadorLocal = _atualizadorDaInstalacao,
+    this.windows,
   });
 
   final ApiCliente api;
   final IniciarAtualizador iniciar;
 
-  /// O atualizador.sh da instalação deste programa, ou null se não houver
-  /// (rodando pelo código-fonte). Só ele pode ser chamado: o caminho que a
-  /// API devolve é conferido contra este, nunca usado direto.
+  /// O atualizador da instalação deste programa, ou null se não houver
+  /// (rodando pelo código-fonte). Só ele pode ser chamado (veja [ehDaMesmaInstalacao]).
   final String? Function() atualizadorLocal;
 
-  // Instalado: <base>/app/gerentall_app e <base>/atualizador.sh.
+  /// Nulo: o deste computador (os testes trocam).
+  final bool? windows;
+
+  bool get noWindows => windows ?? Platform.isWindows;
+
+  // Instalado: <base>/app/gerentall_app e <base>/atualizador.sh (ou .ps1).
   static String? _atualizadorDaInstalacao() {
     final base = File(Platform.resolvedExecutable).parent.parent.path;
-    final caminho = '$base/atualizador.sh';
+    final caminho = '$base${Platform.pathSeparator}atualizador.${Platform.isWindows ? 'ps1' : 'sh'}';
     return File(caminho).existsSync() ? caminho : null;
   }
 
@@ -78,16 +101,13 @@ class _AtualizacaoDialogoState extends State<AtualizacaoDialogo> {
     try {
       final p = await widget.api.prepararAtualizacao(versaoDoApp);
       final local = widget.atualizadorLocal();
-      final daMesmaInstalacao = local != null &&
-          p.atualizador == local &&
-          p.pasta.startsWith('${File(local).parent.path}/atualizacao/') &&
-          !p.pasta.contains('..');
-      if (!daMesmaInstalacao) {
+      if (local == null || !ehDaMesmaInstalacao(p, local, windows: widget.noWindows)) {
         _falhou('A atualização foi baixada no servidor, mas a API roda em outra máquina '
             '(ou este programa não é o instalado junto com ela): termine a instalação por lá.');
         return;
       }
-      if (mounted) setState(() => _etapa = _Etapa.reiniciando);
+      if (!mounted) return;
+      setState(() => _etapa = _Etapa.reiniciando);
       await widget.iniciar(p);
     } on ApiException catch (e) {
       _falhou(e.mensagem);
@@ -146,14 +166,21 @@ class _AtualizacaoDialogoState extends State<AtualizacaoDialogo> {
             ],
             if (a.disponivel && a.atualizaApi) ...[
               const SizedBox(height: 12),
-              Text('A API fica fora do ar por alguns segundos. Se a nova não subir, a anterior volta sozinha.',
+              Text(
+                  widget.noWindows
+                      ? 'Feche os caixas antes. O Windows vai pedir a permissão de administrador e o programa fica '
+                          'fechado até terminar. Se a versão nova não subir, a anterior volta sozinha.'
+                      : 'A API fica fora do ar por alguns segundos. Se a nova não subir, a anterior volta sozinha.',
                   style: suave.copyWith(fontSize: 12)),
             ],
           ],
         ),
     };
 
-    return Dialog(
+    // Baixando ou instalando, a janela fica presa: o programa vai fechar ao terminar.
+    return PopScope(
+      canPop: _etapa != _Etapa.baixando && _etapa != _Etapa.reiniciando,
+      child: Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: SizedBox(
@@ -201,6 +228,7 @@ class _AtualizacaoDialogoState extends State<AtualizacaoDialogo> {
           ),
         ),
       ),
+    ),
     );
   }
 }

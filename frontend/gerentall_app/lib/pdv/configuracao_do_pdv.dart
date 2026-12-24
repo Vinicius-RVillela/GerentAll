@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api_cliente.dart';
 import '../impressora.dart';
 import '../servidores.dart';
+import 'atualizacao_do_pdv.dart';
 
 /// Pede o login e a senha do Gerente ou do Admin para abrir a configuração do PDV (9.3).
 /// A conferência não entra no sistema: o operador que está no caixa continua logado.
@@ -98,8 +99,8 @@ class _SenhaDoGestorDialogoState extends State<SenhaDoGestorDialogo> {
   }
 }
 
-/// O menu de configuração do PDV (9.3): versão, as duas APIs com **Testar**, o caixa e a impressora.
-/// "Procurar atualização" depende do pacote `pdv` assinado, que chega com o instalador (fase 8).
+/// O menu de configuração do PDV (9.3): versão, as duas APIs com **Testar**, o caixa, a impressora e
+/// **Procurar atualização** (só com o caixa fechado; o servidor recusa se não estiver).
 class ConfiguracaoDoPdvDialogo extends StatefulWidget {
   const ConfiguracaoDoPdvDialogo({
     super.key,
@@ -109,6 +110,8 @@ class ConfiguracaoDoPdvDialogo extends StatefulWidget {
     required this.imprimir,
     required this.aoSalvarEnderecos,
     required this.aoParearDeNovo,
+    required this.tokenDoGestor,
+    this.atualizador = const AtualizadorDoPdv(),
     this.urlReserva,
     this.nomeDoTerminal,
     this.caixa,
@@ -124,6 +127,10 @@ class ConfiguracaoDoPdvDialogo extends StatefulWidget {
   final Future<void> Function(String principal, String? reserva) aoSalvarEnderecos;
   final Future<void> Function() aoParearDeNovo;
 
+  /// Do gestor que acabou de digitar a senha: vale só para buscar a atualização.
+  final String tokenDoGestor;
+  final AtualizadorDoPdv atualizador;
+
   @override
   State<ConfiguracaoDoPdvDialogo> createState() => _ConfiguracaoDoPdvDialogoState();
 }
@@ -135,6 +142,61 @@ class _ConfiguracaoDoPdvDialogoState extends State<ConfiguracaoDoPdvDialogo> {
   String? _resultadoReserva;
   String? _resultadoImpressora;
   String? _erro;
+  String? _resultadoAtualizacao;
+  String? _notas;
+  String? _versaoNova;
+  String? _ocupado;
+  // Baixando para instalar: a janela fica presa, senão o PDV fecharia depois, no meio de uma venda.
+  bool _instalando = false;
+
+  Future<void> _procurarAtualizacao() async {
+    setState(() {
+      _ocupado = 'Procurando versão nova…';
+      _resultadoAtualizacao = null;
+      _versaoNova = null;
+      _notas = null;
+    });
+    try {
+      final a = await widget.api
+          .procurarAtualizacaoDoPdv(widget.tokenDoGestor, widget.versao, widget.atualizador.sistemaDoCaixa);
+      if (!mounted) return;
+      final local = a.disponivel ? widget.atualizador.procurar() : null;
+      setState(() {
+        _resultadoAtualizacao = local?.motivo == null ? a.mensagem : '${a.mensagem} ${local!.motivo}';
+        _versaoNova = local?.script == null ? null : a.versaoNova;
+        _notas = a.notas?.trim();
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _resultadoAtualizacao = e.mensagem);
+    } finally {
+      if (mounted) setState(() => _ocupado = null);
+    }
+  }
+
+  Future<void> _instalarAtualizacao() async {
+    final script = widget.atualizador.procurar().script;
+    if (script == null) return;
+    final sistema = widget.atualizador.sistemaDoCaixa;
+    setState(() {
+      _instalando = true;
+      _ocupado = 'Baixando e conferindo… Não feche o PDV.';
+    });
+    try {
+      final preparo = await widget.api.prepararAtualizacaoDoPdv(widget.tokenDoGestor, widget.versao, sistema);
+      if (!preparo.arquivos.every(nomeDeArquivoSeguro)) throw const ApiException('O servidor mandou um nome de arquivo inválido.');
+      final arquivos = {
+        for (final nome in preparo.arquivos)
+          nome: await widget.api.baixarArquivoDoPdv(widget.tokenDoGestor, preparo.versao, sistema, nome),
+      };
+      if (!mounted) return;
+      setState(() => _ocupado = 'Instalando… O PDV vai fechar e abrir de novo sozinho.');
+      await widget.atualizador.instalar(script, arquivos);
+    } on ApiException catch (e) {
+      if (mounted) setState(() { _resultadoAtualizacao = e.mensagem; _ocupado = null; _instalando = false; });
+    } on Object catch (e) {
+      if (mounted) setState(() { _resultadoAtualizacao = 'Não deu para atualizar: $e. Tente de novo ou use o instalador.'; _ocupado = null; _instalando = false; });
+    }
+  }
 
   @override
   void dispose() {
@@ -190,7 +252,9 @@ class _ConfiguracaoDoPdvDialogoState extends State<ConfiguracaoDoPdvDialogo> {
         if (resultado != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(resultado, key: Key('resultado_$chave'))),
       ],
     );
-    return AlertDialog(
+    return PopScope(
+      canPop: !_instalando,
+      child: AlertDialog(
       title: const Text('Configuração do PDV'),
       content: SizedBox(
         width: 460,
@@ -220,15 +284,51 @@ class _ConfiguracaoDoPdvDialogoState extends State<ConfiguracaoDoPdvDialogo> {
               ]),
               if (_resultadoImpressora != null) Text(_resultadoImpressora!, key: const Key('resultadoDaImpressora')),
               const SizedBox(height: 10),
-              const Text('Procurar atualização chega com o instalador (o PDV só atualiza com o caixa fechado).'),
+              Row(children: [
+                const Expanded(child: Text('Atualização do programa (só com o caixa fechado)')),
+                OutlinedButton(
+                  key: const Key('procurarAtualizacao'),
+                  onPressed: _ocupado == null ? _procurarAtualizacao : null,
+                  child: const Text('Procurar atualização'),
+                ),
+              ]),
+              if (_ocupado != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_ocupado!)),
+                  ]),
+                ),
+              if (_resultadoAtualizacao != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(_resultadoAtualizacao!, key: const Key('resultadoDaAtualizacao')),
+                ),
+              if (_versaoNova != null && _ocupado == null) ...[
+                if ((_notas ?? '').isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(_notas!, maxLines: 6, overflow: TextOverflow.ellipsis)),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    key: const Key('instalarAtualizacao'),
+                    onPressed: _instalarAtualizacao,
+                    child: Text('Baixar e instalar $_versaoNova'),
+                  ),
+                ),
+              ],
               if (_erro != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_erro!, style: TextStyle(color: tema.colorScheme.error))),
               const SizedBox(height: 10),
               TextButton(
                 key: const Key('parearDeNovo'),
-                onPressed: () async {
-                  Navigator.pop(context);
-                  await widget.aoParearDeNovo();
-                },
+                onPressed: _instalando
+                    ? null
+                    : () async {
+                        Navigator.pop(context);
+                        await widget.aoParearDeNovo();
+                      },
                 child: const Text('Registrar este computador de novo'),
               ),
             ],
@@ -236,9 +336,13 @@ class _ConfiguracaoDoPdvDialogoState extends State<ConfiguracaoDoPdvDialogo> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar (Esc)')),
-        FilledButton(key: const Key('salvarConfiguracao'), onPressed: _salvar, child: const Text('Salvar (Enter)')),
+        TextButton(onPressed: _instalando ? null : () => Navigator.pop(context), child: const Text('Voltar (Esc)')),
+        FilledButton(
+            key: const Key('salvarConfiguracao'),
+            onPressed: _instalando ? null : _salvar,
+            child: const Text('Salvar (Enter)')),
       ],
+    ),
     );
   }
 }

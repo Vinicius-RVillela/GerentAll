@@ -1,9 +1,12 @@
 using GerentAll.Domain.Empresa;
+using GerentAll.Api.Atualizacao;
 using GerentAll.Api.Autenticacao;
 using GerentAll.Application.Comum;
+using GerentAll.Application.Contingencia;
 using GerentAll.Application.Nfce;
 using GerentAll.Application.Terminais;
 using GerentAll.Application.Vendas;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -17,9 +20,46 @@ namespace GerentAll.Api.Controllers;
 [Route("api/pdv")]
 [ExigeModulo(Modulo.Pdv)]
 public class PdvController(PdvService servico, TerminaisService terminais, ITerminalAtual terminal, IUsuarioAtual usuario,
-    NfceService nfce, ILogger<PdvController> log)
+    NfceService nfce, ILogger<PdvController> log, ServicoDeAtualizacao atualizacao, IModoDaApi modo)
     : ControllerBase
 {
+    /// <summary>Tem versão nova do PDV? "sistema" é o do computador do caixa: linux ou windows.</summary>
+    [HttpGet("atualizacao")]
+    [ExigeTerminal]
+    [Authorize(Roles = Perfis.Gestao)]
+    public Task<AtualizacaoDoPdvDto> ProcurarAtualizacao([FromQuery] string? versao, [FromQuery] string? sistema,
+        CancellationToken ct) =>
+        atualizacao.VerificarPdvAsync(versao, EhWindows(sistema), ct);
+
+    /// <summary>Baixa e confere no servidor o pacote do PDV. Só com o caixa fechado (RN-6.3).</summary>
+    [HttpPost("atualizacao/preparar")]
+    [ExigeTerminal]
+    [Authorize(Roles = Perfis.Gestao)]
+    public async Task<PreparoDoPdvDto> PrepararAtualizacao([FromQuery] string? versao, [FromQuery] string? sistema,
+        CancellationToken ct)
+    {
+        if (modo.BancoProprio)
+            throw new ConflitoException("O servidor reserva não entrega atualização: volte para o principal.");
+        if (await servico.SessaoAtualAsync(ct) is not null)
+            throw new ConflitoException("Feche o caixa antes de atualizar o PDV.");
+        return await atualizacao.PrepararPdvAsync(versao, EhWindows(sistema), ct);
+    }
+
+    [HttpGet("atualizacao/arquivos/{versao}/{sistema}/{nome}")]
+    [ExigeTerminal]
+    [Authorize(Roles = Perfis.Gestao)]
+    public IActionResult ArquivoDaAtualizacao(string versao, string sistema, string nome) =>
+        atualizacao.ArquivoDoPdv(versao, EhWindows(sistema), nome) is { } caminho
+            ? PhysicalFile(caminho, "application/octet-stream", nome)
+            : NotFound();
+
+    private static bool EhWindows(string? sistema) => sistema switch
+    {
+        "windows" => true,
+        "linux" => false,
+        _ => throw new ArgumentException("Informe o sistema do caixa: linux ou windows.", "sistema"),
+    };
+
     /// <summary>O turno aberto do caixa. Sem turno aberto: 204, sem corpo.</summary>
     [HttpGet("caixa")]
     public async Task<IActionResult> Caixa(CancellationToken ct) =>

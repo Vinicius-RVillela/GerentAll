@@ -59,7 +59,9 @@ if ($ApagarDados) {
     Write-Host 'GerentAll removido, com os dados.'
 }
 else {
-    foreach ($p in 'api', 'app', 'pdv', 'api.anterior', 'app.anterior', 'pdv.anterior', 'certificados-icp-brasil') {
+    foreach ($p in 'api', 'app', 'pdv', 'api.anterior', 'app.anterior', 'pdv.anterior', 'certificados-icp-brasil',
+        'atualizador.ps1', 'conferir-versao.ps1', 'chave-publica.pem', 'preparo-atualizacao', 'atualizador.log',
+        'motivo-da-falha.txt', 'ultimo-resultado.json', 'VERSAO', 'VERSAO.anterior') {
         Remove-Item (Join-Path $Base $p) -Recurse -Force -ErrorAction SilentlyContinue
     }
     Write-Host "GerentAll removido. Os dados ficaram em $Base (backups, configuração) e no banco gerentall."

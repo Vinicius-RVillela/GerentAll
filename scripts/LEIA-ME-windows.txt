@@ -58,11 +58,20 @@ precisa estar marcada como Privada no Windows, senão o firewall bloqueia.
 
 Atualizar
 ---------
-Descompacte o zip da versão nova e rode o INSTALAR.bat de novo: o banco e a
-configuração ficam, a versão anterior vai para api.anterior, app.anterior e
-pdv.anterior (para voltar, é só trocar os nomes das pastas com o serviço parado)
-e o banco ganha os scripts novos, com backup antes. Nesta versão a atualização
-é manual; o botão "Procurar atualizações" funciona só no Linux.
+Com os caixas fechados, no computador principal: GerentAll > Configurações >
+Procurar atualizações (só o Administrador). O Windows pede a permissão de
+administrador, o programa fecha e abre de novo com o resultado.
+
+Ou à mão: descompacte o zip da versão nova e rode o INSTALAR.bat de novo.
+
+Nos dois casos o banco e a configuração ficam, a versão anterior vai para
+api.anterior, app.anterior e pdv.anterior e o banco ganha os scripts novos, com
+backup antes (os 3 últimos ficam em C:\ProgramData\GerentAll\copias-do-instalador).
+Se a versão nova não funcionar, tudo volta sozinho.
+
+Computador só de caixa (pasta pdv copiada): no PDV, Ctrl+G > Procurar
+atualização. Ele baixa pelo computador principal, que precisa ser atualizado
+primeiro.
 
 Backup
 ------

@@ -19,17 +19,28 @@ public sealed class VersaoDeTeste : IDisposable
     public string ChavePublica => _chave.ExportSubjectPublicKeyInfoPem();
 
     public VersaoDeTeste(string versaoApi = "2.5.1", string versaoApp = "2.5.1", bool instalado = true,
-        string? entradaMaliciosa = null)
+        string? entradaMaliciosa = null, bool comWindows = true)
     {
         if (instalado)
+        {
             File.WriteAllText(Path.Combine(Instalacao, "atualizador.sh"), "#!/bin/bash\n");
+            File.WriteAllText(Path.Combine(Instalacao, "atualizador.ps1"), "# teste\n");
+        }
         var api = Pacote($"gerentall-api-{versaoApi}-linux-x64.tar.gz",
             ("api/GerentAll.Api.dll", "api nova"), (entradaMaliciosa ?? "api/appsettings.json", "{}"));
         var app = Pacote($"gerentall-app-{versaoApp}-linux-x64.tar.gz", ("app/gerentall_app", "programa novo"));
         var sistema = Pacote("gerentall-sistema-2.5.1.tar.gz",
             ("sistema/atualizador.sh", "#!/bin/bash\n"), ("sistema/banco/2026-12-01_teste.sql", "SELECT 1;"));
+        var windows = Pacote("gerentall-2.5.1-windows-x64.zip", ("LEIA-ME.txt", "tudo"));
+        var pdv = Pacote($"gerentall-pdv-{versaoApp}-linux-x64.tar.gz", ("pdv/gerentall_pdv", "caixa novo"));
+        var pdvWindows = Pacote($"gerentall-pdv-{versaoApp}-windows-x64.zip", ("pdv/gerentall_pdv.exe", "caixa novo"));
+        object Componente(string versao, (string Nome, string Sha, long Tamanho) p) =>
+            new { versao, arquivo = p.Nome, sha256 = p.Sha, tamanho = p.Tamanho };
         var manifesto = new
         {
+            windows = comWindows ? Componente("2.5.1", windows) : null,
+            pdv = Componente(versaoApp, pdv),
+            pdvWindows = comWindows ? Componente(versaoApp, pdvWindows) : null,
             versao = "2.5.1",
             publicadaEm = DateTimeOffset.UtcNow,
             notas = "Correções.",
@@ -59,11 +70,12 @@ public sealed class VersaoDeTeste : IDisposable
         return (nome, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(caminho))), new FileInfo(caminho).Length);
     }
 
-    public ServicoDeAtualizacao Servico(string? chavePublica = null)
+    public ServicoDeAtualizacao Servico(string? chavePublica = null, bool noWindows = false)
     {
         var opcoes = new OpcoesDeAtualizacao
         {
             Origem = "Pasta", Pasta = Origem, PastaDeInstalacao = Instalacao, ChavePublica = chavePublica ?? ChavePublica,
+            NoWindows = noWindows,
         };
         return new ServicoDeAtualizacao(new OrigemPasta(opcoes), opcoes, NullLogger<ServicoDeAtualizacao>.Instance);
     }
@@ -158,6 +170,105 @@ public class AtualizacaoTests
         var plano = JsonDocument.Parse(File.ReadAllText(Path.Combine(p.Pasta, "plano.json"))).RootElement;
         Assert.True(plano.GetProperty("atualizaApi").GetBoolean());
         Assert.Equal(Path.Combine(v.Instalacao, "atualizador.sh"), p.Atualizador);
+    }
+
+    [Fact]
+    public async Task No_Windows_prepara_o_zip_inteiro_com_o_manifesto_assinado()
+    {
+        using var v = new VersaoDeTeste(versaoApp: "1.0.0");
+
+        var p = await v.Servico(noWindows: true).PrepararAsync("1.0.0", default);
+
+        Assert.Equal(Path.Combine(v.Instalacao, "atualizador.ps1"), p.Atualizador);
+        // O atualizador.ps1 confere de novo: recebe exatamente o que foi assinado, sem nada extraído.
+        Assert.Equal(["gerentall-2.5.1-windows-x64.zip", "manifesto.json", "manifesto.json.sig"],
+            Directory.GetFileSystemEntries(p.Pasta).Select(Path.GetFileName).Order());
+        Assert.Equal(File.ReadAllBytes(Path.Combine(v.Origem, "manifesto.json")),
+            File.ReadAllBytes(Path.Combine(p.Pasta, "manifesto.json")));
+    }
+
+    [Fact]
+    public async Task No_Windows_versao_sem_pacote_do_Windows_nao_e_oferecida()
+    {
+        using var v = new VersaoDeTeste(comWindows: false);
+
+        var a = await v.Servico(noWindows: true).VerificarAsync("1.0.0", default);
+
+        Assert.False(a.Disponivel);
+        Assert.Contains("ainda não tem pacote para Windows", a.Mensagem);
+        await Assert.ThrowsAsync<ConflitoException>(() => v.Servico(noWindows: true).PrepararAsync("1.0.0", default));
+    }
+
+    [Theory]
+    [InlineData(false, "gerentall-pdv-2.5.0-linux-x64.tar.gz")]
+    [InlineData(true, "gerentall-pdv-2.5.0-windows-x64.zip")]
+    public async Task O_PDV_recebe_o_pacote_do_sistema_dele(bool windows, string pacote)
+    {
+        using var v = new VersaoDeTeste(versaoApi: "2.5.0", versaoApp: "2.5.0");
+        var servico = v.Servico();
+
+        var info = await servico.VerificarPdvAsync("1.0.0", windows, default);
+        var p = await servico.PrepararPdvAsync("1.0.0", windows, default);
+        // Segunda vez: reaproveita o que já está conferido na pasta.
+        await servico.PrepararPdvAsync("1.0.0", windows, default);
+
+        Assert.True(info.Disponivel);
+        Assert.Equal(["manifesto.json", "manifesto.json.sig", pacote], p.Arquivos);
+        Assert.All(p.Arquivos, nome => Assert.True(File.Exists(servico.ArquivoDoPdv("2.5.0", windows, nome))));
+    }
+
+    [Theory]
+    [InlineData("../../atualizador.sh")]
+    [InlineData("..\\..\\atualizador.sh")]
+    [InlineData("..")]
+    [InlineData("nao-existe")]
+    public async Task O_PDV_nao_le_arquivo_fora_da_pasta_preparada(string nome)
+    {
+        using var v = new VersaoDeTeste(versaoApi: "2.5.0", versaoApp: "2.5.0");
+        var servico = v.Servico();
+        await servico.PrepararPdvAsync("1.0.0", false, default);
+
+        Assert.Null(servico.ArquivoDoPdv("2.5.0", false, nome));
+        Assert.Null(servico.ArquivoDoPdv("..", false, "atualizador.sh"));
+    }
+
+    [Fact]
+    public async Task O_PDV_nao_passa_na_frente_do_servidor()
+    {
+        using var v = new VersaoDeTeste(versaoApi: "9.9.9");
+
+        var info = await v.Servico().VerificarPdvAsync("1.0.0", false, default);
+
+        Assert.False(info.Disponivel);
+        Assert.Contains("Atualize o servidor primeiro", info.Mensagem);
+        await Assert.ThrowsAsync<ConflitoException>(() => v.Servico().PrepararPdvAsync("1.0.0", false, default));
+    }
+
+    [Fact]
+    public async Task O_PDV_na_versao_nova_nao_tem_o_que_baixar()
+    {
+        using var v = new VersaoDeTeste(versaoApi: "2.5.0", versaoApp: "2.5.0");
+
+        var info = await v.Servico().VerificarPdvAsync("2.5.0", false, default);
+
+        Assert.False(info.Disponivel);
+        Assert.Contains("mais nova", info.Mensagem);
+    }
+
+    [Fact]
+    public async Task Downloads_de_versoes_antigas_sao_apagados_e_o_resto_fica()
+    {
+        using var v = new VersaoDeTeste(versaoApi: "2.5.0", versaoApp: "2.5.0");
+        var atualizacao = Path.Combine(v.Instalacao, "atualizacao");
+        foreach (var nome in new[] { "2.4.0", "pdv-linux-2.4.0", "outra-coisa" })
+            Directory.CreateDirectory(Path.Combine(atualizacao, nome));
+        File.WriteAllText(Path.Combine(atualizacao, "banco-antes-2.4.0.sql"), "-- backup");
+
+        await v.Servico().PrepararAsync("1.0.0", default);
+        await v.Servico().PrepararPdvAsync("1.0.0", false, default);
+
+        Assert.Equal(["2.5.1", "banco-antes-2.4.0.sql", "outra-coisa", "pdv-linux-2.5.0"],
+            Directory.GetFileSystemEntries(atualizacao).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [Fact]

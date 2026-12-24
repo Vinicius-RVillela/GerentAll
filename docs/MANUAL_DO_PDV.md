@@ -20,8 +20,8 @@ e cria o atalho "GerentAll PDV" no menu.
 
 O instalador pede a senha (sudo) só para instalar o que falta: GTK e o
 chaveiro do sistema (gnome-keyring e libsecret). Depois copia o programa para
-`~/.local/share/gerentall-pdv` e cria o atalho. Para atualizar, rode o
-`instalar-pdv.sh` do zip novo. Para desinstalar:
+`~/.local/share/gerentall-pdv` e cria o atalho. Para atualizar, use o botão da
+configuração (seção 5) ou rode o `instalar-pdv.sh` do zip novo. Para desinstalar:
 `~/.local/share/gerentall-pdv/instalar-pdv.sh --desinstalar`.
 
 Precisa de Linux de 64 bits (Mint 21+, Ubuntu 22.04+ e derivados, Debian 12+,
@@ -122,6 +122,12 @@ Pede o login e a senha de um Gerente ou Admin e mostra:
 - endereços da principal e da reserva, cada um com **Testar** (mostra o tempo de
   resposta);
 - **página de teste** da impressora;
+- **Procurar atualização**: se houver versão nova, **Baixar e instalar**. Só com
+  o caixa fechado. O PDV baixa pelo servidor da loja (atualize o servidor
+  primeiro), confere a assinatura, fecha e abre de novo; a versão anterior fica
+  na pasta ao lado, com `.anterior` no nome. O que aconteceu fica em
+  `~/.cache/gerentall-pdv-atualizador.log` (Linux). No computador Windows que é
+  o próprio servidor, o PDV é atualizado junto com o servidor;
 - **Registrar este computador de novo**, para trocar de terminal (gera uma nova
   tela de código).
 
@@ -132,6 +138,6 @@ Pede o login e a senha de um Gerente ou Admin e mostra:
 | "Chaveiro do sistema indisponível" | Saia da sessão do Linux e entre de novo; se continuar, `sudo apt install gnome-keyring libsecret-1-0` |
 | "Terminal revogado" ou volta para a tela do código | O Admin revogou o terminal: gere outro código em Terminais |
 | 403 na reserva logo depois de registrar o computador | A reserva ainda não recebeu a cópia do banco com este terminal; espera a próxima cópia (a cada hora) |
-| "Esta versão do PDV ... é mais antiga que a mínima exigida" | Rode o `instalar-pdv.sh` do zip novo |
+| "Esta versão do PDV ... é mais antiga que a mínima exigida" | Ctrl+G > **Procurar atualização** (ou o instalador do zip novo) |
 | Faixa amarela que não some | A principal ainda não ficou 60 s estável; veja o servidor |
 | O cupom não sai | Confira a impressora padrão do Linux e use a página de teste (Ctrl+G) |

@@ -57,7 +57,13 @@ Marque cada item. Se algo falhar, anote a mensagem exata e o passo.
 
 ## 5. Atualizar
 
-- [ ] Rode o `INSTALAR.bat` do **mesmo** zip de novo: termina sem erro, os dados continuam (produtos, Maria, contas) e há um backup em `C:\ProgramData\GerentAll\backups`.
+- [ ] Rode o `INSTALAR.bat` do **mesmo** zip de novo: termina sem erro, os dados continuam (produtos, Maria, contas) e há um backup em `C:\ProgramData\GerentAll\copias-do-instalador`.
+
+O botão de atualizar só dá para testar de ponta a ponta quando houver uma versão publicada **mais nova** que a instalada (o CI testa com versões de mentira). Quando houver:
+
+- [ ] Entre no Windows com um usuário que **não** é administrador (ou com o UAC ligado) e use Configurações > Procurar atualizações > Baixar e instalar: o Windows pede a permissão; o programa fecha, instala e reabre com o resultado.
+- [ ] Repita e **negue** a permissão: aparece o aviso de que nada mudou e o programa reabre.
+- [ ] Com um caixa aberto, o botão recusa e manda fechar.
 
 ## 6. Desinstalar
 
@@ -65,6 +71,8 @@ Marque cada item. Se algo falhar, anote a mensagem exata e o passo.
 - [ ] (Opcional) Com `-ApagarDados` e depois instalar de novo: a reinstalação funciona sem pedir a senha do root (ela fica em `C:\ProgramData\GerentAll-MariaDB`).
 
 ## 7. PDV em outro computador (opcional)
+
+- [ ] (Com versão mais nova publicada) No PDV, Ctrl+G > **Procurar atualização**, com o caixa fechado: baixa, fecha e reabre na versão nova. Com o caixa aberto, recusa.
 
 - [ ] Rede marcada como **Privada**. No outro computador, no PDV, o endereço da API é `https://<IP do computador principal>:5281` (a 5280 só atende o próprio computador). Anote se o PDV aceita o certificado da rede da loja ou se precisa importá-lo antes.
 

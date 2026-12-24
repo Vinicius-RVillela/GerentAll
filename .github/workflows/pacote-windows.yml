@@ -49,21 +49,37 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = (Get-ChildItem dist-windows\*.zip).FullName
+          $zip = (Get-ChildItem dist-windows\gerentall-*.zip | Where-Object Name -notlike 'gerentall-pdv-*').FullName
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\teste"
           $pasta = (Get-ChildItem "$env:RUNNER_TEMP\teste" | Select-Object -First 1).FullName
-          & "$pasta\instalar.ps1" -Sim -AdminNome 'Teste CI' -AdminEmail 'ci@teste.local'
-          if ($LASTEXITCODE) { throw "instalar.ps1 saiu com $LASTEXITCODE" }
+          # Alguém criou a pasta antes e se deu permissão: o instalador tem de tirar.
+          New-Item -ItemType Directory -Force "$env:ProgramData\GerentAll" | Out-Null
+          icacls "$env:ProgramData\GerentAll" /grant '*S-1-1-0:(OI)(CI)F' | Out-Null
+          # Porta e celular fora do padrão, para conferir que a atualização mantém. A saída vai para um arquivo
+          # porque a senha do primeiro administrador só aparece nela e o teste do botão de atualizar precisa.
+          $saida = "$env:RUNNER_TEMP\instalacao.txt"
+          $p = Start-Process powershell.exe -NoNewWindow -PassThru -RedirectStandardOutput $saida -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$pasta\instalar.ps1`"", '-Sim', '-Porta', '5285', '-SemCelular',
+            '-AdminNome', "`"Jos$([char]0xE9) da Concei$([char]0xE7)$([char]0xE3)o`"", '-AdminEmail', 'ci@teste.local')
+          $null = $p.Handle   # sem isto o ExitCode vem vazio
+          $p.WaitForExit()    # -Wait esperaria também o que o instalador deixar rodando
+          Get-Content $saida
+          if ($p.ExitCode) { throw "instalar.ps1 saiu com $($p.ExitCode)" }
+          if ((Get-Content $saida -Raw) -notmatch 'Senha:\s+(\S+)') { throw 'a senha do administrador não apareceu' }
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "SENHA_CI=$($Matches[1])`n")
       - name: Conferir o que ficou instalado
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Get-Service GerentAllApi, MariaDB | Format-Table Name, Status, StartType
           if ((Get-Service GerentAllApi).Status -ne 'Running') { throw 'o serviço não está rodando' }
-          $r = Invoke-WebRequest -UseBasicParsing http://localhost:5280/health/ready
+          $r = Invoke-WebRequest -UseBasicParsing http://localhost:5285/health/ready
           if ($r.Content.Trim() -ne 'Healthy') { throw "health: $($r.Content)" }
           'Contas do serviço e permissões:'
           (Get-CimInstance Win32_Service -Filter "Name='GerentAllApi'").StartName
+          if ((icacls "$env:ProgramData\GerentAll") -match 'Everyone|Todos') { throw 'a permissão plantada na pasta continuou' }
+          $dono = (Get-Acl "$env:ProgramData\GerentAll").GetOwner([Security.Principal.SecurityIdentifier]).Value
+          if ($dono -ne 'S-1-5-32-544') { throw "a pasta do GerentAll não é dos administradores: $dono" }
           icacls "$env:ProgramData\GerentAll\config"
           # Os segredos não podem ficar legíveis para usuários comuns.
           if ((icacls "$env:ProgramData\GerentAll\config") -match 'BUILTIN\\Users|Todos|Everyone') { throw 'a pasta config está aberta para usuários comuns' }
@@ -77,8 +93,17 @@ jobs:
           $pasta = (Get-ChildItem "$env:RUNNER_TEMP\teste" | Select-Object -First 1).FullName
           & "$pasta\instalar.ps1" -Sim
           if ($LASTEXITCODE) { throw "a reinstalação saiu com $LASTEXITCODE" }
-          $r = Invoke-WebRequest -UseBasicParsing http://localhost:5280/health/ready
+          $r = Invoke-WebRequest -UseBasicParsing http://localhost:5285/health/ready
           if ($r.Content.Trim() -ne 'Healthy') { throw "health depois de reinstalar: $($r.Content)" }
+          $cfg = [IO.File]::ReadAllText("$env:ProgramData\GerentAll\config\api.json") | ConvertFrom-Json
+          if ($cfg.RedeDaLoja.Ativa) { throw 'reinstalar religou o celular coletor' }
+          if ($cfg.AdminInicial.Nome -ne "Jos$([char]0xE9) da Concei$([char]0xE7)$([char]0xE3)o") { throw "reinstalar estragou os acentos: $($cfg.AdminInicial.Nome)" }
+      - name: Botão de atualizar (servidor e PDV), com versões de mentira
+        shell: powershell
+        run: |
+          $zip = (Get-ChildItem dist-windows\gerentall-*.zip | Where-Object Name -notlike 'gerentall-pdv-*').FullName
+          $zipPdv = (Get-ChildItem dist-windows\gerentall-pdv-*.zip).FullName
+          scripts\testar-atualizacao-windows.ps1 -Zip $zip -ZipPdv $zipPdv -Senha $env:SENHA_CI -Porta 5285
       - name: Desinstalar
         shell: powershell
         run: |

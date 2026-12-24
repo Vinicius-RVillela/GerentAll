@@ -10,7 +10,7 @@
 # ~/.config/gerentall/chave-atualizacao.pem) em Settings > Secrets > Actions.
 #
 # Dois jobs de propósito: o build roda código de terceiros (pacotes NuGet,
-# plugins do Flutter) e não vê a chave. Quem assina só usa openssl e gh.
+# plugins do Flutter) e não vê a chave. Quem assina só usa openssl, gh e um python3 isolado (-I) sem código de fora.
 name: Versão
 
 on:
@@ -82,13 +82,24 @@ jobs:
         with:
           name: pacote-windows
           path: dist
-      - name: Registrar o zip do Windows no manifesto (antes de assinar)
+      # O botão de atualizar do Windows só instala o que estiver no manifesto assinado.
+      - name: Registrar os zips do Windows no manifesto (antes de assinar)
         run: |
-          ZIP="$(ls dist/gerentall-*-windows-x64.zip)"
-          HASH="$(sha256sum "$ZIP" | cut -d' ' -f1)"
-          jq --arg arquivo "$(basename "$ZIP")" --arg sha "$HASH" \
-            '.windows = {arquivo: $arquivo, sha256: $sha}' dist/manifesto.json > "$RUNNER_TEMP/manifesto.json"
-          mv "$RUNNER_TEMP/manifesto.json" dist/manifesto.json
+          python3 -I - "${GITHUB_REF_NAME#v}" <<'PY'
+          import hashlib, json, os, sys
+          rotulo = sys.argv[1]
+          caminho = "dist/manifesto.json"
+          with open(caminho, encoding="utf-8") as f:
+              manifesto = json.load(f)
+          def pacote(nome, versao):
+              with open(os.path.join("dist", nome), "rb") as f:
+                  sha = hashlib.sha256(f.read()).hexdigest()
+              return {"versao": versao, "arquivo": nome, "sha256": sha, "tamanho": os.path.getsize(os.path.join("dist", nome))}
+          manifesto["windows"] = pacote(f"gerentall-{rotulo}-windows-x64.zip", manifesto["versao"])
+          manifesto["pdvWindows"] = pacote(f"gerentall-pdv-{rotulo}-windows-x64.zip", manifesto["app"]["versao"])
+          with open(caminho, "w", encoding="utf-8") as f:
+              json.dump(manifesto, f, ensure_ascii=False, indent=2)
+          PY
       - name: Assinar o manifesto
         env:
           CHAVE: ${{ secrets.CHAVE_ATUALIZACAO }}

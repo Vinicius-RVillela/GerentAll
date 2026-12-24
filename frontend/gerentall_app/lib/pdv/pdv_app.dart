@@ -183,6 +183,7 @@ class _PdvAppState extends State<PdvApp> {
       context: contexto2,
       builder: (_) => ConfiguracaoDoPdvDialogo(
         api: widget.api,
+        tokenDoGestor: gestor.token,
         versao: widget.versao,
         nomeDoTerminal: _nomeDoTerminal,
         caixa: _caixaDoTerminal,

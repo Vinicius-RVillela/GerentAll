@@ -786,6 +786,15 @@ O que aconteceu fica em `~/.local/share/gerentall/atualizacao/atualizador.log`.
 Para os scripts do banco, o atualizador usa um usuário próprio, gravado em
 `~/.config/gerentall/migracao.cnf` (o instalador mostra como criar).
 
+No **Windows** o mesmo botão baixa o zip, e o `atualizador.ps1` pede a permissão de administrador, confere a
+assinatura de novo e roda o instalador da versão nova, que faz backup do banco e volta tudo se ela não subir. Exige os
+caixas fechados.
+
+No **PDV**, o botão fica no menu de configuração (Ctrl+G). O caixa baixa pelo servidor da loja, confere a assinatura com
+a chave que está na própria pasta e troca de versão. O pacote precisa estar no manifesto assinado.
+
+A primeira instalação da 2.5 é pelo zip: versões anteriores não têm esses atualizadores.
+
 ### Publicar uma versão
 
 Aumente a `<Version>` da API e/ou a `version` do `pubspec.yaml`, faça o commit e
@@ -924,8 +933,6 @@ contingência.
 - **NFC-e no PDV:** a base está pronta (fila de notas, numeração, CPF na nota, prévia e tela); falta a
   **transmissão para a SEFAZ** (XML, assinatura com certificado A1, envio, QR-Code e DANFE). Hoje o
   cupom continua sem valor fiscal. [Detalhes](docs/NFCE_PREPARACAO.md).
-- **Atualizar o PDV pelo botão:** hoje o PDV se atualiza rodando o
-  `instalar-pdv.sh` do zip novo; a Release já publica o pacote `pdv` assinado.
 
 ### Próximos passos
 

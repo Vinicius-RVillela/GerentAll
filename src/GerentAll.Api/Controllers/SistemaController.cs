@@ -1,4 +1,6 @@
 using GerentAll.Application.Auditoria;
+using GerentAll.Application.Comum;
+using GerentAll.Application.Terminais;
 using GerentAll.Domain.Auditoria;
 using GerentAll.Domain.Empresa;
 using GerentAll.Api.Autenticacao;
@@ -14,7 +16,7 @@ namespace GerentAll.Api.Controllers;
 [ApiController]
 [Route("api/sistema")]
 public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizacao atualizacao, RedeDaLoja rede,
-    AuditoriaService auditoria, OpcoesDoPdv pdv) : ControllerBase
+    AuditoriaService auditoria, OpcoesDoPdv pdv, CaixasService caixas, OpcoesDeAtualizacao instalacao) : ControllerBase
 {
     /// <summary>VersaoMinimaDoPdv (RN-6.4): o PDV mais antigo que ela não abre caixa. null = sem mínimo.</summary>
     public record VersaoDto(string Versao, string Ambiente, string? VersaoMinimaDoPdv = null, string Sistema = "Linux");
@@ -53,13 +55,16 @@ public class SistemaController(IWebHostEnvironment ambiente, ServicoDeAtualizaca
         atualizacao.VerificarAsync(versaoDoApp, ct);
 
     /// <summary>
-    /// Baixa e confere a atualização e deixa pronta para o atualizador.sh,
+    /// Baixa e confere a atualização e deixa pronta para o atualizador,
     /// que o programa chama em seguida. Só o Admin.
+    /// No Windows o serviço para inteiro durante a troca, então não pode ter caixa aberto.
     /// </summary>
     [HttpPost("atualizacao/preparar")]
     [Authorize(Roles = Perfis.Admin)]
     public async Task<PreparoDto> PrepararAtualizacao(PrepararAtualizacaoRequest dados, CancellationToken ct)
     {
+        if (instalacao.NoWindows && (await caixas.ListarAsync(ct)).FirstOrDefault(c => c.Aberto) is { } aberto)
+            throw new ConflitoException($"{aberto.Nome} está aberto: feche os caixas antes de atualizar.");
         var preparo = await atualizacao.PrepararAsync(dados.VersaoDoApp, ct);
         await auditoria.RegistrarAsync(AcaoDaAuditoria.AtualizacaoPreparada, "sistema", preparo.VersaoNova,
             new { versao = VersaoDaApi() }, new { versao = preparo.VersaoNova, preparo.AtualizaApi, preparo.AtualizaApp }, ct);
