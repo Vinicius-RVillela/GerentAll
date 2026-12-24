@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerentall_app/api/api_cliente.dart';
-import 'package:gerentall_app/atualizador_local.dart';
 import 'package:gerentall_app/versao.dart';
 import 'package:gerentall_app/aparencia.dart';
 import 'package:gerentall_app/app.dart';
@@ -161,8 +160,8 @@ void main() {
     expect(confere(versao: '2.5.1 -Elevado'), isFalse);
   });
 
-  // No Windows é o teste de verdade do botão: o PowerShell solto precisa rodar sem este processo ligado a ele.
-  test('o atualizador roda solto e recebe os argumentos', () async {
+  // No Windows é o teste de verdade do botão: quem abre o PowerShell fecha em seguida, como o programa faz.
+  test('o atualizador continua depois que o programa fecha e recebe os argumentos', () async {
     final pasta = Directory.systemTemp.createTempSync('atualizador-teste-');
     addTearDown(() {
       try {
@@ -175,16 +174,21 @@ void main() {
     final windows = Platform.isWindows;
     final script = File('${pasta.path}${Platform.pathSeparator}teste.${windows ? 'ps1' : 'sh'}')
       ..writeAsStringSync(windows
-          ? r'param([string]$Versao, [string]$Onde) $ErrorActionPreference = "Stop"; Write-Host "sem console"; Set-Content -Path $Onde -Value $Versao'
-          : 'echo "\$2" > "\$4"\n');
+          ? r'param([string]$Versao, [string]$Onde) $ErrorActionPreference = "Stop"; Start-Sleep -Seconds 5; try { Write-Host "sem janela" } catch { }; Set-Content -Path $Onde -Value $Versao'
+          : 'sleep 5\necho "\$2" > "\$4"\n');
+    final dart = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/dart-sdk/bin/dart${windows ? '.exe' : ''}';
 
-    await iniciarSolto(script.path, ['-Versao', '2.5.1', '-Onde', marca.path]);
+    final quemAbre = await Process.run(
+        dart, ['test/apoio/abrir_e_fechar.dart', script.path, '-Versao', '2.5.1', '-Onde', marca.path]);
+    expect(quemAbre.exitCode, 0, reason: '${quemAbre.stderr}');
+    expect(marca.existsSync(), isFalse, reason: 'quem abriu tem de fechar antes de o script terminar');
 
-    for (var i = 0; i < 100 && !(marca.existsSync() && marca.readAsStringSync().trim().isNotEmpty); i++) {
+    for (var i = 0; i < 300 && !(marca.existsSync() && marca.readAsStringSync().trim().isNotEmpty); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
+    expect(marca.existsSync(), isTrue, reason: 'o script não rodou até o fim');
     expect(marca.readAsStringSync().trim(), '2.5.1');
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   testWidgets('o botão fica nas Configurações só para o Admin', (tester) async {
     tester.view.physicalSize = const Size(1440, 1000);

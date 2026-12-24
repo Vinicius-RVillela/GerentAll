@@ -217,3 +217,5 @@ Exigir ((Atualizar-Pdv) -ne 0 -and (Get-Content (Join-Path $pdv 'VERSAO') -Raw).
 Remove-Item $T -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host 'Atualização no Windows: tudo certo.'
+# Sem isto o passo do CI herdaria o código da última recusa de propósito. Qualquer falha de verdade já parou antes.
+exit 0

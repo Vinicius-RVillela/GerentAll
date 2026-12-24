@@ -21,7 +21,7 @@ $Resultado = Join-Path $Base 'ultimo-resultado.json'
 if ($Versao -notmatch '^\d+\.\d+\.\d+\z') { Write-Host 'Versão inválida.'; exit 2 }
 
 function Mostrar([string]$texto) {
-    # Aberto pelo programa não há console: escrever nele não pode interromper nada.
+    # Aberto pelo programa o console é escondido: escrever nele não pode interromper nada.
     try { Write-Host $texto } catch { }
     if ($SemJanela) { return }
     try {

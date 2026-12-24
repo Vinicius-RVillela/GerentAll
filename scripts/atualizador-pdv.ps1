@@ -15,7 +15,7 @@ Set-Location ([IO.Path]::GetTempPath())
 [Environment]::CurrentDirectory = [IO.Path]::GetTempPath()
 
 function Mostrar([string]$texto) {
-    # Aberto pelo programa não há console: escrever nele não pode interromper nada.
+    # Aberto pelo programa o console é escondido: escrever nele não pode interromper nada.
     try { Write-Host $texto } catch { }
     if ($SemJanela) { return }
     try {
