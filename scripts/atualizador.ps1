@@ -95,8 +95,8 @@ try {
     $ErrorActionPreference = 'Stop'
     if ($codigo -eq 0) { Gravar-Resultado $true "Atualizado para a versão $Versao." }
     else {
-        $motivo = if (Test-Path $arquivoDoMotivo) { [IO.File]::ReadAllText($arquivoDoMotivo) } else { "Veja $log." }
-        Gravar-Resultado $false "A atualização para a versão $Versao não foi feita. $motivo"
+        $motivo = if (Test-Path $arquivoDoMotivo) { [IO.File]::ReadAllText($arquivoDoMotivo) } else { "veja $log." }
+        Gravar-Resultado $false "A atualização para a versão $Versao não foi feita: $motivo"
     }
 }
 catch { Gravar-Resultado $false "A atualização para a versão $Versao não foi feita: $($_.Exception.Message)"; $codigo = 1 }
